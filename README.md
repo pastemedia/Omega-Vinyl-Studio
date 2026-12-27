@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.1
+# Omega Vinyl Studio 1.2
 
 ![Startup screen](docs/splash.png)
 
@@ -11,6 +11,23 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Advanced cutting in 1.2
+
+1. Choose **Cutting → Material presets**. Enter a name to save speed, pressure, offset, overcut and passes. Selecting a saved name loads its values. Saving under the same name updates it. Choose **Use cutter defaults** to clear the override. Presets are stored in materials.ini. The active override lasts until you restart, clear it or accept a cutter profile edit. Calibration and connection settings stay with the cutter.
+2. For a weed box around each copy, enable the **3 mm weed border**. **Cutting → Automatic weed lines** enables the border and adds horizontal and vertical separators across clear gaps between complete contour bounds. It skips narrow gaps and cannot split a continuous outline. Inspect purple lines before sending. The automatic line switch is session-only and turns off when you disable the border.
+3. Open **Preview and cut**. Select a path in the list to highlight it. Move it up or down, or choose **Reduce travel** for jobs with up to 2,000 paths. Automatic ordering tries nearby start points while preserving the original order of overlapping artwork bounds. It moves weed paths to the end and applies only a shorter route. Manual ordering is unrestricted. Check that inner contours cut first. **Reset order** restores the original sequence.
+4. Set one to eight passes per path. Each contour, including any weed path, repeats before the next starts. The 500,000-point limit covers all passes. Repeated cutting can damage the backing. Start with one pass on scrap. Test and calibration patterns always run once.
+5. Use **Play** or drag the slider to inspect motion. Playback speed changes the animation only. Dashed paths show raised-tool travel. Distances use commanded tool positions. Sheet area outside the nominal copy rectangles estimates unused material. Internal gaps, holes and weed margins count as used. All visible colours share the same copy bounds.
+6. **Export PLT**, **Cost / queue** and **Send job** use the current preview sequence and passes. These edits apply only to this preview. Batch panel export uses the original sequence and active material pass count. Before sending, confirm the profile, pass count, origin and travel. Use the cutter's hardware stop if necessary.
+
+![Cut sequence and simulator](docs/sequence.png)
+
+### Calibrate cutter travel
+
+Choose **Cutting → Calibrate cutter**. Load at least 120 × 120 mm of scrap and fit a pen. Preview the uncorrected 100 mm reference square. Check the device defaults before exporting or sending. Measure the horizontal and vertical dimensions between pen-line centres. Enter the measurements in millimetres and review the scale factors before finishing. Each axis uses 100 divided by the measured dimension. Enter 100 for both to reset. Measurements outside 91–111 mm require checking the device units and mechanics first.
+
+The saved factors scale coordinates from the lower-left origin before blade compensation. Corrected jobs that exceed the sheet are blocked. Verify with a normal 100 mm rectangle on scrap before production. The wizard reference itself always bypasses correction.
 
 ## Design tools in 1.1
 

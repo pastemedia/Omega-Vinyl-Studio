@@ -10,22 +10,23 @@ inline QStringList rates(){return {"1200","2400","4800","9600","19200","38400","
 struct Profile {
     QString name="Generic HP-GL",port;
     int baud=9600,flow=0,timeout=10;
-    double offset=0,overcut=0;
+    double offset=0,overcut=0,scaleX=1,scaleY=1;
     int speed=0,force=0;
     bool valid() const{
         return !name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
+            scaleX>=.9&&scaleX<=1.1&&scaleY>=.9&&scaleY<=1.1&&
             speed>=0&&speed<=100&&force>=0&&force<=100;
     }
     QVariantMap options() const{
-        return {{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force}};
+        return {{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY}};
     }
     QString summary() const{
         return QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
             .arg(name).arg(offset).arg(overcut)
             .arg(speed?"VS"+QString::number(speed):"device")
-            .arg(force?"FS"+QString::number(force):"device");
+            .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4);
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
@@ -62,6 +63,7 @@ struct Profiles {
             p.baud=o["baud"].toInt();p.flow=o["flow"].toInt(-1);p.timeout=o["timeout"].toInt();
             p.speed=o["speed"].toInt(-1);p.force=o["force"].toInt(-1);
             p.offset=o["offset"].toDouble(-1);p.overcut=o["overcut"].toDouble(-1);
+            p.scaleX=o["scaleX"].toDouble(1);p.scaleY=o["scaleY"].toDouble(1);
             if(!p.valid())return false;
             loaded<<p;
         }

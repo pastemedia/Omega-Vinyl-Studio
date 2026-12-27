@@ -42,4 +42,13 @@ var rejected=0;
     try{testPattern(20,20,settings);}catch(e){rejected++;}
 });
 check(rejected===5);
+var divided=prepare(art,100,60,1,5,true,true,40,null,{lines:true});
+check(divided.kinds.join()==="Art,Art,Line,Box");
+check(divided.paths[2][0][0]===1000&&divided.footprint===861);
+check(prepare(ring,10,10,1,1,false,false,40,null,{lines:true}).paths.length===2);
+var scaled=prepare([[[1,2],[3,4]]],10,10,1,0,false,false,40,null,{scaleX:1.05,scaleY:0.95});
+check(scaled.hpgl==="IN;PA;PU42,304;PD126,228;PU;");
+var blocked=false;
+try{prepare([[[1,2],[10,4]]],10,10,1,0,false,false,40,null,{scaleX:1.05});}catch(e){blocked=true;}
+check(blocked);
 true;

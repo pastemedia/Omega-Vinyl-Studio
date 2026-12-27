@@ -74,7 +74,14 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         var area=0;
         for(var i=1;i<p.length;i++)area+=p[i-1][0]*p[i][1]-p[i][0]*p[i-1][1];
         count+=p.length;
-        paths.push({points:p,area:closed?Math.abs(area):0});
+        var box=[Infinity,Infinity,-Infinity,-Infinity];
+        p.forEach(function(pt){
+            for(var axis=0;axis<2;axis++){
+                box[axis]=Math.min(box[axis],pt[axis]);
+                box[axis+2]=Math.max(box[axis+2],pt[axis]);
+            }
+        });
+        paths.push({points:p,box:box,area:closed?Math.abs(area):0});
     });
     if(!paths.length)throw Error("Nothing to cut");
     if(count*n>500000)throw Error("Simplify the job or reduce copies");
@@ -92,21 +99,48 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     }
     var offset=setting("offset",2,false)*units,extra=setting("overcut",5,false)*units;
     var speed=setting("speed",100,true),force=setting("force",100,true);
-    var out=[],cmd=["IN;PA;"],budget=500000;
+    var sx=options.scaleX===undefined?1:setting("scaleX",1.1,false);
+    var sy=options.scaleY===undefined?1:setting("scaleY",1.1,false);
+    if(sx<0.9||sy<0.9)throw Error("Invalid calibration");
+    var kinds=[],bounds=[],out=[],cmd=["IN;PA;"],budget=500000;
     if(speed)cmd.push("VS"+speed+";");
     if(force)cmd.push("FS"+force+";");
-    function add(p){
+    function add(p,kind){
+        if(sx!==1||sy!==1)p=p.map(function(pt){
+            return [Math.round(pt[0]*sx),Math.round(pt[1]*sy)];
+        });
+        var box=[Infinity,Infinity,-Infinity,-Infinity];
+        p.forEach(function(pt){
+            for(var axis=0;axis<2;axis++){
+                box[axis]=Math.min(box[axis],pt[axis]);
+                box[axis+2]=Math.max(box[axis+2],pt[axis]);
+            }
+        });
+        bounds.push(box);kinds.push(kind||"Art");
         p=toolPath(p,offset,extra,budget);
         budget-=p.length;
         if(budget<0)throw Error("Too many plotter points.");
         for(var k=0;k<p.length;k++)
             if(p[k][0]<0||p[k][1]<0||p[k][0]>W||p[k][1]>H)
-                throw Error("Blade compensation exceeds the material. Increase the margin.");
+                throw Error("Calibration or blade compensation exceeds the material. Increase the margin.");
         out.push(p);
         cmd.push("PU"+p[0]+";");
         for(var i=1;i<p.length;i++)cmd.push("PD"+p[i]+";");
         cmd.push("PU;");
     }
+    // Split only empty bands between complete contour projections.
+    function channels(axis){
+        if(!border||!options.lines)return [];
+        var sorted=paths.slice().sort(function(a,b){return a.box[axis]-b.box[axis];});
+        var end=sorted[0].box[axis+2],cuts=[];
+        sorted.forEach(function(path){
+            var start=path.box[axis];
+            if(start-end>=Math.ceil((4*units+2*offset)/0.9))cuts.push(Math.round((start+end)/2));
+            end=Math.max(end,path.box[axis+2]);
+        });
+        return cuts;
+    }
+    var vertical=channels(0),horizontal=channels(1);
     for(var j=0;j<n;j++){
         paths.forEach(function(path){
             add(path.points.map(function(a){
@@ -115,10 +149,15 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         });
         if(border){
             var l=left+j*step-pad,r=right+j*step+pad,t=H-top+pad,b=H-bottom-pad;
-            add([[l,t],[r,t],[r,b],[l,b],[l,t]]);
+            vertical.forEach(function(x){
+                x=(mirror?left+right-x:x)+j*step;
+                add([[x,t],[x,b]],"Line");
+            });
+            horizontal.forEach(function(y){add([[l,H-y],[r,H-y]],"Line");});
+            add([[l,t],[r,t],[r,b],[l,b],[l,t]],"Box");
         }
     }
-    return {paths:out,hpgl:cmd.join(""),open:open,duplicates:duplicates};
+    return {paths:out,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates};
 }
 
 // Outline foreground pixels with clockwise edges. Keep holes as independent contours.

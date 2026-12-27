@@ -14,6 +14,7 @@
 #include <functional>
 #include <QPainterPathStroker>
 #include <QJSEngine>
+#include "cutplan.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 #define NANOSVG_IMPLEMENTATION
@@ -491,19 +492,20 @@ struct Studio:QMainWindow {
     cutter::Profiles profiles;
     QString profileFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/cutters.json";
     QPushButton *profileButton=nullptr;
+    #include "cut_settings.inc"
     void editProfiles(){
         cutter::Editor dialog(profiles,this);
         if(dialog.exec()!=QDialog::Accepted)return;
         if(!dialog.draft.save(profileFile))return warn("Cannot save profiles. Existing settings retained.");
-        profiles=dialog.draft;
+        profiles=dialog.draft;materialName.clear();defaultPasses=1;
         displayProfile();
     }
     void displayProfile(){
-        auto p=profiles.current();
-        profileButton->setText("Cutter: "+p.name.left(22));
+        auto p=jobProfile();
+        profileButton->setText(materialName.isEmpty()?"Cutter: "+p.name.left(22):materialName.left(18)+"  x"+QString::number(defaultPasses));
         profileButton->setToolTip(p.summary());
     }
-    void transmit(const QByteArray &bytes,const cutter::Profile &profile,bool test){
+    void transmit(const QByteArray &bytes,const cutter::Profile &profile,bool test,int passes=1){
         QStringList ports;
         for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
         QString port=profile.port;
@@ -514,7 +516,7 @@ struct Studio:QMainWindow {
             if(!ok)return;
         }else if(!ports.contains(port))return warn("Saved port is offline. Review the cutter profile.");
         QString message=(test?QString("Test cut"):QString("Cut job"))+" on "+port+"?\n"+
-            profile.summary()+"\n"+QString::number(profile.baud)+" baud, 8N1, flow: "+cutter::flows()[profile.flow]+
+            QString("Passes per path: %1\n").arg(passes)+profile.summary()+"\n"+QString::number(profile.baud)+" baud, 8N1, flow: "+cutter::flows()[profile.flow]+
             "\nHP-GL, 40 units/mm, lower-left origin. Check media travel, blade clearance and settings. "
             "The cutter may move immediately. Use its hardware stop to halt motion.";
         QMessageBox prompt(QMessageBox::Warning,"Confirm physical cut",message,QMessageBox::Yes|QMessageBox::No,this);
@@ -552,9 +554,11 @@ struct Studio:QMainWindow {
                 enabled.append(chosen.isEmpty()||part.colour.name()==chosen);
             }
         }
+        auto opts=jobProfile().options();
+        opts["lines"]=lines->isChecked()&&printWidth<=0;
         return js.globalObject().property("prepare").call({js.toScriptValue(input),printWidth>0?printWidth:widthMM.value(),jobHeight,
               arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),printWidth<=0&&weed.isChecked(),40,
-              js.toScriptValue(enabled),js.toScriptValue(profiles.current().options())});
+              js.toScriptValue(enabled),js.toScriptValue(opts)});
     }
     void printCut(){
         sticker::Dialog dialog(js,visibleArt(),QSizeF(widthMM.value(),heightMM.value()),this);
@@ -587,7 +591,9 @@ struct Studio:QMainWindow {
             auto result=prepareArt(sheet.art,colour,sheet.length,true);
             if(result.isError())return fail(QString("Panel %1: ").arg(i+1)+result.toString());
             auto name=panelName(i,colour);
-            if(!save(folder.filePath(name),result.property("hpgl").toString().toLatin1()))return fail("Cannot save PLT set.");
+            auto bytes=cutting::Plan(result,sheet.length).output(defaultPasses);
+            if(bytes.isEmpty())return fail("Invalid path sequence or too many points. Reduce material passes.");
+            if(!save(folder.filePath(name),bytes))return fail("Cannot save PLT set.");
             manifest+=QString("%1,%2,%3,%4\n").arg(name).arg(widthMM.value(),0,'f',2).arg(sheet.length,0,'f',3).arg(sheet.label).toUtf8();
         }
         if(!save(folder.filePath("panels.csv"),manifest))return fail("Cannot save panel list.");
@@ -634,7 +640,7 @@ struct Studio:QMainWindow {
         material::Settings settings;
         settings.width=widthMM.value();settings.height=heightMM.value();
         settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
-        double minimum=(weed.isChecked()?3.:0.)+profiles.current().offset+0.025;
+        double minimum=(weed.isChecked()?3.:0.)+jobProfile().offset+0.025;
         material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this);
         dialog.quote=[&](double feed,QString colour){
             manageJobs(&dialog,settings.width,feed,"Optimized vinyl pass "+colour);
@@ -654,7 +660,7 @@ struct Studio:QMainWindow {
         dialog.exec();
     }
     void preview(bool test=false){
-        const auto profile=profiles.current();
+        const auto profile=jobProfile();
         const auto options=js.toScriptValue(profile.options());
         QJSValue result;
         QString chosen;
@@ -677,61 +683,49 @@ struct Studio:QMainWindow {
         }
         showJob(result,test,chosen,heightMM.value(),"job.plt");
     }
-    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0){
-        const auto profile=profiles.current();
+    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false){
+        auto profile=jobProfile();
+        if(calibration){profile=profiles.current();profile.scaleX=profile.scaleY=1;profile.offset=profile.overcut=0;profile.speed=profile.force=0;}
         if(result.isError())return warn(result.toString());
-        auto bytes=result.property("hpgl").toString().toLatin1();
-        QDialog dialog(this);dialog.setWindowTitle(test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(850,580);
+        cutting::Plan plan(result,jobHeight);
+        int passes=test?1:defaultPasses;
+        if(plan.output(passes).isEmpty())return warn("Invalid sequence or too many points. Reduce material passes.");
+        QDialog dialog(this);dialog.setWindowTitle(calibration?"Calibration   /   100 mm square":test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(970,650);
         QVBoxLayout layout(&dialog);
-        auto paths=result.property("paths").toVariant().toList();
+
         layout.addWidget(new QLabel(QString("%1 paths   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
-            .arg(paths.size()).arg(result.property("open").toInt()).arg(result.property("duplicates").toInt())));
+            .arg(plan.paths.size()).arg(result.property("open").toInt()).arg(result.property("duplicates").toInt())));
         auto *info=new QLabel(profile.summary());info->setTextFormat(Qt::PlainText);info->setWordWrap(true);
         layout.addWidget(info);
-        if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
-        if(printWidth>0)layout.addWidget(new QLabel(QString("Contours only   /   %1 x %2 mm sheet   /   Origin at bottom left of paper").arg(printWidth).arg(jobHeight)));
-        QGraphicsScene sim;
-        sim.setSceneRect(0,0,printWidth>0?printWidth:widthMM.value(),jobHeight);
-        QGraphicsView screen(&sim);screen.setRenderHint(QPainter::Antialiasing);
-        layout.addWidget(&screen);
-        sim.addRect(sim.sceneRect(),QPen(Qt::gray,0));
-        QPainterPath motion,cut,travel;
-        QPointF last(0,jobHeight);motion.moveTo(last);
-        for(auto line:paths){
-            bool first=true;
-            for(auto pt:line.toList()){
-                auto a=pt.toList();
-                QPointF next(a[0].toDouble()/40,jobHeight-a[1].toDouble()/40);
-                if(first){travel.moveTo(last);travel.lineTo(next);cut.moveTo(next);}
-                else cut.lineTo(next);
-                first=false;motion.lineTo(next);last=next;
-            }
+        if(calibration)layout.addWidget(new QLabel("Uncorrected 100 mm reference. Use a pen on scrap and measure centre to centre."));
+        else if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
+        if(printWidth>0&&!calibration&&chosen=="Sticker contours")layout.addWidget(new QLabel(QString("Contours only   /   %1 x %2 mm sheet   /   Origin at bottom left of paper").arg(printWidth).arg(jobHeight)));
+        double width=printWidth>0?printWidth:widthMM.value();
+        if(!test){
+            double area=width*jobHeight,used=result.property("footprint").toNumber();
+            layout.addWidget(new QLabel(QString("Sheet %1 m²     /     Copy bounds %2 m²     /     Outside bounds %3 m² (%4%)")
+                .arg(area/1e6,0,'f',4).arg(used/1e6,0,'f',4).arg(qMax(0.,area-used)/1e6,0,'f',4)
+                .arg(qMax(0.,100*(1-used/area)),0,'f',1)));
         }
-        sim.addPath(travel,QPen(QColor("#db9158"),0,Qt::DashLine));
-        sim.addPath(cut,QPen(QColor("#047673"),0));
-        auto *head=sim.addEllipse(-4,-4,8,8,QPen(Qt::NoPen),QBrush(Qt::red));
-        head->setFlag(QGraphicsItem::ItemIgnoresTransformations);
-        head->setPos(0,jobHeight);
-        QSlider slider(Qt::Horizontal);slider.setRange(0,1000);layout.addWidget(&slider);
-        double length=motion.length();
-        connect(&slider,&QSlider::valueChanged,[&](int t){head->setPos(motion.pointAtPercent(motion.percentAtLength(t*length/1000)));});
-        QTimer clock;
-        connect(&clock,&QTimer::timeout,[&]{slider.setValue(slider.value()+2);if(slider.value()==1000)clock.stop();});
+        cutting::Preview sim(plan,width,test);
+        sim.passes.setValue(passes);layout.addWidget(&sim,1);
+        auto output=[&]{return plan.output(sim.passes.value());};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
         auto button=[&](QString title,auto fn){connect(bar->addButton(title,QDialogButtonBox::ActionRole),&QPushButton::clicked,fn);};
-        button("Play / pause",[&]{if(clock.isActive())clock.stop();else{if(slider.value()==1000)slider.setValue(0);clock.start(25);}});
         if(!test)button("Cost / queue",[&]{
-            clock.stop();
-            manageJobs(&dialog,printWidth>0?printWidth:widthMM.value(),jobHeight,"Vinyl cut "+chosen,bytes);
+            sim.pause();manageJobs(&dialog,width,jobHeight,"Vinyl cut "+chosen,output());
         });
         button("Export PLT",[&]{
             auto name=QFileDialog::getSaveFileName(&dialog,"Save HP-GL",fileName,"Plotter (*.plt)");
-            if(!name.isEmpty()&&!save(name,bytes))warn("Cannot save PLT");
+            if(!name.isEmpty()&&!save(name,output()))warn("Cannot save PLT");
         });
-        button("Send once...",[&]{clock.stop();dialog.accept();});
+        button("Send job...",[&]{sim.pause();dialog.accept();});
         button("Close",[&]{dialog.reject();});
-        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(test?QRectF(0,jobHeight-25,25,25):sim.sceneRect(),Qt::KeepAspectRatio);});
-        if(dialog.exec()==QDialog::Accepted)transmit(bytes,profile,test);
+        QTimer::singleShot(0,&dialog,[&]{
+            double span=calibration?120:25;
+            sim.screen.fitInView(test?QRectF(0,jobHeight-span,span,span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
+        });
+        if(dialog.exec()==QDialog::Accepted)transmit(output(),profile,test,sim.passes.value());
     }
     QToolButton *currentColour=nullptr;
     void colour(QColor c){
@@ -841,7 +835,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.1.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -903,7 +897,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.1");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.2");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1056,6 +1050,7 @@ struct Studio:QMainWindow {
         addToolBarBreak();
         workspaceTools();
         designTools();
+        cuttingTools();
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         bar->setIconSize(QSize(20,20));
         for(auto *a:bar->actions()){
@@ -1135,6 +1130,24 @@ int main(int argc,char **argv){
         auto sample=js.globalObject().property("testPattern").call({40,40,js.toScriptValue(presets.current().options())});
         if(!sample.property("hpgl").toString().startsWith("IN;PA;VS12;PU"))return 35;
         if(app.arguments().contains("--capture"))settings.grab().save("profiles.png");
+        {
+            auto output=js.evaluate("prepare([[[90,80],[91,80]],[[10,80],[11,80]]],100,100,1,0,false,true,40,null,{lines:true,speed:5})");
+            if(output.isError())return 150;
+            cutting::Plan plan(output,100);
+            if(plan.paths.size()!=4||plan.output(1)!=output.property("hpgl").toString().toLatin1())return 151;
+            if(!plan.optimize()||plan.order.first()!=1||plan.order.last()!=3)return 152;
+            auto twice=plan.output(2);
+            if(!twice.startsWith("IN;PA;VS5;PU400,800;PD440,800;PU;PU400,800;PD440,800;PU;")||
+                twice.count("PU;")!=8||!plan.output(9).isEmpty())return 153;
+            cutting::Plan nested(sample,45);
+            if(nested.optimize()||nested.order.first()!=0)return 154;
+            cutting::Preview preview(plan,100,false);
+            preview.passes.setValue(2);preview.slider.setValue(10000);
+            if(preview.head->pos()!=plan.paths.last().points.last())return 155;
+            auto calibrated=presets;
+            calibrated.list[calibrated.active].scaleX=1.05;
+            if(!calibrated.save(profileTest)||!calibrated.load(profileTest)||calibrated.current().scaleX!=1.05)return 156;
+        }
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
         app.processEvents();
@@ -1318,6 +1331,32 @@ int main(int argc,char **argv){
         });
         window.preview();
         if(!valid)return 5;
+        {
+            window.profiles.list[0].scaleX=1.02;
+            QTimer::singleShot(80,&window,[&]{
+                auto *dlg=app.activeModalWidget();
+                if(!dlg)return;
+                dlg->findChild<QComboBox*>()->setEditText("Sample matte");
+                for(auto *spin:dlg->findChildren<QSpinBox*>())if(spin->maximum()==8)spin->setValue(2);
+                dlg->findChild<QPushButton*>("applyMaterial")->click();
+            });
+            window.materials();
+            QSettings stored(scratch.filePath("materials.ini"),QSettings::IniFormat);
+            if(stored.value("Sample matte/passes").toInt()!=2||window.defaultPasses!=2||
+               window.jobProfile().scaleX!=1.02||window.materialName!="Sample matte")return 157;
+            window.profiles.list[0].scaleX=1;
+            auto example=js.evaluate("prepare([[[10,15],[45,15],[45,65],[10,65],[10,15]],[[20,25],[35,25],[35,55],[20,55],[20,25]],[[55,65],[80,15],[105,65],[55,65]]],120,80,1,0,false,true,40,null,{lines:true})");
+            QTimer::singleShot(100,&window,[&]{
+                if(auto *dlg=qobject_cast<QDialog*>(app.activeModalWidget())){
+                    dlg->findChild<QListWidget*>()->setCurrentRow(1);
+                    dlg->findChild<QSlider*>()->setValue(3200);
+                    if(app.arguments().contains("--capture"))dlg->grab().save("sequence.png");
+                    dlg->reject();
+                }
+            });
+            window.showJob(example,false,"Sample",80,"sample.plt",120);
+            window.materialName.clear();window.defaultPasses=1;
+        }
         window.profiles=presets;
         bool pattern=false;
         QTimer::singleShot(100,&window,[&]{
