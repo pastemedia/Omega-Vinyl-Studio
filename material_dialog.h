@@ -16,6 +16,9 @@ struct Dialog : QDialog {
     QPushButton preview{"Preview selected panel"},batch{"Export PLT set"};
     QTimer delay;
     std::function<void(const Plan&,int,QString,bool)> output;
+    std::function<void(double,QString)> quote;
+    double feed=0;
+    QPushButton costing{"Cost selected pass"};
 
     Dialog(Art artwork,Settings initial,double minimumMargin,QWidget *parent)
         :QDialog(parent),source(artwork),settings(initial){
@@ -53,7 +56,8 @@ struct Dialog : QDialog {
         form->addRow(new QLabel("Estimates use rectangular footprints.\nActual weeding scrap will vary."));
         auto *bar=new QHBoxLayout;
         auto *close=new QPushButton("Close");
-        bar->addStretch();bar->addWidget(close);bar->addWidget(&batch);bar->addWidget(&preview);
+        bar->addStretch();bar->addWidget(close);bar->addWidget(&costing);bar->addWidget(&batch);bar->addWidget(&preview);
+        connect(&costing,&QPushButton::clicked,this,[this]{if(quote)quote(feed,colour.currentData().toString());});
         preview.setStyleSheet("background:#087870;color:white;padding:8px;");
         grid->addLayout(bar,3,0,1,2);
         QStringList names;
@@ -77,7 +81,7 @@ struct Dialog : QDialog {
         calculate();
     }
     void schedule(){
-        preview.setEnabled(false);batch.setEnabled(false);delay.start(150);
+        preview.setEnabled(false);batch.setEnabled(false);costing.setEnabled(false);delay.start(150);
     }
     void calculate(){
         delay.stop();
@@ -96,7 +100,7 @@ struct Dialog : QDialog {
         draw();
     }
     void draw(){
-        scene.clear();preview.setEnabled(false);batch.setEnabled(false);
+        scene.clear();preview.setEnabled(false);batch.setEnabled(false);costing.setEnabled(false);
         if(delay.isActive())return;
         if(!plan.error.isEmpty()||panel.currentIndex()<0){totals.setText("No layout");detail.setText(plan.error);return;}
         const auto &s=plan.sheets[panel.currentIndex()];
@@ -115,6 +119,7 @@ struct Dialog : QDialog {
             }
         }
         double area=length*settings.width;
+        feed=length;costing.setEnabled(count>0);
         totals.setText(QString("Selected pass  /  %1 panels\n%2 mm roll length\n%3 sq m vinyl\n%4% outside footprints\n%5 rotations in full layout")
             .arg(count).arg(length,0,'f',2).arg(area/1e6,0,'f',4)
             .arg(area?qMax(0.,100*(1-footprint/area)):0,0,'f',1).arg(plan.rotations));

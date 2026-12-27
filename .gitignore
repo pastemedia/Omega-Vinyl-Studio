@@ -2,3 +2,5 @@ build*/
 *.user
 *.cutproj
 *.plt
+*.sqlite
+*.sqlite-*

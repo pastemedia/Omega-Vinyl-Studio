@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 0.8
+# Omega Vinyl Studio 0.9
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -7,6 +7,24 @@ An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early developmen
 From a successful Windows desktop Actions run, download the matching x64 or Win32 artifact and extract the entire archive. Install the matching Windows 7 compatible Microsoft Visual C++ 2019 runtime (14.29) and ensure the SP1 machine has Universal CRT and SHA-2 updates. Start OmegaVinylStudio.exe from the extracted folder. A current Windows host can build the application. The Windows 7 target is for runtime use.
 
 Use trusted local artwork and projects only. Both Windows 7 and this Qt version are legacy software. Keep production machines offline.
+
+## Production management
+
+Open **Production** (Ctrl+J) to manage the local queue, customers, vinyl rolls, activity history and reports. The application starts with an empty database. The screenshots and [example PDF](docs/quotation-example.pdf) use synthetic records.
+
+![Production queue](docs/production.png)
+
+1. Add customers and rolls or choose **New quote** and enter the first customer and roll when prompted. Give each roll a unique name, width, remaining length and purchase cost per metre. Use **Adjust balance** for replenishment, waste or corrections. Record a reason. Use a new roll for a new purchase rate.
+2. Enter total feed in mm for the complete job, including copies and any loading allowance. From **Optimize / tile**, use **Cost selected pass** to prefill the selected colour's feed across all panels. From a cut preview, **Cost / queue** uses the sheet dimensions and saves the prepared PLT. For several colours or materials, create a separate record for each roll pass. Review the dimensions before saving.
+3. Enter the business name, customer and job description. Material cost uses the entire feed at the selected roll's purchase cost per running metre. Add labour and other internal costs. Selling by square foot uses billable width times feed, and running-foot pricing uses feed only. These rates set the full selling price. Target margin computes price as total cost divided by one minus the margin fraction. For example, a cost of INR 300 at 25% margin gives INR 400. Money is stored in paise. Taxes are excluded.
+4. Select the saved quote and choose **Quotation PDF**. This generates an A4 quotation with the original customer and price. It excludes internal cost, profit and margin. The app does not send it or generate a tax invoice.
+5. Use **Advance stage** for Quoted → Queued → In progress → Completed. Starting and completing require sufficient remaining stock. The queue shows planned demand separately from on-hand stock. Completion deducts feed exactly once. Cancellation leaves stock unchanged. Record any actual waste separately. The queue never drives the cutter automatically.
+6. **Save project** retrieves the editor snapshot if artwork was present. Temporary optimizer and print-sheet settings are outside the project file. **Save PLT** retrieves the exact job output when captured from a cut preview. Check the original cutter profile before reuse.
+7. In **Reports**, set the inclusive local date range and run or export a completed-job CSV. Totals use quoted prices and recorded costs, not payments. History lists stock adjustments and job transitions.
+
+![Pricing and profit](docs/costing.png)
+
+The local SQLite file is **production.sqlite** in the application data folder (normally %LOCALAPPDATA%\OmegaVinylStudio on Windows). It contains private customer information and job files. Keep the folder protected and back it up with the app closed. Retain the sqldrivers folder when extracting the ZIP.
 
 ## Editable lettering
 
@@ -120,7 +138,7 @@ ctest --test-dir build -C Release --output-on-failure
 windeployqt --release --no-compiler-runtime build\Release\OmegaVinylStudio.exe
 ```
 
-For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, Qml, Concurrent and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen.
+For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, Qml, Concurrent, Sql, SQLite driver and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen.
 
 Tests cover material packing, tile clipping, colour-specific PLT sets, DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. The Linux VirtualSerial test uses a pseudo-terminal to check byte integrity, timeout, cancellation and disconnect handling. No physical cutter is used.
 

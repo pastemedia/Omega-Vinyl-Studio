@@ -2,6 +2,8 @@
 #include "cutter.h"
 #include "material_dialog.h"
 #include "material_tests.h"
+#include "production_dialog.h"
+#include "production_tests.h"
 #include "sticker_dialog.h"
 #include "sticker_tests.h"
 #include "trace_dialog.h"
@@ -555,12 +557,26 @@ struct Studio:QMainWindow {
         folder.setAutoRemove(false);
         return folder.path();
     }
+    void manageJobs(QWidget *parent,double width,double length,QString title={},QByteArray plot={}){
+        try{
+            production::Store db;
+            db.open(QFileInfo(recovery).absolutePath()+"/production.sqlite");
+            production::Manager manager(db,{width,length,title,plot,items().isEmpty()?QByteArray():state()},parent);
+            if(!title.isEmpty())QTimer::singleShot(0,&manager,[&]{
+                try{manager.create();}catch(const QString &e){QMessageBox::warning(&manager,"Job",e);}
+            });
+            manager.exec();
+        }catch(const QString &e){warn(e);}
+    }
     void optimize(){
         material::Settings settings;
         settings.width=widthMM.value();settings.height=heightMM.value();
         settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
         double minimum=(weed.isChecked()?3.:0.)+profiles.current().offset+0.025;
         material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this);
+        dialog.quote=[&](double feed,QString colour){
+            manageJobs(&dialog,settings.width,feed,"Optimized vinyl pass "+colour);
+        };
         dialog.output=[&](const material::Plan &plan,int panel,QString colour,bool batch){
             if(!batch){
                 auto &sheet=plan.sheets[panel];
@@ -642,6 +658,10 @@ struct Studio:QMainWindow {
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
         auto button=[&](QString title,auto fn){connect(bar->addButton(title,QDialogButtonBox::ActionRole),&QPushButton::clicked,fn);};
         button("Play / pause",[&]{if(clock.isActive())clock.stop();else{if(slider.value()==1000)slider.setValue(0);clock.start(25);}});
+        if(!test)button("Cost / queue",[&]{
+            clock.stop();
+            manageJobs(&dialog,printWidth>0?printWidth:widthMM.value(),jobHeight,"Vinyl cut "+chosen,bytes);
+        });
         button("Export PLT",[&]{
             auto name=QFileDialog::getSaveFileName(&dialog,"Save HP-GL",fileName,"Plotter (*.plt)");
             if(!name.isEmpty()&&!save(name,bytes))warn("Cannot save PLT");
@@ -767,7 +787,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.8");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.9");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -867,6 +887,7 @@ struct Studio:QMainWindow {
         action("Open",[this]{auto f=QFileDialog::getOpenFileName(this,"Open",{},"Project (*.cutproj)");if(!f.isEmpty())load(f);},"Ctrl+O");
         action("Save as",[this]{auto f=QFileDialog::getSaveFileName(this,"Save","design.cutproj","Project (*.cutproj)");if(!f.isEmpty()&&!save(f,state()))warn("Save failed");},"Ctrl+S");
         action("Import / Trace",[this]{importArt();},"Ctrl+I");
+        action("Production",[this]{manageJobs(this,widthMM.value(),heightMM.value());},"Ctrl+J");
         action("Undo",[this]{undo(-1);},"Ctrl+Z");action("Redo",[this]{undo(1);},"Ctrl+Y");
         action("Fit",[this]{view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);},"Ctrl+0");
         action("Duplicate",[this]{
@@ -960,6 +981,7 @@ int main(int argc,char **argv){
         QTemporaryDir scratch;
         if(!scratch.isValid())return 2;
         if(int result=checkStickers(js,scratch.path(),app.arguments().contains("--capture")))return result;
+        if(int result=testProduction(scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;
