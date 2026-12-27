@@ -10,6 +10,18 @@ struct Workspace : Canvas {
     double coordinate=0;
     std::function<void(QPointF)> pointer;
     std::function<void()> snapSelection;
+    std::function<void()> editLettering;
+    void mouseDoubleClickEvent(QMouseEvent *e) override{
+        auto *item=dynamic_cast<::Shape*>(itemAt(e->pos()));
+        if(e->button()==Qt::LeftButton&&item&&item->type.active()&&editLettering){
+            scene()->clearSelection();
+            item->setSelected(true);
+            e->accept();
+            QTimer::singleShot(0,this,editLettering);
+            return;
+        }
+        Canvas::mouseDoubleClickEvent(e);
+    }
     bool dragging=false;
 
     explicit Workspace(QGraphicsScene *s):Canvas(s){

@@ -23,7 +23,21 @@ static QString script(const QString &name){
     if(!f.open(QIODevice::ReadOnly)) qFatal("Missing engine");
     return QString::fromUtf8(f.readAll());
 }
-using Shape=QGraphicsPathItem;
+#include "type_dialog.h"
+struct Shape:QGraphicsPathItem {
+    using QGraphicsPathItem::QGraphicsPathItem;
+    lettering::Object type;
+    void paint(QPainter *p,const QStyleOptionGraphicsItem *option,QWidget *widget) override{
+        if(!type.active())return QGraphicsPathItem::paint(p,option,widget);
+        p->save();
+        type.draw(p,brush().color());
+        if(isSelected()){
+            p->setPen(QPen(QColor("#167b96"),0,Qt::DashLine));p->setBrush(Qt::NoBrush);
+            p->drawRect(path().boundingRect());
+        }
+        p->restore();
+    }
+};
 struct Canvas:QGraphicsView {
     std::function<void()> changed;
     using QGraphicsView::QGraphicsView;
@@ -63,7 +77,8 @@ struct Studio:QMainWindow {
         return a;
     }
     Shape *add(QPainterPath p,QString label,QColor color={},bool select=true){
-        auto *i=scene.addPath(p,QPen(QColor("#142b42"),0),color.isValid()?color:ink);
+        auto *i=new Shape(p);
+        i->setPen(QPen(QColor("#142b42"),0));i->setBrush(color.isValid()?color:ink);scene.addItem(i);
         i->setFlags(QGraphicsItem::ItemIsSelectable|QGraphicsItem::ItemIsMovable);
         i->setData(0,label);
         i->setSelected(select);
@@ -94,10 +109,13 @@ struct Studio:QMainWindow {
         QByteArray b;
         QDataStream s(&b,QIODevice::WriteOnly);
         s.setVersion(QDataStream::Qt_5_13);
-        s<<quint32(0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        auto ordered=items();
+        bool live=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->type.active();});
+        s<<quint32(live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
+        if(live)for(auto *i:ordered)s<<i->type;
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -118,8 +136,8 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic!=0x43555401&&magic!=0x43555402)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
-        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;};
+        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
+        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
             Object o;s>>o.p>>o.pos>>o.c>>o.name>>o.show;
@@ -127,7 +145,7 @@ struct Studio:QMainWindow {
             objects<<o;
         }
         QVector<double> loaded[2];
-        if(magic==0x43555402)for(int axis:{0,1}){
+        if(magic>=0x43555402)for(int axis:{0,1}){
             quint32 size=0;s>>size;
             if(size>10000||s.status()!=QDataStream::Ok)return warn("Invalid guide count");
             for(quint32 j=0;j<size;j++){
@@ -136,12 +154,16 @@ struct Studio:QMainWindow {
                 loaded[axis]<<pos;
             }
         }
+        if(magic==0x43555403)for(auto &o:objects){
+            s>>o.type;
+            if(s.status()!=QDataStream::Ok)return warn("Damaged lettering data");
+        }
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
         mirror.setChecked(m);weed.setChecked(v);
         for(auto &o:objects){
-            auto *i=add(o.p,o.name,o.c,false);i->setPos(o.pos);i->setVisible(o.show);
+            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);
         }
         busy=false;refresh();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
     }
@@ -160,7 +182,67 @@ struct Studio:QMainWindow {
         p.translate(QPointF(10,10)-p.boundingRect().topLeft());
         add(p,label);commit();
     }
+    bool requirePaths(){
+        for(auto *i:items(true))if(i->type.active()){
+            warn("Use To paths first to convert editable lettering into separate vinyl layers.");return false;
+        }
+        return true;
+    }
+    void toPaths(){
+        for(auto *i:items(true))if(i->type.active()){
+            auto layers=i->type.layers(i->brush().color());
+            for(const auto &part:layers){
+                auto *piece=add(part.path,"Lettering path",part.colour);
+                piece->setPos(i->pos());piece->stackBefore(i);
+            }
+            delete i;
+        }
+        commit();
+    }
+    void setTextObject(Shape *existing,lettering::Object object,Shape *guide){
+        auto &style=object.style;
+        if(existing){
+            object.transform(existing->type.placement);
+            if(style.mode!=lettering::Follow){
+                auto d=existing->path().boundingRect().topLeft()-object.footprint().boundingRect().topLeft();
+                object.transform(QTransform::fromTranslate(d.x(),d.y()));
+            }
+        }else{
+            if(style.mode==lettering::Follow&&guide)guide->setVisible(false);
+            else{
+                auto d=QPointF(10,10)-object.footprint().boundingRect().topLeft();
+                object.transform(QTransform::fromTranslate(d.x(),d.y()));
+                style.guide=QPainterPath();
+            }
+            scene.clearSelection();
+            existing=add(object.footprint(),"Text");
+        }
+        existing->type=object;
+        existing->setData(0,"T  "+style.text.simplified().left(32));
+        existing->setPath(object.footprint());existing->update();
+        commit();
+    }
+    void editText(){
+        auto selected=items(true);
+        auto *item=selected.size()==1?selected.first():nullptr;
+        Shape *existing=item&&item->type.active()?item:nullptr;
+        Shape *guide=existing?nullptr:item;
+        lettering::Style style;
+        style.family=QApplication::font().family();
+        if(existing)style=existing->type.style;
+        else if(guide)style.guide=guide->mapToScene(guide->path());
+        if(existing&&!QFontDatabase().families().contains(style.family,Qt::CaseInsensitive)){
+            auto answer=QMessageBox::question(this,"Missing font",
+                QString("The saved font %1 is unavailable. Editing with a replacement font may change the cut paths. Choose a replacement?").arg(style.family),
+                QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
+            if(answer!=QMessageBox::Yes)return;
+        }
+        lettering::Dialog dialog(style,existing?existing->brush().color():ink,this);
+        if(dialog.exec()==QDialog::Accepted&&dialog.result.error.isEmpty())
+            setTextObject(existing,dialog.result.object,guide);
+    }
     void editPath(bool create){
+        if(!create&&!requirePaths())return;
         Shape *source=nullptr;
         if(!create){
             if(items(true).size()!=1)return warn("Select one object");
@@ -233,6 +315,7 @@ struct Studio:QMainWindow {
         commit();
     }
     void combine(int op){
+        if(!requirePaths())return;
         auto list=items(true);if(list.size()<2)return;
         QPainterPath result;
         for(auto *i:list){
@@ -411,8 +494,12 @@ struct Studio:QMainWindow {
     }
     material::Art visibleArt(){
         material::Art art;
-        for(auto *i:items())if(i->isVisible())
-            art.append(material::Part{i->mapToScene(i->path()),i->brush().color()});
+        for(auto *i:items())if(i->isVisible()){
+            if(i->type.active()){
+                for(auto part:i->type.layers(i->brush().color()))
+                    art.append(material::Part{i->mapToScene(part.path),part.colour});
+            }else art.append(material::Part{i->mapToScene(i->path()),i->brush().color()});
+        }
         return art;
     }
     QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0){
@@ -497,8 +584,8 @@ struct Studio:QMainWindow {
             result=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),options});
         }else{
             QStringList colours;
-            for(auto *i:items())if(i->isVisible()){
-                auto name=i->brush().color().name();
+            for(const auto &part:visibleArt()){
+                auto name=part.colour.name();
                 if(!colours.contains(name))colours<<name;
             }
             if(colours.size()>1){
@@ -680,7 +767,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.7");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.8");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -689,6 +776,7 @@ struct Studio:QMainWindow {
         view.setDragMode(QGraphicsView::RubberBandDrag);
         view.setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
         view.changed=[this]{commit();};
+        view.editLettering=[this]{editText();};
         connect(&scene,&QGraphicsScene::selectionChanged,this,[this]{if(!busy)properties();});
         auto *dock=new QDockWidget("  PRODUCTION",this);
         dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
@@ -728,7 +816,11 @@ struct Studio:QMainWindow {
             QTransform t;t.translate(x.value(),y.value());t.rotate(angle.value());
             t.scale(b.width()?w.value()/b.width():1,b.height()?h.value()/b.height():1);
             t.translate(-b.x(),-b.y());
-            for(auto *i:items(true)){auto p=t.map(i->mapToScene(i->path()));i->setPos(0,0);i->setPath(p);}
+            for(auto *i:items(true)){
+                auto p=t.map(i->mapToScene(i->path()));
+                if(i->type.active())i->type.transform(i->sceneTransform()*t);
+                i->setPos(0,0);i->setPath(p);
+            }
             angle.setValue(0);commit();
         });
         section("OBJECTS   /   CUT VISIBILITY");
@@ -779,7 +871,10 @@ struct Studio:QMainWindow {
         action("Fit",[this]{view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);},"Ctrl+0");
         action("Duplicate",[this]{
             auto list=items(true);scene.clearSelection();
-            for(auto *i:list)add(i->path(),i->data(0).toString(),i->brush().color())->setPos(i->pos()+QPointF(5,5));
+            for(auto *i:list){
+                auto *copy=add(i->path(),i->data(0).toString(),i->brush().color());
+                copy->type=i->type;copy->setPos(i->pos()+QPointF(5,5));
+            }
             commit();
         },"Ctrl+D");
         action("Delete",[this]{qDeleteAll(items(true));commit();},"Delete");
@@ -788,18 +883,15 @@ struct Studio:QMainWindow {
         action("Nodes",[this]{editPath(false);});
         action("Rectangle",[this]{QPainterPath p;p.addRect(0,0,100,50);place(p,"Rectangle");});
         action("Ellipse",[this]{QPainterPath p;p.addEllipse(0,0,60,60);place(p,"Ellipse");});
-        action("Text",[this]{
-            bool ok;auto label=QInputDialog::getText(this,"Text to outlines","Lettering",QLineEdit::Normal,{},&ok);
-            if(!ok||label.isEmpty())return;
-            auto font=QFontDialog::getFont(&ok,this);if(!ok)return;
-            font.setPixelSize(40);QPainterPath p;p.addText(0,0,font,label);place(p,label);
-        });
+        action("Text",[this]{editText();},"Ctrl+T");
+        action("To paths",[this]{toPaths();},"Ctrl+Shift+O");
         action("Colour",[this]{
             auto c=QColorDialog::getColor(ink,this);if(!c.isValid())return;
             colour(c);
         });
         action("Weld",[this]{combine(0);});action("Subtract",[this]{combine(1);});action("Intersect",[this]{combine(2);});
         action("Offset",[this]{
+            if(!requirePaths())return;
             bool ok;double mm=QInputDialog::getDouble(this,"Offset","Distance (mm)",2,-100,100,2,&ok);
             if(!ok||!mm)return;
             QPainterPathStroker stroke;stroke.setWidth(2*std::abs(mm));stroke.setJoinStyle(Qt::RoundJoin);
@@ -821,7 +913,10 @@ struct Studio:QMainWindow {
             auto name=a->text();
             if(name=="Rectangle")p.drawRect(2,4,16,12);
             else if(name=="Ellipse")p.drawEllipse(2,3,16,14);
-            else if(name=="Text"){
+            else if(name=="To paths"){
+                p.drawLine(3,15,10,4);p.drawLine(10,4,17,15);
+                p.drawRect(1,13,4,4);p.drawRect(8,2,4,4);p.drawRect(15,13,4,4);
+            }else if(name=="Text"){
                 p.drawLine(3,3,17,3);p.drawLine(10,3,10,17);p.drawLine(6,17,14,17);
             }else if(name=="Pen"||name=="Nodes"){
                 QPainterPath path;path.moveTo(3,16);path.cubicTo(3,3,17,17,17,4);p.drawPath(path);
@@ -854,6 +949,8 @@ struct Studio:QMainWindow {
 };
 int main(int argc,char **argv){
     QApplication app(argc,argv);
+    int mayekId=QFontDatabase::addApplicationFont(":/third_party/NotoSansMeeteiMayek-Regular.ttf");
+    if(mayekId<0)qWarning()<<"Could not load Meetei Mayek font";
     QApplication::setStyle("Fusion");
     if(app.arguments().contains("--test")){
         QJSEngine js;
@@ -885,6 +982,70 @@ int main(int argc,char **argv){
         if(app.arguments().contains("--capture"))settings.grab().save("profiles.png");
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
+        app.processEvents();
+        {
+            if(mayekId<0)return 86;
+            lettering::Style s;
+            s.family=QFontDatabase::applicationFontFamilies(mayekId).value(0);
+            s.text=QString::fromUtf8(u8"\uabc3\uabe4\uabc7\uabe9 \uabc3\uabcc\uabe6\uabdb");
+            auto mayek=lettering::render(s);
+            if(!mayek.error.isEmpty()||mayek.object.face.isEmpty())return 87;
+            if(app.arguments().contains("--capture")){
+                lettering::Dialog native(s,window.ink,nullptr);
+                native.show();app.processEvents();native.grab().save("mayek.png");
+            }
+            s.family=QApplication::font().family();s.text="OMEGA VINYL";
+            auto straight=lettering::render(s);
+            s.tracking=1.5;
+            if(lettering::render(s).object.face.boundingRect().width()<=straight.object.face.boundingRect().width())return 88;
+            s.guide.moveTo(20,90);s.guide.cubicTo(90,20,200,110,340,80);
+            for(int mode=lettering::Straight;mode<=lettering::Envelope;mode++){
+                s.mode=mode;
+                auto r=lettering::render(s);
+                if(!r.error.isEmpty()||r.object.face.isEmpty())return 89;
+            }
+            s.mode=lettering::Straight;s.text="OMEGA\nVINYL";
+            auto tight=lettering::render(s);
+            s.leading=2;
+            if(lettering::render(s).object.face.boundingRect().height()<=tight.object.face.boundingRect().height())return 90;
+            s.mode=lettering::Follow;
+            if(lettering::render(s).error.isEmpty())return 91;
+            s.text="OMEGA VINYL";
+            auto *guide=window.add(s.guide,"Baseline");
+            window.setTextObject(nullptr,lettering::render(s).object,guide);
+            if(guide->isVisible()||window.visibleArt().size()!=1)return 92;
+            window.scene.clear();
+            s.guide={};s.mode=lettering::Arch;s.bold=true;s.radius=110;
+            s.outline=1.2;s.dx=2.5;s.dy=3;
+            lettering::Dialog dialog(s,window.ink,nullptr);
+            dialog.show();app.processEvents();
+            if(!dialog.result.error.isEmpty())return 93;
+            if(app.arguments().contains("--capture"))dialog.grab().save("lettering.png");
+            dialog.close();
+            window.setTextObject(nullptr,dialog.result.object,nullptr);
+            auto *item=window.items().first();item->moveBy(20,15);window.commit();
+            auto bytes=window.state();
+            window.scene.clear();window.restore(bytes);
+            if(window.state()!=bytes||window.visibleArt().size()!=3)return 94;
+            item=window.items().first();
+            if(item->type.style.text!=s.text||item->pos()!=QPointF(20,15))return 95;
+            auto job=window.prepareArt(window.visibleArt(),window.ink.name(),420,false);
+            if(job.isError()||job.property("open").toInt()!=0)return 96;
+            if(!sticker::vectors(window.visibleArt()).error.isEmpty())return 97;
+            item->setSelected(true);window.toPaths();
+            if(window.items().size()!=3||window.items().first()->type.active())return 98;
+            window.undo(-1);
+            if(window.state()!=bytes)return 99;
+            auto *restored=window.items().first();
+            auto updated=restored->type.style;
+            updated.text="VINYL";
+            auto next=lettering::render(updated);
+            if(!next.error.isEmpty())return 100;
+            QPointF anchor=restored->sceneBoundingRect().topLeft();
+            window.setTextObject(restored,next.object,nullptr);
+            if(restored->type.style.text!="VINYL"||QLineF(anchor,restored->sceneBoundingRect().topLeft()).length()>.1)return 101;
+            window.scene.clear();window.history.clear();window.cursor=-1;window.commit();
+        }
         {
             QPainterPath symbol;symbol.addEllipse(0,0,40,40);
             sticker::Options options;options.copies=3;

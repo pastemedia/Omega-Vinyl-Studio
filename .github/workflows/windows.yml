@@ -26,6 +26,7 @@ jobs:
           mkdir package
           Copy-Item build/Release/OmegaVinylStudio.exe,README.md package/
           Copy-Item third_party/nanosvg.h package/
+          Copy-Item third_party/Noto-OFL.txt package/
           windeployqt --release --no-compiler-runtime package/OmegaVinylStudio.exe
       - uses: actions/upload-artifact@v4
         with:

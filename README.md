@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 0.7
+# Omega Vinyl Studio 0.8
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -7,6 +7,20 @@ An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early developmen
 From a successful Windows desktop Actions run, download the matching x64 or Win32 artifact and extract the entire archive. Install the matching Windows 7 compatible Microsoft Visual C++ 2019 runtime (14.29) and ensure the SP1 machine has Universal CRT and SHA-2 updates. Start OmegaVinylStudio.exe from the extracted folder. A current Windows host can build the application. The Windows 7 target is for runtime use.
 
 Use trusted local artwork and projects only. Both Windows 7 and this Qt version are legacy software. Keep production machines offline.
+
+## Editable lettering
+
+![Lettering preview](docs/lettering.png)
+
+1. Click **Text** or press **Ctrl+T**. Type or paste Unicode text, select an installed scalable font and adjust the preview. The size is the font em in millimetres. Tracking adds space between characters. Line spacing is a multiple of the type size. Use zero tracking for joined scripts. The font button loads the bundled Noto Sans Meetei Mayek family. Use your system keyboard or paste text.
+2. Choose Straight, Arch up, Arch down, Full circle, Selected path, Wave or Envelope. Arches use the radius setting. Full circle fits a single line around a circle whose circumference follows the shaped text width. Start angle rotates the circular baseline. Wave and Envelope bend or stretch the artwork. Check small counters and tight curves at production size.
+3. For lettering on a path, select one continuous path before clicking Text and choose **Selected path**. The app takes a copy of the baseline and hides the original when you accept. It remains in the object list. Showing it again includes it in cutter output. Curved lettering takes one line. Reduce size or tracking if the text exceeds the path.
+4. Outline width creates a filled backing layer. Set Shadow X or Y for a separate translated layer. Choose different colours to cut these as individual passes. Use Grouped copies for registered layers. Preview each pass before sending. Nest separate objects can separate the layers.
+5. Double-click lettering or select it and press **Ctrl+T** to edit. Deselect to start a new object. **To paths** (Ctrl+Shift+O) turns lettering into ordinary vector layers for node editing, offsets or boolean operations. Undo restores the editable version.
+
+Projects containing editable text store the font family, lettering settings, copied baseline and generated paths. They require v0.8 or later. Existing projects open without regenerating their artwork. Text already converted to paths in older versions stays as paths. Other than the bundled Meetei Mayek font, fonts must be installed separately for editing. Stored geometry remains available for cutting without the font.
+
+The [bundled Noto Sans Meetei Mayek font](docs/meetei-mayek.png) is distributed under the [SIL Open Font License 1.1](third_party/Noto-OFL.txt).
 
 ## Print and contour cutting
 
@@ -88,7 +102,7 @@ Open **Cutter** in the production panel. Duplicate the generic profile, give the
 
 ## Tools and limits
 
-- Pen draws lines and cubic curves. Nodes moves endpoints or handles. Text becomes outlines immediately. Set sizes in mm. Subtract cuts later objects from the earliest selected object.
+- Pen draws lines and cubic curves. Nodes moves endpoints or handles. Set sizes in mm. Subtract cuts later objects from the earliest selected object.
 - Import reads basic SVG paths at 96 dpi and traces monochrome or multicolour PNG, BMP or JPEG artwork. SVG text should be outlined first. Default image width is 100 mm. Check geometry before production.
 - Mirror, horizontal copies and individual 3 mm weeding boxes are applied to the output only. Closed contours sort by absolute area for simple nested shapes. Identical point sequences are filtered after quantization. Open contours are allowed.
 - Local recovery and up to 50 history states. Save important work separately. No optical scanning, irregular contour nesting or vendor-specific protocols yet.
