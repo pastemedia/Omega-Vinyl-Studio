@@ -1,0 +1,9 @@
+Omega Vinyl Studio uses dynamically linked Qt 5.15.2 libraries and plugins.
+Qt is copyright The Qt Company Ltd. and contributors. Qt is provided under
+the GNU LGPL version 3. See LGPL-3 and GPL-3. Corresponding Qt sources:
+https://download.qt.io/archive/qt/5.15/5.15.2/single/qt-everywhere-src-5.15.2.zip
+The shared libraries may be replaced with modified compatible builds.
+See also https://doc.qt.io/qt-5/licenses-used-in-qt.html
+
+Noto Sans Meetei Mayek is distributed under the SIL Open Font License.
+See Noto-OFL.txt. The NanoSVG licence is included in nanosvg.h.

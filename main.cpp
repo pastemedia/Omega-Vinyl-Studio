@@ -4,6 +4,7 @@
 #include "material_tests.h"
 #include "production_dialog.h"
 #include "production_tests.h"
+#include "release_tests.h"
 #include "sticker_dialog.h"
 #include "sticker_tests.h"
 #include "trace_dialog.h"
@@ -557,10 +558,34 @@ struct Studio:QMainWindow {
         folder.setAutoRemove(false);
         return folder.path();
     }
+    desktop::Preferences defaults;
+    QString database() const{return QFileInfo(recovery).absolutePath()+"/production.sqlite";}
+    void transferDatabase(bool restore){
+        QString title=restore?"Restore production database":"Back up production database";
+        QString filter="Omega database (*.sqlite)";
+        if(!restore&&!QFile::exists(database())){warn("Open Production first to create a database.");return;}
+        QString path=restore?QFileDialog::getOpenFileName(this,title,{},filter):
+            QFileDialog::getSaveFileName(this,title,QDateTime::currentDateTime().toString("'Omega-'yyyyMMdd-HHmmss'.sqlite'"),filter,nullptr,QFileDialog::DontConfirmOverwrite);
+        if(path.isEmpty())return;
+        if(restore&&QMessageBox::question(this,title,
+            "Replace all production records with this backup? Only restore trusted files. Current records will be saved in a separate safety copy.",
+            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        try{
+            auto previous=archive::transfer(database(),path,restore);
+            QString result=restore?"Production database restored.":"Backup saved to\n"+path;
+            if(!previous.isEmpty())result+="\nPrevious records saved to\n"+previous;
+            QMessageBox::information(this,title,result);
+        }catch(const QString &e){warn(e);}
+    }
+    void resetMedia(){
+        widthMM.setValue(defaults.width);heightMM.setValue(defaults.length);gap.setValue(defaults.gap);
+        copies.setValue(1);mirror.setChecked(false);weed.setChecked(false);
+    }
     void manageJobs(QWidget *parent,double width,double length,QString title={},QByteArray plot={}){
         try{
             production::Store db;
-            db.open(QFileInfo(recovery).absolutePath()+"/production.sqlite");
+            archive::Lock lock(database());
+            db.open(database());
             production::Manager manager(db,{width,length,title,plot,items().isEmpty()?QByteArray():state()},parent);
             if(!title.isEmpty())QTimer::singleShot(0,&manager,[&]{
                 try{manager.create();}catch(const QString &e){QMessageBox::warning(&manager,"Job",e);}
@@ -727,6 +752,23 @@ struct Studio:QMainWindow {
         snap->setCheckable(true);snap->setChecked(true);snap->setShortcut(QKeySequence("F8"));
         snap->setToolTip("Snap edges and centres while moving. Hold Alt to bypass.");
         connect(snap,&QAction::toggled,[this](bool on){view.snapping=on;});
+        auto apply=[this,grid,pitch,snap]{
+            grid->setChecked(defaults.grid);snap->setChecked(defaults.snap);
+            pitch->setCurrentIndex(pitch->findData(defaults.pitch));
+        };
+        apply();
+        auto *studio=menuBar()->addMenu("&Studio");
+        studio->addAction("Preferences...",this,[this,apply]{
+            if(defaults.edit(this,desktop::folder()+"/preferences.ini"))apply();
+        },QKeySequence("Ctrl+,"));
+        studio->addSeparator();
+        studio->addAction("Back up production database...",this,[this]{transferDatabase(false);});
+        studio->addAction("Restore production database...",this,[this]{transferDatabase(true);});
+        auto *help=menuBar()->addMenu("&Help");
+        help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
+        help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
+        help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
+            QString("Omega Vinyl Studio 1.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -787,7 +829,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.9");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -821,7 +863,8 @@ struct Studio:QMainWindow {
             box->setRange(0,50000);box->setSuffix(" mm");box->setKeyboardTracking(false);
         }
         widthMM.setMinimum(1);heightMM.setMinimum(1);
-        widthMM.setValue(610);heightMM.setValue(420);gap.setValue(5);
+        if(!qApp->arguments().contains("--test"))defaults.load(desktop::folder()+"/preferences.ini");
+        resetMedia();
         x.setMinimum(-50000);y.setMinimum(-50000);
         copies.setRange(1,500);angle.setRange(-360,360);
         section("MATERIAL");
@@ -883,7 +926,7 @@ struct Studio:QMainWindow {
             auto *a=bar->addAction(title);connect(a,&QAction::triggered,this,fn);
             if(!key.isEmpty())a->setShortcut(QKeySequence(key));
         };
-        action("New",[this]{view.guides[0].clear();view.guides[1].clear();scene.clear();commit();},"Ctrl+N");
+        action("New",[this]{view.guides[0].clear();view.guides[1].clear();scene.clear();resetMedia();commit();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);},"Ctrl+N");
         action("Open",[this]{auto f=QFileDialog::getOpenFileName(this,"Open",{},"Project (*.cutproj)");if(!f.isEmpty())load(f);},"Ctrl+O");
         action("Save as",[this]{auto f=QFileDialog::getSaveFileName(this,"Save","design.cutproj","Project (*.cutproj)");if(!f.isEmpty()&&!save(f,state()))warn("Save failed");},"Ctrl+S");
         action("Import / Trace",[this]{importArt();},"Ctrl+I");
@@ -970,6 +1013,7 @@ struct Studio:QMainWindow {
 };
 int main(int argc,char **argv){
     QApplication app(argc,argv);
+    QApplication::setWindowIcon(QIcon(":/branding/omega.png"));
     int mayekId=QFontDatabase::addApplicationFont(":/third_party/NotoSansMeeteiMayek-Regular.ttf");
     if(mayekId<0)qWarning()<<"Could not load Meetei Mayek font";
     QApplication::setStyle("Fusion");
@@ -982,6 +1026,7 @@ int main(int argc,char **argv){
         if(!scratch.isValid())return 2;
         if(int result=checkStickers(js,scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testProduction(scratch.path(),app.arguments().contains("--capture")))return result;
+        if(int result=testRelease(scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;
@@ -1218,5 +1263,12 @@ int main(int argc,char **argv){
         if(window.state()!=guided)return 21;
         return 0;
     }
-    Studio studio;studio.show();return app.exec();
+    desktop::Preferences startup;
+    startup.load(desktop::folder()+"/preferences.ini");
+    QSplashScreen splash(desktop::splash());
+    if(startup.splash)splash.show();
+    Studio studio;
+    studio.show();
+    splash.finish(&studio);
+    return app.exec();
 }

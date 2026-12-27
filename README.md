@@ -1,10 +1,22 @@
-# Omega Vinyl Studio 0.9
+# Omega Vinyl Studio 1.0
 
-An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
+![Startup screen](docs/splash.png)
+
+An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
 ## Running on Windows
 
-From a successful Windows desktop Actions run, download the matching x64 or Win32 artifact and extract the entire archive. Install the matching Windows 7 compatible Microsoft Visual C++ 2019 runtime (14.29) and ensure the SP1 machine has Universal CRT and SHA-2 updates. Start OmegaVinylStudio.exe from the extracted folder. A current Windows host can build the application. The Windows 7 target is for runtime use.
+Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Windows 7 SP1 has Universal CRT and SHA-2 updates. Use x64 on 64-bit Windows or Win32 on 32-bit Windows.
+
+- **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
+- **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
+- **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Backup and recovery
+
+Close Production and other instances before backing up. In **Studio**, choose **Back up production database** and use a new filename on a secure drive. The SQLite file contains customers, stock, jobs, history and any attached project and plot data. It can contain personal information. Save standalone projects, cutter profiles and preferences separately.
+
+To recover, choose **Studio → Restore production database** and select a trusted backup. Restore replaces the database after checking integrity and schema. It keeps a safety copy of the previous healthy database next to production.sqlite and displays its location. Reopen Production and check stock and recent jobs. To undo a restore, select the safety copy in the same dialog. If the live database is damaged, close the application and preserve the entire local data folder before moving the damaged database and its SQLite sidecars aside.
 
 Use trusted local artwork and projects only. Both Windows 7 and this Qt version are legacy software. Keep production machines offline.
 
@@ -73,7 +85,7 @@ Set the usable roll width and maximum sheet length in Production. Open **Optimiz
 - Grid controls the grid display and grid snapping. Choose a spacing from 1 to 50 mm. At low zoom only major grid lines are drawn. Snap (F8) aligns moving selection edges and centres to guides, visible artwork and sheet anchors within six screen pixels. The grid snaps the top-left corner when no other target is close. Hold Alt while dragging for free movement.
 - Ctrl-click several objects. Align to Selection moves objects independently within their combined bounds. Align to Sheet moves the whole selection together. Centre X and Centre Y act on one axis each.
 - Click a vinyl swatch to recolour selected objects and set the colour for new artwork. The first large swatch opens a custom picker. Use the object checkboxes to exclude artwork before separating colours.
-- Guides and grid lines never cut. The editor reads v0.1 projects. Save a separate copy for v0.2 because older versions cannot open the new guide-aware format.
+- Guides and grid lines never cut. The editor reads v0.1 projects. Save a separate copy for v1.0 because older versions cannot open the new guide-aware format.
 
 ## Import drawings and pages
 
@@ -143,3 +155,5 @@ For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linu
 Tests cover material packing, tile clipping, colour-specific PLT sets, DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. The Linux VirtualSerial test uses a pseudo-terminal to check byte integrity, timeout, cancellation and disconnect handling. No physical cutter is used.
 
 NanoSVG header from memononen/nanosvg commit 239e102ec2c691f2902e20ace2ed36ee4a35cfe6 retains its original licence. Review Qt redistribution terms and include required notices and source access before distribution.
+
+The Windows workflow stages the portable folder, compiles packaging/Omega.iss with Inno Setup 6.3 or later in the 6.x series, and tests silent installation, both shortcuts, installed application self-tests and removal on Windows Server 2022. Before deployment, test on an offline Windows 7 SP1 machine with the matching runtime. Verify startup, SQLite restore, project round trips and a small pen plot before cutting vinyl.
