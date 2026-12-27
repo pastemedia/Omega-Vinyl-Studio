@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 0.6
+# Omega Vinyl Studio 0.7
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -7,6 +7,16 @@ An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early developmen
 From a successful Windows desktop Actions run, download the matching x64 or Win32 artifact and extract the entire archive. Install the matching Windows 7 compatible Microsoft Visual C++ 2019 runtime (14.29) and ensure the SP1 machine has Universal CRT and SHA-2 updates. Start OmegaVinylStudio.exe from the extracted folder. A current Windows host can build the application. The Windows 7 target is for runtime use.
 
 Use trusted local artwork and projects only. Both Windows 7 and this Qt version are legacy software. Keep production machines offline.
+
+## Print and contour cutting
+
+![Sticker sheet and manual alignment](docs/print-contour.png)
+
+1. Set usable cutter dimensions in Production. Choose **Print + contour**. Use the visible closed vector artwork as one design, or load an original PNG, JPEG or BMP up to 24 megapixels. The image option preserves colour for printing and traces a mask up to 1200 pixels on the longer side. Transparent pixels below 50% opacity are excluded. Ignore white excludes near-white pixels from the outline only.
+2. Choose A4, A3, US Letter or the current material size (up to 3000 mm per side). Set artwork width including any bitmap margins. Automatic outline combines overlapping shapes and follows separate islands individually. Enable Cut holes to include internal contours. Choose Rectangle for a single sticker around disconnected elements. Outer offset adds space outside the artwork. Check the pink preview before printing.
+3. Set spacing and copies, or Fill sheet for a centred grid up to 500 copies. Choose a mark inset that prints all three crosses. **Export print PDF** creates one page with the artwork and marks, without the pink cut lines. Print at actual size (100%) with scaling disabled. Keep this dialog open and the layout unchanged. Sheet settings and original bitmaps are temporary and are not saved in .cutproj.
+4. Align the lower-left of the paper to the cutter origin. For manual registration, locate each printed cross centre using the machine and enter its coordinates in millimetres, X right and Y up. A is top left beside the dot, B top right and C bottom left. Select **Use measured marks**. A three-point affine correction adjusts translation, rotation, scale and small skew for cutting only. With this option off, the sheet uses the nominal mark positions. This workflow does not read optical sensors.
+5. **Preview contour cut** displays the corrected toolpaths and allows PLT export or confirmed serial transfer. It uses the selected cutter profile, including blade compensation, but ignores regular copy, mirror, colour-pass and weed controls. The print and marks are never sent as cutting paths. Verify with a pen on scrap first. Check that the sheet fits the machine and that the cutter origin matches the physical paper.
 
 ## Material optimization
 
@@ -81,7 +91,7 @@ Open **Cutter** in the production panel. Duplicate the generic profile, give the
 - Pen draws lines and cubic curves. Nodes moves endpoints or handles. Text becomes outlines immediately. Set sizes in mm. Subtract cuts later objects from the earliest selected object.
 - Import reads basic SVG paths at 96 dpi and traces monochrome or multicolour PNG, BMP or JPEG artwork. SVG text should be outlined first. Default image width is 100 mm. Check geometry before production.
 - Mirror, horizontal copies and individual 3 mm weeding boxes are applied to the output only. Closed contours sort by absolute area for simple nested shapes. Identical point sequences are filtered after quantization. Open contours are allowed.
-- Local recovery and up to 50 history states. Save important work separately. No print registration, optical scanning, irregular contour nesting or vendor-specific protocols yet.
+- Local recovery and up to 50 history states. Save important work separately. No optical scanning, irregular contour nesting or vendor-specific protocols yet.
 
 ## Build
 

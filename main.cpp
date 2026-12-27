@@ -2,6 +2,8 @@
 #include "cutter.h"
 #include "material_dialog.h"
 #include "material_tests.h"
+#include "sticker_dialog.h"
+#include "sticker_tests.h"
 #include "trace_dialog.h"
 #include "vector_import.h"
 #include "page_import.h"
@@ -413,7 +415,7 @@ struct Studio:QMainWindow {
             art.append(material::Part{i->mapToScene(i->path()),i->brush().color()});
         return art;
     }
-    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged){
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0){
         QVariantList input,enabled;
         for(const auto &part:art){
             for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
@@ -423,9 +425,21 @@ struct Studio:QMainWindow {
                 enabled.append(chosen.isEmpty()||part.colour.name()==chosen);
             }
         }
-        return js.globalObject().property("prepare").call({js.toScriptValue(input),widthMM.value(),jobHeight,
-              arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),weed.isChecked(),40,
+        return js.globalObject().property("prepare").call({js.toScriptValue(input),printWidth>0?printWidth:widthMM.value(),jobHeight,
+              arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),printWidth<=0&&weed.isChecked(),40,
               js.toScriptValue(enabled),js.toScriptValue(profiles.current().options())});
+    }
+    void printCut(){
+        sticker::Dialog dialog(js,visibleArt(),QSizeF(widthMM.value(),heightMM.value()),this);
+        dialog.output=[&](const QPainterPath &contours,QSizeF paper){
+            if(paper.width()>widthMM.value()||paper.height()>heightMM.value()){
+                QMessageBox::warning(&dialog,"Sheet exceeds material","Choose a smaller sheet or increase the usable material dimensions in Production.");
+                return;
+            }
+            auto result=prepareArt({{contours,Qt::black}},QString(),paper.height(),true,paper.width());
+            showJob(result,false,"Sticker contours",paper.height(),"contours.plt",paper.width());
+        };
+        dialog.exec();
     }
     static QString panelName(int index,QString colour){
         return QString("panel-%1-%2.plt").arg(index+1,3,10,QChar('0')).arg(colour.isEmpty()?"all":colour.mid(1));
@@ -498,7 +512,7 @@ struct Studio:QMainWindow {
         }
         showJob(result,test,chosen,heightMM.value(),"job.plt");
     }
-    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName){
+    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0){
         const auto profile=profiles.current();
         if(result.isError())return warn(result.toString());
         auto bytes=result.property("hpgl").toString().toLatin1();
@@ -510,8 +524,9 @@ struct Studio:QMainWindow {
         auto *info=new QLabel(profile.summary());info->setTextFormat(Qt::PlainText);info->setWordWrap(true);
         layout.addWidget(info);
         if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
+        if(printWidth>0)layout.addWidget(new QLabel(QString("Contours only   /   %1 x %2 mm sheet   /   Origin at bottom left of paper").arg(printWidth).arg(jobHeight)));
         QGraphicsScene sim;
-        sim.setSceneRect(0,0,widthMM.value(),jobHeight);
+        sim.setSceneRect(0,0,printWidth>0?printWidth:widthMM.value(),jobHeight);
         QGraphicsView screen(&sim);screen.setRenderHint(QPainter::Antialiasing);
         layout.addWidget(&screen);
         sim.addRect(sim.sceneRect(),QPen(Qt::gray,0));
@@ -665,7 +680,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.6");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.7");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -742,7 +757,10 @@ struct Studio:QMainWindow {
         displayProfile();
         auto *layoutButton=new QPushButton("Optimize / tile...");
         connect(layoutButton,&QPushButton::clicked,this,[this]{optimize();});
-        stack->addWidget(layoutButton);
+        auto *sheetButtons=new QHBoxLayout;
+        auto *stickers=new QPushButton("Print + contour...");
+        connect(stickers,&QPushButton::clicked,this,[this]{printCut();});
+        sheetButtons->addWidget(layoutButton);sheetButtons->addWidget(stickers);stack->addLayout(sheetButtons);
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
@@ -844,6 +862,7 @@ int main(int argc,char **argv){
         if(!r.toBool())return 1;
         QTemporaryDir scratch;
         if(!scratch.isValid())return 2;
+        if(int result=checkStickers(js,scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;
@@ -866,6 +885,28 @@ int main(int argc,char **argv){
         if(app.arguments().contains("--capture"))settings.grab().save("profiles.png");
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
+        {
+            QPainterPath symbol;symbol.addEllipse(0,0,40,40);
+            sticker::Options options;options.copies=3;
+            auto sheet=sticker::arrange(sticker::vectors({{symbol,Qt::red}}),options);
+            if(!sheet.error.isEmpty())return 81;
+            auto measured=sticker::nominal(sheet);
+            for(auto &p:measured)p+=QPointF(2,-1);
+            auto alignment=sticker::align(sheet,measured);
+            if(!alignment.error.isEmpty())return 82;
+            auto corrected=alignment.transform.map(sheet.contour);
+            window.weed.setChecked(true);window.mirror.setChecked(true);window.copies.setValue(5);
+            auto result=window.prepareArt({{corrected,Qt::black}},QString(),297,true,210);
+            if(result.isError()||result.property("open").toInt()!=0||
+               result.property("paths").property("length").toInt()!=3)return 83;
+            auto plot=artwork::plot(result.property("hpgl").toString().toLatin1());
+            if(!plot.error.isEmpty()||plot.paths.size()!=3)return 84;
+            QRectF actual;
+            for(const auto &p:plot.paths)actual|=QTransform(1./40,0,0,-1./40,0,297).map(p).boundingRect();
+            if(QLineF(actual.topLeft(),corrected.boundingRect().topLeft()).length()>.05||
+               QLineF(actual.bottomRight(),corrected.boundingRect().bottomRight()).length()>.05)return 85;
+            window.weed.setChecked(false);window.mirror.setChecked(false);window.copies.setValue(1);
+        }
         window.show();
         app.processEvents();
         QPainterPath rect;
