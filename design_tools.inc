@@ -1,0 +1,127 @@
+// Studio commands for vector design.
+void effects(int mode){
+    auto selected=items(true);
+    if(selected.size()!=1)return warn("Select one ungrouped path.");
+    if(!requirePaths())return;
+    auto *source=selected.first();
+    const auto path=source->mapToScene(source->path());
+    const QString name=QStringList{"Outline","Shadow","Rhinestones"}.at(mode);
+    QDialog dlg(this);dlg.resize(610,480);dlg.setWindowTitle(name);
+    QVBoxLayout layout(&dlg);
+    QGraphicsScene preview;
+    QGraphicsView canvas(&preview);canvas.setRenderHint(QPainter::Antialiasing);
+    layout.addWidget(&canvas);
+    QFormLayout form;layout.addLayout(&form);
+    QDoubleSpinBox a,b;
+    for(auto *field:{&a,&b}){
+        field->setRange(mode==1?-500:0,500);field->setSuffix(" mm");field->setValue(3);
+    }
+    if(mode!=1)a.setMinimum(.1);
+    if(mode==2){a.setValue(3.2);b.setValue(.8);}
+    form.addRow(mode==0?"Outer width":mode==1?"Horizontal offset":"Hole diameter",&a);
+    if(mode)form.addRow(mode==1?"Vertical offset":"Minimum gap",&b);
+    QColor colour=mode==2?ink:QColor("#213756");
+    QPushButton swatch("Change colour");
+    form.addRow("Vinyl",&swatch);
+    QLabel note;layout.addWidget(&note);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    layout.addWidget(&buttons);
+    connect(&buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);
+    connect(&buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
+    QPainterPath result;
+    auto updatePreview=[&]{
+        int n=0;
+        if(mode==2)result=design::stones(path,a.value(),b.value(),n);
+        else if(mode==1)result=path.translated(a.value(),b.value());
+        else{
+            QPainterPathStroker pen;pen.setWidth(a.value()*2);pen.setJoinStyle(Qt::RoundJoin);
+            result=path.united(pen.createStroke(path));
+        }
+        preview.clear();
+        preview.addPath(result,QPen(QColor("#31475c"),0),colour);
+        preview.addPath(path,QPen(Qt::gray,0,Qt::DashLine),mode==2?QBrush(Qt::NoBrush):source->brush());
+        preview.setSceneRect(preview.itemsBoundingRect().adjusted(-3,-3,3,3));
+        canvas.fitInView(preview.sceneRect(),Qt::KeepAspectRatio);
+        bool valid=!result.isEmpty()&&(mode!=1||a.value()!=0||b.value()!=0);
+        buttons.button(QDialogButtonBox::Ok)->setEnabled(valid);
+        note.setText(!valid?"No usable result. Adjust settings or simplify the path.":
+            mode==2?QString("%1 holes. The source will be hidden from cutting.").arg(n):
+            QString("Separate backing layer   /   %1").arg(colour.name()));
+    };
+    for(auto *field:{&a,&b})connect(field,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dlg,updatePreview);
+    connect(&swatch,&QPushButton::clicked,&dlg,[&]{
+        auto value=QColorDialog::getColor(colour,&dlg);
+        if(value.isValid()){colour=value;updatePreview();}
+    });
+    QTimer::singleShot(0,&dlg,updatePreview);
+    if(dlg.exec()!=QDialog::Accepted||result.isEmpty())return;
+    scene.clearSelection();
+    auto *layer=add(result,name,colour);layer->stackBefore(source);
+    if(mode==2)source->hide();
+    commit();
+}
+
+void groupSelection(bool group){
+    auto selected=items(true);
+    if(group&&selected.size()<2)return warn("Select two or more objects.");
+    auto id=group?QUuid::createUuid():QUuid();
+    for(auto *i:selected)i->batch=id;
+    commit();
+}
+void lockSelection(bool on){
+    auto selected=on?items(true):items();
+    scene.clearSelection();
+    for(auto *i:selected)i->lock(on);
+    commit();
+}
+void designTools(){
+    auto *menu=menuBar()->addMenu("&Design");
+    auto *library=menu->addMenu("Shapes and symbols");
+    QStringList names={"Heart","Arrow","Rounded rectangle","Triangle","Pentagon","Hexagon","Octagon","Star","Spark","Seal"};
+    for(int k=0;k<names.size();k++){
+        auto p=design::symbol(k);
+        QPixmap icon(48,48);icon.fill(Qt::transparent);
+        QPainter painter(&icon);painter.setRenderHint(QPainter::Antialiasing);
+        painter.translate(4,4);painter.scale(.4,.4);
+        painter.fillPath(p,QColor("#137b80"));painter.end();
+        QString name=names[k];
+        library->addAction(QIcon(icon),name,this,[this,p,name]{place(p,name);});
+    }
+    menu->addAction("Text along path...",this,[this]{editText(true);});
+    menu->addAction("Outline...",this,[this]{effects(0);});
+    menu->addAction("Shadow...",this,[this]{effects(1);});
+    menu->addAction("Rhinestones...",this,[this]{effects(2);});
+    menu->addSeparator();
+    menu->addAction("Group",this,[this]{groupSelection(true);},QKeySequence("Ctrl+G"));
+    menu->addAction("Ungroup",this,[this]{groupSelection(false);},QKeySequence("Ctrl+Shift+G"));
+    menu->addAction("Lock selection",this,[this]{lockSelection(true);},QKeySequence("Ctrl+L"));
+    menu->addAction("Unlock all",this,[this]{lockSelection(false);},QKeySequence("Ctrl+Shift+L"));
+    auto *spacing=menu->addMenu("Distribute");
+    for(int axis:{0,1})for(bool gaps:{true,false}){
+        QString title=axis?"Vertical":"Horizontal";
+        spacing->addAction(title+(gaps?" gaps":" centres"),this,[this,axis,gaps]{distribute(axis,gaps);});
+    }
+
+    auto *bars=menuBar()->addMenu("&Toolbars");
+    const bool testing=qApp->arguments().contains("--test");
+    for(auto *bar:findChildren<QToolBar*>(QString(),Qt::FindDirectChildrenOnly)){
+        if(bar->objectName().isEmpty())bar->setObjectName(bar->windowTitle());
+        bar->setMovable(true);bar->setFloatable(false);
+        bars->addAction(bar->toggleViewAction());
+    }
+    for(auto *dock:findChildren<QDockWidget*>())dock->setObjectName("production");
+    auto initial=saveState(11);
+    bars->addSeparator();
+    bars->addAction("Reset layout",this,[this,initial]{restoreState(initial,11);});
+    if(!testing){
+        QSettings settings(desktop::folder()+"/preferences.ini",QSettings::IniFormat);
+        restoreState(settings.value("layout").toByteArray(),11);
+    }
+}
+void closeEvent(QCloseEvent *event) override{
+    if(!qApp->arguments().contains("--test")){
+        QSettings settings(desktop::folder()+"/preferences.ini",QSettings::IniFormat);
+        settings.setValue("layout",saveState(11));
+    }
+    QMainWindow::closeEvent(event);
+}

@@ -9,6 +9,8 @@
 | Ctrl+J | Open Production |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+D | Duplicate selection |
+| Ctrl+G / Ctrl+Shift+G | Group / ungroup |
+| Ctrl+L / Ctrl+Shift+L | Lock selection / unlock all |
 | Delete | Remove selection |
 | Ctrl+T | Add or edit lettering |
 | Ctrl+Shift+O | Convert lettering to paths |

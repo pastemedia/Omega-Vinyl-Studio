@@ -27,9 +27,18 @@ static QString script(const QString &name){
     return QString::fromUtf8(f.readAll());
 }
 #include "type_dialog.h"
+#include "design.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
+    QUuid batch;
+    bool locked=false;
+    void lock(bool on){
+        locked=on;
+        if(on)setSelected(false);
+        setFlag(ItemIsSelectable,!on);setFlag(ItemIsMovable,!on);
+        setAcceptedMouseButtons(on?Qt::NoButton:Qt::AllButtons);
+    }
     void paint(QPainter *p,const QStyleOptionGraphicsItem *option,QWidget *widget) override{
         if(!type.active())return QGraphicsPathItem::paint(p,option,widget);
         p->save();
@@ -100,7 +109,7 @@ struct Studio:QMainWindow {
         QSignalBlocker block(layers);
         layers.clear();
         for(auto *i:items()){
-            auto *row=new QListWidgetItem(i->data(0).toString(),&layers);
+            auto *row=new QListWidgetItem((i->locked?QString("[Locked] "):QString())+(i->batch.isNull()?"":"[Group] ")+i->data(0).toString(),&layers);
             row->setCheckState(i->isVisible()?Qt::Checked:Qt::Unchecked);
             QPixmap chip(14,14);chip.fill(i->brush().color());row->setIcon(QIcon(chip));
         }
@@ -114,11 +123,13 @@ struct Studio:QMainWindow {
         s.setVersion(QDataStream::Qt_5_13);
         auto ordered=items();
         bool live=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->type.active();});
-        s<<quint32(live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        bool extended=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->locked||!i->batch.isNull();});
+        s<<quint32(extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
-        if(live)for(auto *i:ordered)s<<i->type;
+        if(live||extended)for(auto *i:ordered)s<<i->type;
+        if(extended)for(auto *i:ordered)s<<i->batch<<i->locked;
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -139,8 +150,8 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
-        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;};
+        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403&&magic!=0x43555404)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
+        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;QUuid batch;bool locked=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
             Object o;s>>o.p>>o.pos>>o.c>>o.name>>o.show;
@@ -157,16 +168,20 @@ struct Studio:QMainWindow {
                 loaded[axis]<<pos;
             }
         }
-        if(magic==0x43555403)for(auto &o:objects){
+        if(magic>=0x43555403)for(auto &o:objects){
             s>>o.type;
             if(s.status()!=QDataStream::Ok)return warn("Damaged lettering data");
+        }
+        if(magic==0x43555404)for(auto &o:objects){
+            s>>o.batch>>o.locked;
+            if(s.status()!=QDataStream::Ok)return warn("Damaged group data");
         }
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
         mirror.setChecked(m);weed.setChecked(v);
         for(auto &o:objects){
-            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);
+            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);i->batch=o.batch;i->lock(o.locked);
         }
         busy=false;refresh();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
     }
@@ -196,7 +211,7 @@ struct Studio:QMainWindow {
             auto layers=i->type.layers(i->brush().color());
             for(const auto &part:layers){
                 auto *piece=add(part.path,"Lettering path",part.colour);
-                piece->setPos(i->pos());piece->stackBefore(i);
+                piece->batch=i->batch;piece->setPos(i->pos());piece->stackBefore(i);
             }
             delete i;
         }
@@ -225,7 +240,7 @@ struct Studio:QMainWindow {
         existing->setPath(object.footprint());existing->update();
         commit();
     }
-    void editText(){
+    void editText(bool follow=false){
         auto selected=items(true);
         auto *item=selected.size()==1?selected.first():nullptr;
         Shape *existing=item&&item->type.active()?item:nullptr;
@@ -234,6 +249,10 @@ struct Studio:QMainWindow {
         style.family=QApplication::font().family();
         if(existing)style=existing->type.style;
         else if(guide)style.guide=guide->mapToScene(guide->path());
+        if(follow){
+            if(!guide)return warn("Select one path for the lettering baseline.");
+            style.mode=lettering::Follow;
+        }
         if(existing&&!QFontDatabase().families().contains(style.family,Qt::CaseInsensitive)){
             auto answer=QMessageBox::question(this,"Missing font",
                 QString("The saved font %1 is unavailable. Editing with a replacement font may change the cut paths. Choose a replacement?").arg(style.family),
@@ -278,6 +297,7 @@ struct Studio:QMainWindow {
             for(int k=0;k<path.elementCount();k++){
                 auto a=path.elementAt(k);
                 bool handle=a.isCurveTo()||(a.type==QPainterPath::CurveToDataElement&&k>0&&path.elementAt(k-1).isCurveTo());
+                if(handle)local.addLine(QLineF(a,path.elementAt(a.isCurveTo()?k-1:k+1)),QPen(QColor("#df9938"),0,Qt::DashLine));
                 dot(QPointF(a.x,a.y),QColor(k==picked?"red":handle?"orange":"teal"));
             }
             for(auto pt:pending)dot(pt,Qt::red);
@@ -309,6 +329,23 @@ struct Studio:QMainWindow {
             }
             redraw();
         };
+        if(!create){
+            auto *row=new QHBoxLayout;layout.insertLayout(1,row);
+            auto *hint=new QLabel("Select a segment endpoint");
+            for(bool bend:{false,true}){
+                auto *button=new QPushButton(bend?"Line to cubic":"Split segment");
+                row->addWidget(button);
+                connect(button,&QPushButton::clicked,&dlg,[&,bend]{
+                    if(picked<1||path.elementAt(picked).isMoveTo()||(bend&&!path.elementAt(picked).isLineTo())){
+                        hint->setText(bend?"Pick the end of a straight line":"Pick an endpoint or handle");return;
+                    }
+                    if(path.elementCount()>2997){hint->setText("Node limit reached");return;}
+                    path=design::subdivide(path,picked,bend);picked=-1;redraw();
+                    hint->setText(bend?"Move the orange handles to bend the line":"Added a midpoint");
+                });
+            }
+            row->addWidget(hint);row->addStretch();
+        }
         redraw();
         QTimer::singleShot(0,&dlg,[&]{editor.fitInView(local.sceneRect(),Qt::KeepAspectRatio);});
         if(dlg.exec()!=QDialog::Accepted||path.isEmpty())return;
@@ -714,6 +751,42 @@ struct Studio:QMainWindow {
         double dx=view.correction(box,0,fixed),dy=view.correction(box,1,fixed);
         for(auto *i:selection)i->moveBy(dx,dy);
     }
+    struct Unit{
+        QList<Shape*> parts;
+        QRectF box;
+        void shift(int axis,double distance){
+            for(auto *i:parts)i->moveBy(axis?0:distance,axis?distance:0);
+        }
+    };
+    QVector<Unit> units(){
+        QVector<Unit> result;
+        QHash<QUuid,int> ids;
+        for(auto *i:items(true)){
+            if(i->batch.isNull()||!ids.contains(i->batch)){
+                ids.insert(i->batch,result.size());result.append(Unit{});
+            }
+            auto &unit=result[ids.value(i->batch)];
+            unit.parts<<i;unit.box|=i->mapToScene(i->path()).boundingRect();
+        }
+        return result;
+    }
+    void distribute(int axis,bool gaps){
+        auto list=units();
+        if(list.size()<3)return warn("Select three or more objects or groups.");
+        auto start=[axis](const Unit &u){return axis?u.box.top():u.box.left();};
+        auto size=[axis](const Unit &u){return axis?u.box.height():u.box.width();};
+        auto key=[&](const Unit &u){return start(u)+(gaps?0:size(u)/2);};
+        std::stable_sort(list.begin(),list.end(),[&](const Unit &a,const Unit &b){return key(a)<key(b);});
+        double span=key(list.last())-key(list.first());
+        if(gaps)for(int k=0;k<list.size()-1;++k)span-=size(list[k]);
+        if(span<0)return warn("Spread objects farther apart for equal gaps.");
+        double target=key(list.first());
+        for(int k=1;k<list.size()-1;++k){
+            target+=span/(list.size()-1)+(gaps?size(list[k-1]):0);
+            list[k].shift(axis,target-key(list[k]));
+        }
+        commit();
+    }
     void alignSelection(int mode,bool sheet){
         auto selected=items(true);
         if(selected.isEmpty()||(!sheet&&selected.size()<2)){
@@ -723,9 +796,9 @@ struct Studio:QMainWindow {
         int axis=mode/3,anchor=mode%3;
         auto target=Workspace::anchors(sheet?scene.sceneRect():bounds(),axis)[anchor];
         double group=Workspace::anchors(bounds(),axis)[anchor];
-        for(auto *i:selected){
-            double from=sheet?group:Workspace::anchors(i->mapToScene(i->path()).boundingRect(),axis)[anchor];
-            if(axis)i->moveBy(0,target-from);else i->moveBy(target-from,0);
+        for(auto &unit:units()){
+            double from=sheet?group:Workspace::anchors(unit.box,axis)[anchor];
+            unit.shift(axis,target-from);
         }
         commit();
     }
@@ -768,7 +841,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.1.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -811,6 +884,7 @@ struct Studio:QMainWindow {
             palette->addWidget(button);
         }
     }
+    #include "design_tools.inc"
     Studio(){
         setStyleSheet(R"(
             QWidget {font-size:13px;color:#203850;}
@@ -829,7 +903,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.0");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.1");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -839,7 +913,13 @@ struct Studio:QMainWindow {
         view.setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
         view.changed=[this]{commit();};
         view.editLettering=[this]{editText();};
-        connect(&scene,&QGraphicsScene::selectionChanged,this,[this]{if(!busy)properties();});
+        connect(&scene,&QGraphicsScene::selectionChanged,this,[this]{if(!busy){
+            QSignalBlocker block(scene);
+            QSet<QUuid> ids;
+            for(auto *i:items(true))if(!i->batch.isNull())ids.insert(i->batch);
+            if(!ids.isEmpty())for(auto *i:items())if(ids.contains(i->batch))i->setSelected(true);
+            properties();
+        }});
         auto *dock=new QDockWidget("  PRODUCTION",this);
         dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
         auto *title=new QLabel("   PRODUCTION");
@@ -890,7 +970,9 @@ struct Studio:QMainWindow {
         layers.setMinimumHeight(72);layers.setMaximumHeight(115);
         form->addRow(&layers);
         connect(&layers,&QListWidget::itemChanged,[this](QListWidgetItem *row){
-            auto *i=items().at(layers.row(row));i->setVisible(row->checkState()==Qt::Checked);
+            auto *i=items().at(layers.row(row));
+            for(auto *part:items())if(i==part||(!i->batch.isNull()&&part->batch==i->batch))
+                part->setVisible(row->checkState()==Qt::Checked);
             QTimer::singleShot(0,this,[this]{commit();});
         });
         connect(&layers,&QListWidget::itemClicked,[this](QListWidgetItem *row){
@@ -935,8 +1017,13 @@ struct Studio:QMainWindow {
         action("Fit",[this]{view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);},"Ctrl+0");
         action("Duplicate",[this]{
             auto list=items(true);scene.clearSelection();
+            QHash<QUuid,QUuid> ids;
             for(auto *i:list){
                 auto *copy=add(i->path(),i->data(0).toString(),i->brush().color());
+                if(!i->batch.isNull()){
+                    if(!ids.contains(i->batch))ids.insert(i->batch,QUuid::createUuid());
+                    copy->batch=ids.value(i->batch);
+                }
                 copy->type=i->type;copy->setPos(i->pos()+QPointF(5,5));
             }
             commit();
@@ -968,6 +1055,7 @@ struct Studio:QMainWindow {
         });
         addToolBarBreak();
         workspaceTools();
+        designTools();
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         bar->setIconSize(QSize(20,20));
         for(auto *a:bar->actions()){
@@ -1171,6 +1259,48 @@ int main(int argc,char **argv){
         if(window.bounds().center().y()!=210||window.bounds().height()!=95)return 10;
         window.colour(QColor("#ffffff"));
         if(first->brush().color()!=Qt::white||second->brush().color()!=Qt::white)return 11;
+        {
+            for(int k=0;k<10;++k)if(design::symbol(k).isEmpty())return 140;
+            QPainterPath line;line.moveTo(0,0);line.lineTo(40,0);
+            int count=0;
+            auto holes=design::stones(line,3,1,count);
+            if(count!=11||holes.isEmpty())return 141;
+            auto cubic=design::subdivide(line,1,true);
+            if(cubic.elementCount()!=4)return 142;
+            cubic.setElementPositionAt(1,4,14);
+            auto split=design::subdivide(cubic,3,false);
+            if(split.elementCount()!=7||QLineF(split.elementAt(3),cubic.pointAtPercent(.5)).length()>.001)return 143;
+            window.groupSelection(true);
+            auto grouped=window.state();
+            window.scene.clearSelection();first->setSelected(true);
+            if(window.items(true).size()!=2||window.units().size()!=1)return 144;
+            window.lockSelection(true);
+            auto locked=window.state();
+            window.undo(-1);
+            if(window.state()!=grouped)return 145;
+            window.undo(1);
+            if(window.state()!=locked||!window.items().first()->locked)return 146;
+            window.lockSelection(false);
+            window.scene.clear();
+            for(int x:{0,60,200})window.add(rect,"Test")->setPos(x,0);
+            window.distribute(0,true);
+            if(window.items()[1]->pos().x()!=100)return 147;
+            window.scene.clear();
+            window.colour(QColor("#136f72"));
+            auto *sample=window.add(design::symbol(7),"Star");
+            for(int mode:{0,1,2}){
+                window.scene.clearSelection();sample->setSelected(true);
+                QTimer::singleShot(80,&window,[&]{
+                    if(auto *dialog=qobject_cast<QDialog*>(app.activeModalWidget())){
+                        if(mode==2&&app.arguments().contains("--capture"))dialog->grab().save("stones.png");
+                        dialog->accept();
+                    }
+                });
+                window.effects(mode);
+                if(window.items().size()!=mode+2)return 148;
+            }
+            if(sample->isVisible())return 149;
+        }
         if(view.correction(QRectF(39,50,10,10),0,{})!=1)return 12;
         if(view.correction(QRectF(39,50,10,10),0,{QRectF(51,0,20,20)})!=2)return 13;
         window.restore(guided);

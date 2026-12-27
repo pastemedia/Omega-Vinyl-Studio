@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.0
+# Omega Vinyl Studio 1.1
 
 ![Startup screen](docs/splash.png)
 
@@ -11,6 +11,24 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Design tools in 1.1
+
+- **Design → Shapes and symbols** inserts one of ten vector designs. Set its dimensions and position in the inspector.
+- **Nodes** opens a vector path for editing. Pick the end of a straight segment and choose **Line to cubic**. Click an orange handle and then its new position. **Split segment** adds a midpoint to a line or cubic without changing its shape. Cancel discards the entire edit.
+- **Design → Text along path** starts editable lettering on a selected baseline. The source is hidden after acceptance so it will not cut. Double-click the text to change the lettering.
+- **Design → Outline** and **Shadow** add a separate backing layer behind one vector path. Choose the vinyl colour and preview the width or horizontal and vertical offsets. These are full backing shapes. Review overlaps before cutting the same colour. For editable text use the lettering dialog's built-in effects.
+- **Design → Rhinestones** places circular holes along a selected path. Set hole diameter and minimum edge gap in millimetres. The preview reports how many fit. Tight corners can skip holes to preserve clearance. Up to 5,000 holes can be generated. The source stays hidden. Check hole size on scrap first.
+
+![Rhinestone template preview](docs/stones.png)
+
+### Arranging artwork
+
+Ctrl-click objects and choose **Group** to move, align or distribute them as a unit. Grouping replaces earlier groups in the selection. Visibility changes apply to the whole group. Ungroup to edit members individually. **Lock selection** protects objects against edits. Locked artwork still cuts when visible. Use **Unlock all** to edit it again.
+
+Select at least three objects or groups and use **Design → Distribute**. Choose equal gaps or equal centre spacing horizontally or vertically. The outer two stay in place. For equal gaps leave enough room between them.
+
+Drag toolbar grips to rearrange the workspace. Use **Toolbars** to hide or show bars or reset the layout. The layout is saved when the window closes.
 
 ## Backup and recovery
 
@@ -85,7 +103,7 @@ Set the usable roll width and maximum sheet length in Production. Open **Optimiz
 - Grid controls the grid display and grid snapping. Choose a spacing from 1 to 50 mm. At low zoom only major grid lines are drawn. Snap (F8) aligns moving selection edges and centres to guides, visible artwork and sheet anchors within six screen pixels. The grid snaps the top-left corner when no other target is close. Hold Alt while dragging for free movement.
 - Ctrl-click several objects. Align to Selection moves objects independently within their combined bounds. Align to Sheet moves the whole selection together. Centre X and Centre Y act on one axis each.
 - Click a vinyl swatch to recolour selected objects and set the colour for new artwork. The first large swatch opens a custom picker. Use the object checkboxes to exclude artwork before separating colours.
-- Guides and grid lines never cut. The editor reads v0.1 projects. Save a separate copy for v1.0 because older versions cannot open the new guide-aware format.
+- Guides and grid lines never cut. The editor reads v0.1 projects. Save a new copy before editing older projects. Projects with groups or locks need v1.1 or later.
 
 ## Import drawings and pages
 

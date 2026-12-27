@@ -13,7 +13,7 @@ struct Workspace : Canvas {
     std::function<void()> editLettering;
     void mouseDoubleClickEvent(QMouseEvent *e) override{
         auto *item=dynamic_cast<::Shape*>(itemAt(e->pos()));
-        if(e->button()==Qt::LeftButton&&item&&item->type.active()&&editLettering){
+        if(e->button()==Qt::LeftButton&&item&&!item->locked&&item->type.active()&&editLettering){
             scene()->clearSelection();
             item->setSelected(true);
             e->accept();
