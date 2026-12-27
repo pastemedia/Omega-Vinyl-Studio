@@ -32,10 +32,11 @@ struct Canvas:QGraphicsView {
         changed();
     }
 };
+#include "workspace.h"
 struct Studio:QMainWindow {
     QJSEngine js;
     QGraphicsScene scene;
-    Canvas view{&scene};
+    Workspace view{&scene};
     QDoubleSpinBox widthMM,heightMM,x,y,w,h,gap,angle;
     QSpinBox copies;
     QCheckBox mirror{"Mirror job"},weed{"3 mm weed border"};
@@ -74,7 +75,7 @@ struct Studio:QMainWindow {
         for(auto *i:items()){
             auto *row=new QListWidgetItem(i->data(0).toString(),&layers);
             row->setCheckState(i->isVisible()?Qt::Checked:Qt::Unchecked);
-            row->setForeground(i->brush().color());
+            QPixmap chip(14,14);chip.fill(i->brush().color());row->setIcon(QIcon(chip));
         }
         scene.setSceneRect(0,0,widthMM.value(),heightMM.value());
         properties();
@@ -84,9 +85,10 @@ struct Studio:QMainWindow {
         QByteArray b;
         QDataStream s(&b,QIODevice::WriteOnly);
         s.setVersion(QDataStream::Qt_5_13);
-        s<<quint32(0x43555401)<<widthMM.value()<<heightMM.value()<<copies.value()
+        s<<quint32(0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
+        for(int axis:{0,1})s<<view.guides[axis];
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -107,7 +109,7 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if(magic!=0x43555401||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
+        if((magic!=0x43555401&&magic!=0x43555402)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
         struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
@@ -115,6 +117,17 @@ struct Studio:QMainWindow {
             if(s.status()!=QDataStream::Ok||o.p.isEmpty())return warn("Damaged project");
             objects<<o;
         }
+        QVector<double> loaded[2];
+        if(magic==0x43555402)for(int axis:{0,1}){
+            quint32 size=0;s>>size;
+            if(size>10000||s.status()!=QDataStream::Ok)return warn("Invalid guide count");
+            for(quint32 j=0;j<size;j++){
+                double pos=0;s>>pos;
+                if(!std::isfinite(pos)||pos<0||pos>50000||s.status()!=QDataStream::Ok)return warn("Damaged guide");
+                loaded[axis]<<pos;
+            }
+        }
+        for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
         mirror.setChecked(m);weed.setChecked(v);
@@ -365,8 +378,123 @@ struct Studio:QMainWindow {
         QTimer::singleShot(0,&dialog,[&]{screen.fitInView(sim.sceneRect(),Qt::KeepAspectRatio);});
         if(dialog.exec()==QDialog::Accepted)transmit(bytes);
     }
+    QToolButton *currentColour=nullptr;
+    void colour(QColor c){
+        ink=c;
+        currentColour->setStyleSheet("background:"+ink.name()+";border:2px solid #163249;border-radius:4px;");
+        currentColour->setToolTip("Custom colour "+ink.name());
+        for(auto *i:items(true))i->setBrush(c);
+        commit();
+    }
+    void snapGroup(){
+        auto selection=items(true);
+        if(selection.isEmpty())return;
+        QVector<QRectF> fixed;
+        for(auto *i:items())if(!i->isSelected()&&i->isVisible())
+            fixed.append(i->mapToScene(i->path()).boundingRect());
+        QRectF box=bounds();
+        double dx=view.correction(box,0,fixed),dy=view.correction(box,1,fixed);
+        for(auto *i:selection)i->moveBy(dx,dy);
+    }
+    void alignSelection(int mode,bool sheet){
+        auto selected=items(true);
+        if(selected.isEmpty()||(!sheet&&selected.size()<2)){
+            statusBar()->showMessage(sheet?"Select artwork first":"Select at least two objects or choose Sheet",3000);
+            return;
+        }
+        int axis=mode/3,anchor=mode%3;
+        auto target=Workspace::anchors(sheet?scene.sceneRect():bounds(),axis)[anchor];
+        double group=Workspace::anchors(bounds(),axis)[anchor];
+        for(auto *i:selected){
+            double from=sheet?group:Workspace::anchors(i->mapToScene(i->path()).boundingRect(),axis)[anchor];
+            if(axis)i->moveBy(0,target-from);else i->moveBy(target-from,0);
+        }
+        commit();
+    }
+    void workspaceTools(){
+        view.snapSelection=[this]{snapGroup();};
+        auto *position=new QLabel("X  0.00    Y  0.00 mm");
+        position->setMinimumWidth(210);
+        statusBar()->addPermanentWidget(position);
+        view.pointer=[position](QPointF pt){
+            position->setText(QString("X  %1    Y  %2 mm").arg(pt.x(),0,'f',2).arg(pt.y(),0,'f',2));
+        };
+        auto *bar=addToolBar("Workspace");
+        bar->setMovable(false);
+        auto *grid=bar->addAction("Grid");
+        grid->setCheckable(true);grid->setChecked(true);
+        connect(grid,&QAction::toggled,[this](bool on){view.grid=on;view.viewport()->update();});
+        auto *pitch=new QComboBox;
+        for(int mm:{1,2,5,10,20,50})pitch->addItem(QString::number(mm)+" mm",mm);
+        pitch->setCurrentIndex(3);pitch->setToolTip("Grid spacing");bar->addWidget(pitch);
+        connect(pitch,QOverload<int>::of(&QComboBox::currentIndexChanged),[this,pitch](int){
+            view.spacing=pitch->currentData().toDouble();view.viewport()->update();
+        });
+        auto *snap=bar->addAction("Snap");
+        snap->setCheckable(true);snap->setChecked(true);snap->setShortcut(QKeySequence("F8"));
+        snap->setToolTip("Snap edges and centres while moving. Hold Alt to bypass.");
+        connect(snap,&QAction::toggled,[this](bool on){view.snapping=on;});
+        auto *guide=new QToolButton;
+        guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
+        auto *menu=new QMenu(guide);
+        for(int axis:{0,1})menu->addAction(axis?"Horizontal...":"Vertical...",[this,axis]{
+            bool ok=false;
+            double limit=axis?heightMM.value():widthMM.value();
+            double value=QInputDialog::getDouble(this,"New guide",axis?"Y (mm)":"X (mm)",limit/2,0,limit,2,&ok);
+            if(ok)view.addGuide(axis,value);
+        });
+        menu->addAction("Clear all",[this]{view.guides[0].clear();view.guides[1].clear();commit();});
+        guide->setMenu(menu);bar->addWidget(guide);
+        bar->addSeparator();
+        bar->addWidget(new QLabel("  Align to  "));
+        auto *target=new QComboBox;
+        target->addItems({"Selection","Sheet"});bar->addWidget(target);
+        QStringList labels={"Left","Centre X","Right","Top","Centre Y","Bottom"};
+        for(int k=0;k<6;k++)bar->addAction(labels[k],[this,k,target]{alignSelection(k,target->currentIndex()==1);});
+
+        auto *palette=new QToolBar("Vinyl colours");
+        palette->setMovable(false);
+        addToolBar(Qt::BottomToolBarArea,palette);
+        palette->addWidget(new QLabel("   VINYL   "));
+        currentColour=new QToolButton;
+        currentColour->setFixedSize(31,26);
+        currentColour->setStyleSheet("background:"+ink.name()+";border:2px solid #163249;border-radius:4px;");
+        currentColour->setToolTip("Custom colour");
+        connect(currentColour,&QToolButton::clicked,[this]{
+            auto c=QColorDialog::getColor(ink,this);if(c.isValid())colour(c);
+        });
+        palette->addWidget(currentColour);palette->addSeparator();
+        for(auto hex:{"#121b29","#445468","#8391a2","#c1ccd7","#ffffff","#8c2038","#e12f41","#fb6537",
+                      "#ff9d21","#fed530","#91cc39","#19ac71","#136f72","#08baca","#2397ed","#2258cd",
+                      "#182f75","#704bc6","#a552c3","#ef519e","#f6a7bf","#915737","#b79750","#c0c0c0"}){
+            QColor c(hex);
+            auto *button=new QToolButton;
+            button->setFixedSize(24,24);button->setToolTip(c.name());
+            button->setStyleSheet(QString("QToolButton{background:%1;border:1px solid #b4c1cc;border-radius:3px;}"
+                                         "QToolButton:hover{border:2px solid #192b40;}").arg(c.name()));
+            connect(button,&QToolButton::clicked,[this,c]{colour(c);});
+            palette->addWidget(button);
+        }
+    }
     Studio(){
-        setWindowTitle("Omega Vinyl Studio   /   Vinyl workshop");resize(1240,780);
+        setStyleSheet(R"(
+            QWidget {font-size:13px;color:#203850;}
+            QWidget#inspector {background:#f5f7fa;}
+            QLabel#section {font-size:11px;font-weight:bold;color:#26767b;padding-top:4px;}
+            QMainWindow, QDockWidget, QToolBar {background:#f4f7fa;color:#203850;}
+            QToolBar {spacing:2px;padding:4px;border-bottom:1px solid #ccd6df;}
+            QToolBar#primary {background:#162b42;}
+            QToolBar#primary QToolButton {color:white;}
+            QToolBar#primary QToolButton:hover {background:#32516a;}
+            QToolButton {border:0;padding:5px 8px;border-radius:3px;color:#163249;}
+            QToolButton:hover,QPushButton:hover {background:#dce9f1;}
+            QToolButton:checked {background:#096e70;color:white;}
+            QDoubleSpinBox,QSpinBox,QListWidget,QComboBox,QPushButton {background:white;border:1px solid #c5d1dd;border-radius:3px;padding:4px;}
+            QListWidget::item {padding:3px;}
+            QPushButton {font-weight:bold;}
+            QStatusBar {background:#e6ecf2;color:#304960;}
+        )");
+        setWindowTitle("Omega Vinyl Studio   /   0.2");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -376,10 +504,25 @@ struct Studio:QMainWindow {
         view.setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
         view.changed=[this]{commit();};
         connect(&scene,&QGraphicsScene::selectionChanged,this,[this]{if(!busy)properties();});
-        auto *dock=new QDockWidget("Production",this);
+        auto *dock=new QDockWidget("  PRODUCTION",this);
+        dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        auto *title=new QLabel("   PRODUCTION");
+        title->setStyleSheet("color:white;background:#203850;font-size:12px;font-weight:bold;padding:7px;");
+        dock->setTitleBarWidget(title);
+        auto *scroll=new QScrollArea;
+        scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
+        dock->setMinimumWidth(275);
         auto *panel=new QWidget;
+        panel->setObjectName("inspector");
         auto *form=new QFormLayout(panel);
-        dock->setWidget(panel);addDockWidget(Qt::RightDockWidgetArea,dock);
+        form->setVerticalSpacing(4);
+        auto section=[form](QString text){
+            auto *label=new QLabel(text);label->setObjectName("section");form->addRow(label);
+        };
+        auto *column=new QWidget;
+        auto *stack=new QVBoxLayout(column);stack->setContentsMargins(0,0,0,0);
+        scroll->setWidget(panel);stack->addWidget(scroll);
+        dock->setWidget(column);addDockWidget(Qt::RightDockWidgetArea,dock);
         for(auto *box:{&widthMM,&heightMM,&w,&h,&gap,&x,&y}){
             box->setRange(0,50000);box->setSuffix(" mm");box->setKeyboardTracking(false);
         }
@@ -387,7 +530,9 @@ struct Studio:QMainWindow {
         widthMM.setValue(610);heightMM.setValue(420);gap.setValue(5);
         x.setMinimum(-50000);y.setMinimum(-50000);
         copies.setRange(1,500);angle.setRange(-360,360);
+        section("MATERIAL");
         form->addRow("Media width",&widthMM);form->addRow("Length",&heightMM);
+        section("TRANSFORM");
         form->addRow("X",&x);form->addRow("Y",&y);form->addRow("Width",&w);form->addRow("Height",&h);
         form->addRow("Rotate by",&angle);
         auto *apply=new QPushButton("Apply to selection");form->addRow(apply);
@@ -400,7 +545,9 @@ struct Studio:QMainWindow {
             for(auto *i:items(true)){auto p=t.map(i->mapToScene(i->path()));i->setPos(0,0);i->setPath(p);}
             angle.setValue(0);commit();
         });
-        form->addRow(new QLabel("Objects / cut visibility"));form->addRow(&layers);
+        section("OBJECTS   /   CUT VISIBILITY");
+        layers.setMinimumHeight(72);layers.setMaximumHeight(115);
+        form->addRow(&layers);
         connect(&layers,&QListWidget::itemChanged,[this](QListWidgetItem *row){
             auto *i=items().at(layers.row(row));i->setVisible(row->checkState()==Qt::Checked);
             QTimer::singleShot(0,this,[this]{commit();});
@@ -408,18 +555,22 @@ struct Studio:QMainWindow {
         connect(&layers,&QListWidget::itemClicked,[this](QListWidgetItem *row){
             scene.clearSelection();items().at(layers.row(row))->setSelected(true);
         });
+        section("CUT SETTINGS");
         form->addRow("Copies across",&copies);form->addRow("Spacing",&gap);form->addRow(&mirror);form->addRow(&weed);
         for(auto *box:{&widthMM,&heightMM,&gap})connect(box,&QDoubleSpinBox::editingFinished,[this]{commit();});
         connect(&copies,&QSpinBox::editingFinished,[this]{commit();});
         for(auto *box:{&mirror,&weed})connect(box,&QCheckBox::clicked,[this]{commit();});
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
-        form->addRow(go);connect(go,&QPushButton::clicked,[this]{preview();});
+        stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
+        bar->setObjectName("primary");bar->setMovable(false);
+        auto *brand=new QLabel("  OMEGA   /   VINYL    ");
+        brand->setStyleSheet("color:#63dec9;font-weight:bold;");bar->addWidget(brand);
         auto action=[&](QString title,auto fn,QString key=QString()){
             auto *a=bar->addAction(title);connect(a,&QAction::triggered,this,fn);
             if(!key.isEmpty())a->setShortcut(QKeySequence(key));
         };
-        action("New",[this]{scene.clear();commit();},"Ctrl+N");
+        action("New",[this]{view.guides[0].clear();view.guides[1].clear();scene.clear();commit();},"Ctrl+N");
         action("Open",[this]{auto f=QFileDialog::getOpenFileName(this,"Open",{},"Project (*.cutproj)");if(!f.isEmpty())load(f);},"Ctrl+O");
         action("Save as",[this]{auto f=QFileDialog::getSaveFileName(this,"Save","design.cutproj","Project (*.cutproj)");if(!f.isEmpty()&&!save(f,state()))warn("Save failed");},"Ctrl+S");
         action("Import / Trace",[this]{importArt();},"Ctrl+I");
@@ -431,7 +582,7 @@ struct Studio:QMainWindow {
             commit();
         },"Ctrl+D");
         action("Delete",[this]{qDeleteAll(items(true));commit();},"Delete");
-        addToolBarBreak();bar=addToolBar("Artwork");
+        bar=new QToolBar("Artwork");addToolBar(Qt::LeftToolBarArea,bar);bar->setMovable(false);
         action("Pen",[this]{editPath(true);});
         action("Nodes",[this]{editPath(false);});
         action("Rectangle",[this]{QPainterPath p;p.addRect(0,0,100,50);place(p,"Rectangle");});
@@ -444,7 +595,7 @@ struct Studio:QMainWindow {
         });
         action("Colour",[this]{
             auto c=QColorDialog::getColor(ink,this);if(!c.isValid())return;
-            ink=c;for(auto *i:items(true))i->setBrush(c);commit();
+            colour(c);
         });
         action("Weld",[this]{combine(0);});action("Subtract",[this]{combine(1);});action("Intersect",[this]{combine(2);});
         action("Offset",[this]{
@@ -458,7 +609,39 @@ struct Studio:QMainWindow {
             }
             commit();
         });
-        statusBar()->showMessage("Millimetres | Drag to move or select | Ctrl-click for multiple objects | Wheel to zoom");
+        addToolBarBreak();
+        workspaceTools();
+        bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        bar->setIconSize(QSize(20,20));
+        for(auto *a:bar->actions()){
+            QPixmap icon(40,40);icon.fill(Qt::transparent);
+            QPainter p(&icon);p.setRenderHint(QPainter::Antialiasing);p.scale(2,2);
+            p.setPen(QPen(QColor("#264663"),1.5));
+            auto name=a->text();
+            if(name=="Rectangle")p.drawRect(2,4,16,12);
+            else if(name=="Ellipse")p.drawEllipse(2,3,16,14);
+            else if(name=="Text"){
+                p.drawLine(3,3,17,3);p.drawLine(10,3,10,17);p.drawLine(6,17,14,17);
+            }else if(name=="Pen"||name=="Nodes"){
+                QPainterPath path;path.moveTo(3,16);path.cubicTo(3,3,17,17,17,4);p.drawPath(path);
+                p.setBrush(QColor("#16b3ab"));
+                p.drawRect(1,14,4,4);p.drawRect(15,2,4,4);
+                if(name=="Nodes")p.drawRect(8,8,4,4);
+            }else if(name=="Colour"){
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor("#ed7145"));p.drawEllipse(5,1,10,10);
+                p.setBrush(QColor("#3183e0"));p.drawEllipse(1,8,10,10);
+                p.setBrush(QColor("#10ad90"));p.drawEllipse(9,8,10,10);
+            }else if(name=="Offset"){
+                p.drawRect(2,2,16,16);p.drawRect(6,6,8,8);
+            }else{
+                QPainterPath left,right;left.addRect(2,2,11,11);right.addRect(7,7,11,11);
+                p.setPen(QPen(QColor("#99acbf"),1));p.drawPath(left);p.drawPath(right);
+                p.fillPath(name=="Weld"?left.united(right):name=="Subtract"?left.subtracted(right):left.intersected(right),QColor("#137b80"));
+            }
+            p.end();a->setIcon(QIcon(icon));
+        }
+        statusBar()->showMessage("Drag guides from rulers   |   Right-click guide to remove   |   Alt bypasses snap");
         refresh();
         QTimer::singleShot(0,this,[this]{
             view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
@@ -470,6 +653,7 @@ struct Studio:QMainWindow {
 };
 int main(int argc,char **argv){
     QApplication app(argc,argv);
+    QApplication::setStyle("Fusion");
     if(app.arguments().contains("--test")){
         QJSEngine js;
         auto r=js.evaluate(script(":/engine.js")+"\n"+script(":/tests.js"));
@@ -491,6 +675,35 @@ int main(int argc,char **argv){
         window.scene.clear();
         window.load(window.recovery);
         if(window.state()!=original)return 4;
+        QByteArray legacy=original.left(original.size()-8);
+        legacy[3]=1;
+        auto &view=window.view;
+        view.addGuide(0,121.25);
+        view.addGuide(1,80);
+        auto guided=window.state();
+        window.restore(legacy);
+        if(window.state()!=original)return 6;
+        window.restore(guided);
+        if(window.state()!=guided||window.items().size()!=1)return 7;
+        auto *first=window.items().first();
+        first->setSelected(true);
+        first->setPos(110,69);
+        view.resetTransform();
+        window.snapGroup();
+        if(window.bounds().topLeft()!=QPointF(121.25,80))return 8;
+        auto *second=window.add(rect,"Other");
+        second->setPos(210,150);
+        window.alignSelection(0,false);
+        if(second->pos()!=QPointF(121.25,150))return 9;
+        window.alignSelection(4,true);
+        if(window.bounds().center().y()!=210||window.bounds().height()!=95)return 10;
+        window.colour(QColor("#ffffff"));
+        if(first->brush().color()!=Qt::white||second->brush().color()!=Qt::white)return 11;
+        if(view.correction(QRectF(39,50,10,10),0,{})!=1)return 12;
+        if(view.correction(QRectF(39,50,10,10),0,{QRectF(51,0,20,20)})!=2)return 13;
+        window.restore(guided);
+        app.processEvents();
+        if(app.arguments().contains("--capture"))window.grab().save("workspace.png");
         bool valid=false;
         QTimer::singleShot(50,&window,[&]{
             auto *dialog=qobject_cast<QDialog*>(app.activeModalWidget());
@@ -503,6 +716,5 @@ int main(int argc,char **argv){
         window.preview();
         return valid?0:5;
     }
-    QApplication::setStyle("Fusion");
     Studio studio;studio.show();return app.exec();
 }

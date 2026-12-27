@@ -1,4 +1,4 @@
-# Omega Vinyl Studio
+# Omega Vinyl Studio 0.2
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -7,6 +7,14 @@ An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early developmen
 From a successful Windows desktop Actions run, download the matching x64 or Win32 artifact and extract the entire archive. Install the matching Windows 7 compatible Microsoft Visual C++ 2019 runtime (14.29) and ensure the SP1 machine has Universal CRT and SHA-2 updates. Start OmegaVinylStudio.exe from the extracted folder. A current Windows host can build the application. The Windows 7 target is for runtime use.
 
 Use trusted local artwork and projects only. Both Windows 7 and this Qt version are legacy software. Keep production machines offline.
+
+## Workspace
+
+- The rulers follow the sheet origin in millimetres as you zoom and scroll. Drag down from the top ruler for a horizontal guide or right from the left ruler for a vertical guide. Use Guides for exact positions. Right-click a line to remove it. Guide edits support undo and redo.
+- Grid controls the grid display and grid snapping. Choose a spacing from 1 to 50 mm. At low zoom only major grid lines are drawn. Snap (F8) aligns moving selection edges and centres to guides, visible artwork and sheet anchors within six screen pixels. The grid snaps the top-left corner when no other target is close. Hold Alt while dragging for free movement.
+- Ctrl-click several objects. Align to Selection moves objects independently within their combined bounds. Align to Sheet moves the whole selection together. Centre X and Centre Y act on one axis each.
+- Click a vinyl swatch to recolour selected objects and set the colour for new artwork. The first large swatch opens a custom picker. Colours do not filter cut output. Use the object checkboxes to exclude artwork.
+- Guides and grid lines never cut. The editor reads v0.1 projects. Save a separate copy for v0.2 because older versions cannot open the new guide-aware format.
 
 ## First plot
 

@@ -1,0 +1,167 @@
+#pragma once
+
+// The workspace paints helpers outside the scene item list. Only artwork is exported.
+struct Workspace : Canvas {
+    QVector<double> guides[2]; // index 0 = X coordinate, index 1 = Y coordinate
+    QWidget *ruler[2]{};
+    bool grid=true, snapping=true;
+    double spacing=10;
+    int pending=-1;
+    double coordinate=0;
+    std::function<void(QPointF)> pointer;
+    std::function<void()> snapSelection;
+    bool dragging=false;
+
+    explicit Workspace(QGraphicsScene *s):Canvas(s){
+        setFrameShape(QFrame::NoFrame);
+        setViewportMargins(30,26,0,0);
+        setMouseTracking(true);
+        setViewportUpdateMode(FullViewportUpdate);
+        for(int axis:{0,1}){
+            auto *r=ruler[axis]=new QWidget(this);
+            r->installEventFilter(this);
+            r->setCursor(axis?Qt::SplitHCursor:Qt::SplitVCursor);
+            r->setToolTip("Drag onto sheet to add a guide. Right-click a guide to delete.");
+        }
+        auto *corner=new QLabel("mm",this);
+        corner->setAlignment(Qt::AlignCenter);
+        corner->setGeometry(0,0,30,26);
+    }
+    void resizeEvent(QResizeEvent *e) override{
+        Canvas::resizeEvent(e);
+        ruler[0]->setGeometry(30,0,viewport()->width(),26);
+        ruler[1]->setGeometry(0,26,30,viewport()->height());
+    }
+    void paintEvent(QPaintEvent *e) override{
+        Canvas::paintEvent(e);
+        for(auto *r:ruler)r->update();
+    }
+    void ticks(int axis){
+        QWidget *r=ruler[axis];
+        QPainter p(r);
+        p.fillRect(r->rect(),QColor("#f5f7fa"));
+        if(axis){p.translate(r->width(),0);p.rotate(90);}
+        int length=axis?r->height():r->width(), depth=axis?r->width():r->height();
+        double scale=transform().m11(),origin=axis?viewportTransform().dy():viewportTransform().dx();
+        double power=std::pow(10.,std::floor(std::log10(65/scale)));
+        double major=power;
+        for(double factor:{1.,2.,5.,10.}){
+            major=power*factor;
+            if(major*scale>=65)break;
+        }
+        auto font=p.font();font.setPixelSize(11);p.setFont(font);
+        double step=major/10;
+        int start=int(std::floor(-origin/(step*scale)));
+        for(int k=start;k*step*scale+origin<=length;++k){
+            int pos=qRound(k*step*scale+origin);
+            p.setPen(QColor("#8294a6"));
+            p.drawLine(pos,depth-1,pos,depth-(k%10==0?11:k%5==0?7:4));
+            if(k%10==0){
+                p.setPen(QColor("#30475e"));
+                p.drawText(pos+3,12,QString::number(k*step,'g',7));
+            }
+        }
+    }
+    bool eventFilter(QObject *obj,QEvent *event) override{
+        if(obj!=ruler[0]&&obj!=ruler[1])return Canvas::eventFilter(obj,event);
+        int axis=obj==ruler[0]?0:1;
+        if(event->type()==QEvent::Paint){ticks(axis);return true;}
+        if(event->type()==QEvent::MouseButtonPress||event->type()==QEvent::MouseMove||
+           event->type()==QEvent::MouseButtonRelease){
+            auto *e=static_cast<QMouseEvent*>(event);
+            if(event->type()==QEvent::MouseButtonPress&&e->button()==Qt::LeftButton)pending=1-axis;
+            if(pending<0)return false;
+            QPoint pixel=viewport()->mapFromGlobal(e->globalPos());
+            QPointF pt=mapToScene(pixel);
+            coordinate=qRound64((pending?pt.y():pt.x())*100)/100.;
+            if(pointer)pointer(pt);
+            if(event->type()==QEvent::MouseButtonRelease){
+                if(viewport()->rect().contains(pixel)&&sceneRect().contains(pt))addGuide(pending,coordinate);
+                pending=-1;
+            }
+            viewport()->update();
+            return true;
+        }
+        return false;
+    }
+    void addGuide(int axis,double value){
+        if(guides[axis].size()>=10000||guides[axis].contains(value))return;
+        guides[axis].append(value);
+        changed();
+    }
+    void mousePressEvent(QMouseEvent *e) override{
+        if(e->button()==Qt::RightButton){
+            QPointF pos=mapToScene(e->pos());
+            double best=6/transform().m11();
+            int found=-1,index=-1;
+            for(int axis:{0,1})for(int k=0;k<guides[axis].size();k++){
+                double dist=qAbs(guides[axis][k]-(axis?pos.y():pos.x()));
+                if(dist<best){best=dist;found=axis;index=k;}
+            }
+            if(found>=0){guides[found].removeAt(index);changed();return;}
+        }
+        Canvas::mousePressEvent(e);
+        dragging=e->button()==Qt::LeftButton&&scene()->mouseGrabberItem();
+    }
+    void mouseMoveEvent(QMouseEvent *e) override{
+        Canvas::mouseMoveEvent(e);
+        if(pointer)pointer(mapToScene(e->pos()));
+        if(dragging&&scene()->mouseGrabberItem()&&(e->buttons()&Qt::LeftButton)&&snapping&&
+           !(e->modifiers()&Qt::AltModifier)&&snapSelection)snapSelection();
+    }
+    void mouseReleaseEvent(QMouseEvent *e) override{
+        dragging=false;
+        Canvas::mouseReleaseEvent(e);
+    }
+    static QVector<double> anchors(QRectF b,int axis){
+        if(axis)return {b.top(),b.center().y(),b.bottom()};
+        return {b.left(),b.center().x(),b.right()};
+    }
+    double correction(QRectF moving,int axis,const QVector<QRectF> &others) const{
+        auto points=anchors(moving,axis);
+        double best=6/transform().m11(),delta=0;
+        auto consider=[&](double target,double point){
+            double d=target-point;
+            if(qAbs(d)<best){best=qAbs(d);delta=d;}
+        };
+        QVector<double> targets=guides[axis];
+        targets+=anchors(sceneRect(),axis);
+        for(auto b:others)targets+=anchors(b,axis);
+        for(double t:targets)for(double pt:points)consider(t,pt);
+        // Prefer explicit guides and artwork when grid lines are dense.
+        if(grid&&best>=6/transform().m11()){
+            double edge=points.first();
+            consider(std::round(edge/spacing)*spacing,edge);
+        }
+        return delta;
+    }
+    void drawBackground(QPainter *p,const QRectF &area) override{
+        p->fillRect(area,QColor("#cbd4df"));
+        p->fillRect(sceneRect(),Qt::white);
+        QRectF box=area.intersected(sceneRect());
+        if(grid&&!box.isEmpty()){
+            p->save();p->setRenderHint(QPainter::Antialiasing,false);
+            double step=spacing;
+            while(step*transform().m11()<7)step*=5;
+            for(int axis:{0,1}){
+                int first=int(std::ceil((axis?box.top():box.left())/step));
+                for(int i=first;i*step<=(axis?box.bottom():box.right());i++){
+                    p->setPen(QPen(QColor(i%5?"#eef2f6":"#dbe4ec"),0));
+                    if(axis)p->drawLine(QLineF(box.left(),i*step,box.right(),i*step));
+                    else p->drawLine(QLineF(i*step,box.top(),i*step,box.bottom()));
+                }
+            }
+            p->restore();
+        }
+        p->setPen(QPen(QColor("#94a4b5"),0));p->drawRect(sceneRect());
+    }
+    void drawForeground(QPainter *p,const QRectF &area) override{
+        auto line=[&](int axis,double v){
+            if(axis)p->drawLine(QLineF(area.left(),v,area.right(),v));
+            else p->drawLine(QLineF(v,area.top(),v,area.bottom()));
+        };
+        p->setPen(QPen(QColor("#039ebc"),0,Qt::DashLine));
+        for(int axis:{0,1})for(double v:guides[axis])line(axis,v);
+        if(pending>=0){p->setPen(QPen(QColor("#ee7033"),0));line(pending,coordinate);}
+    }
+};
