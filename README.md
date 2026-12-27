@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 0.4
+# Omega Vinyl Studio 0.5
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -41,13 +41,23 @@ Limits are 16 MB, 10,000 paths and 500,000 nodes for vector drawings. PDF/EPS fi
 4. Set the width of the full image including margins. Insert vectors adds one editable compound object per colour with the same image origin at (10, 10) mm. Undo removes the whole import in one step.
 5. Keep all required layers visible and use Preview and cut to select one colour per pass. Mirror axis, weed box and copy pitch use the bounds of all visible artwork for registration. Do not hide or move layers between passes. Check each preview and test with a pen before cutting. All visible colours can retrace shared edges.
 
+## Cutter profiles and test cuts
+
+Open **Cutter** in the production panel. Duplicate the generic profile, give the copy a unique name and select a serial port or choose it when sending. Refresh rescans ports. Save activates the selected profile and stores the list in cutters.json under local application data. Cancel discards edits. Project files cannot change these settings.
+
+- Profiles use generic HP-GL at 40 units/mm with a lower-left origin and 8N1. Match baud rate and flow control (none, RTS/CTS or XON/XOFF) to the manual. A saved offline port must be reselected explicitly.
+- Software blade offset (0–2 mm) advances the holder along each segment and swings it around corners. Preview shows holder motion. Orient the blade along the initial cut direction. Overcut (0–5 mm) repeats the beginning of closed paths only. Both default to zero. Avoid duplicating compensation on the device.
+- VS speed and FS pressure are independent opt-in commands. Values 1–100 are raw parameters. Units and permitted ranges vary by model. Leave each unchecked unless the device manual confirms the command and range. Initialization (IN) may reset device settings.
+- **Test cut** previews a 15 mm square around a triangle, 5 mm from the lower-left origin. It ignores artwork, copies, mirror and weed borders. Preview, PLT export and transmission share the same output. Sending requires explicit confirmation.
+- Start with a pen and clearance on all sides. Use scrap vinyl for blade checks. Stop sending only cancels queued software output. Use the cutter stop control for buffered movement. Stalled or disconnected jobs are never automatically replayed.
+
 ## First plot
 
 1. Set media width and length to the actual usable travel in millimetres. Create a rectangle, select it and apply 50 × 25 mm at X=10, Y=10. Add a 10 mm circle inside it. Wheel zooms and Ctrl+0 fits. Drag to move, Ctrl-click to multiselect.
 2. Save a .cutproj file. Reopen it and check dimensions. Toggle object visibility to exclude paths. If several colours are visible, choose a single colour or all visible colours before preview.
 3. Preview and cut shows blade motion, dashed travel, open paths and removed duplicates. Verify the circle comes first. Export PLT. The rectangle must span 2000 × 1000 device units.
 4. Use **pen and paper** before a blade. Check scaling, feed direction and origin. Artwork coordinates start at top left. The plotter uses bottom left, so top-aligned jobs may feed nearly the full sheet length.
-5. Send only to a verified generic HP-GL device at 40 units/mm with matching baud, 8N1, no handshake and a working COM or USB serial driver. Set speed, force and blade compensation on the device. Use the hardware stop button for buffered motion. A successful transfer does not confirm cutting completed. Inspect interrupted jobs before sending again.
+5. Send only to a verified HP-GL device with matching settings and a working COM or USB serial driver. A successful transfer does not confirm cutting completed. Inspect interrupted jobs before sending again.
 
 ## Tools and limits
 
@@ -71,6 +81,6 @@ windeployqt --release --no-compiler-runtime build\Release\OmegaVinylStudio.exe
 
 For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, Qml, Concurrent and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen.
 
-Tests cover DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. They do not send device commands.
+Tests cover DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. The Linux VirtualSerial test uses a pseudo-terminal to check byte integrity, timeout, cancellation and disconnect handling. No physical cutter is used.
 
 NanoSVG header from memononen/nanosvg commit 239e102ec2c691f2902e20ace2ed36ee4a35cfe6 retains its original licence. Review Qt redistribution terms and include required notices and source access before distribution.

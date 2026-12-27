@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include "cutter.h"
 #include "trace_dialog.h"
 #include "vector_import.h"
 #include "page_import.h"
@@ -360,70 +361,93 @@ struct Studio:QMainWindow {
         commit();
     }
 
-    void transmit(QByteArray bytes){
+    cutter::Profiles profiles;
+    QString profileFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/cutters.json";
+    QPushButton *profileButton=nullptr;
+    void editProfiles(){
+        cutter::Editor dialog(profiles,this);
+        if(dialog.exec()!=QDialog::Accepted)return;
+        if(!dialog.draft.save(profileFile))return warn("Cannot save profiles. Existing settings retained.");
+        profiles=dialog.draft;
+        displayProfile();
+    }
+    void displayProfile(){
+        auto p=profiles.current();
+        profileButton->setText("Cutter: "+p.name.left(22));
+        profileButton->setToolTip(p.summary());
+    }
+    void transmit(const QByteArray &bytes,const cutter::Profile &profile,bool test){
         QStringList ports;
-        for(auto port:QSerialPortInfo::availablePorts())ports<<port.portName();
-        if(ports.isEmpty())return warn("No serial ports found");
-        bool ok;
-        auto port=QInputDialog::getItem(this,"Generic HP-GL","Port",ports,0,false,&ok);
-        if(!ok)return;
-        auto baud=QInputDialog::getItem(this,"8N1, no handshake","Baud rate",{"9600","19200","38400","57600","115200"},0,false,&ok);
-        if(!ok)return;
-        if(QMessageBox::question(this,"Confirm physical cut",
-          "Send to "+port+" at "+baud+" baud? Confirm HP-GL, 40 units/mm, lower-left origin, 8N1, no flow control, media clearance and device force. The cutter may move immediately. Use its stop button if needed.",
-          QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
+        QString port=profile.port;
+        if(ports.isEmpty())return warn("No serial ports found.");
+        if(port.isEmpty()){
+            bool ok=false;
+            port=QInputDialog::getItem(this,"Serial connection","Port",ports,0,false,&ok);
+            if(!ok)return;
+        }else if(!ports.contains(port))return warn("Saved port is offline. Review the cutter profile.");
+        QString message=(test?QString("Test cut"):QString("Cut job"))+" on "+port+"?\n"+
+            profile.summary()+"\n"+QString::number(profile.baud)+" baud, 8N1, flow: "+cutter::flows()[profile.flow]+
+            "\nHP-GL, 40 units/mm, lower-left origin. Check media travel, blade clearance and settings. "
+            "The cutter may move immediately. Use its hardware stop to halt motion.";
+        QMessageBox prompt(QMessageBox::Warning,"Confirm physical cut",message,QMessageBox::Yes|QMessageBox::No,this);
+        prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
+        if(prompt.exec()!=QMessageBox::Yes)return;
         QSerialPort device;
         device.setPortName(port);
-        if(!device.setBaudRate(baud.toInt())||!device.open(QIODevice::WriteOnly))return warn(device.errorString());
-        QProgressDialog progress("Sending job. Stop on the machine to halt buffered motion.","Stop sending",0,bytes.size(),this);
-        progress.setWindowModality(Qt::ApplicationModal);
-        progress.setMinimumDuration(0);
-        for(int pos=0;pos<bytes.size();){
-            progress.setValue(pos);
-            QCoreApplication::processEvents();
-            if(progress.wasCanceled()){device.clear(QSerialPort::Output);return warn("Transfer stopped. Check the cutter before restarting.");}
-            auto block=bytes.mid(pos,256);
-            if(device.write(block)!=block.size())return warn("Write failed. Check for a partial cut.");
-            while(device.bytesToWrite()>0)
-                if(!device.waitForBytesWritten(3000))return warn("Transfer interrupted. Check for a partial cut.");
-            pos+=block.size();
-        }
-        progress.setValue(bytes.size());
+        const QSerialPort::FlowControl flow[]={QSerialPort::NoFlowControl,QSerialPort::HardwareControl,QSerialPort::SoftwareControl};
+        if(!device.setBaudRate(profile.baud)||!device.setDataBits(QSerialPort::Data8)||
+           !device.setStopBits(QSerialPort::OneStop)||!device.setParity(QSerialPort::NoParity)||
+           !device.setFlowControl(flow[profile.flow])||!device.open(QIODevice::WriteOnly))
+            return warn("Cannot open "+port+": "+device.errorString());
+        auto error=cutter::transfer(device,bytes,profile.timeout,this);
+        device.close();
+        if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
         QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
     }
-    void preview(){
-        QStringList colours;
-        for(auto *i:items())if(i->isVisible()){
-            auto name=i->brush().color().name();
-            if(!colours.contains(name))colours<<name;
-        }
+    void preview(bool test=false){
+        const auto profile=profiles.current();
+        const auto options=js.toScriptValue(profile.options());
+        QJSValue result;
         QString chosen;
-        if(colours.size()>1){
-            bool ok=false;
-            colours<<"All visible colours";
-            auto choice=QInputDialog::getItem(this,"Vinyl separation","Preview and cut",colours,0,false,&ok);
-            if(!ok)return;
-            if(choice!=colours.last())chosen=choice;
-        }
-        QVariantList input,enabled;
-        for(auto *i:items())if(i->isVisible()){
-            auto p=i->mapToScene(i->path());
-            for(auto poly:p.toSubpathPolygons(QTransform::fromScale(20,20))){
-                QVariantList line;
-                for(auto pt:poly)line.append(QVariant(QVariantList{pt.x()/20,pt.y()/20}));
-                input.append(QVariant(line));
-                enabled.append(chosen.isEmpty()||i->brush().color().name()==chosen);
+        if(test){
+            result=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),options});
+        }else{
+            QStringList colours;
+            for(auto *i:items())if(i->isVisible()){
+                auto name=i->brush().color().name();
+                if(!colours.contains(name))colours<<name;
             }
+            if(colours.size()>1){
+                bool ok=false;
+                colours<<"All visible colours";
+                auto choice=QInputDialog::getItem(this,"Vinyl separation","Preview and cut",colours,0,false,&ok);
+                if(!ok)return;
+                if(choice!=colours.last())chosen=choice;
+            }
+            QVariantList input,enabled;
+            for(auto *i:items())if(i->isVisible()){
+                auto p=i->mapToScene(i->path());
+                for(auto poly:p.toSubpathPolygons(QTransform::fromScale(20,20))){
+                    QVariantList line;
+                    for(auto pt:poly)line.append(QVariant(QVariantList{pt.x()/20,pt.y()/20}));
+                    input.append(QVariant(line));
+                    enabled.append(chosen.isEmpty()||i->brush().color().name()==chosen);
+                }
+            }
+            result=js.globalObject().property("prepare").call({js.toScriptValue(input),widthMM.value(),heightMM.value(),
+                  copies.value(),gap.value(),mirror.isChecked(),weed.isChecked(),40,js.toScriptValue(enabled),options});
         }
-        auto result=js.globalObject().property("prepare").call({js.toScriptValue(input),widthMM.value(),heightMM.value(),
-              copies.value(),gap.value(),mirror.isChecked(),weed.isChecked(),40,js.toScriptValue(enabled)});
         if(result.isError())return warn(result.toString());
         auto bytes=result.property("hpgl").toString().toLatin1();
-        QDialog dialog(this);dialog.setWindowTitle("Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(850,580);
+        QDialog dialog(this);dialog.setWindowTitle(test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(850,580);
         QVBoxLayout layout(&dialog);
         auto paths=result.property("paths").toVariant().toList();
         layout.addWidget(new QLabel(QString("%1 paths   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
             .arg(paths.size()).arg(result.property("open").toInt()).arg(result.property("duplicates").toInt())));
+        auto *info=new QLabel(profile.summary());info->setTextFormat(Qt::PlainText);info->setWordWrap(true);
+        layout.addWidget(info);
+        if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
         QGraphicsScene sim;
         sim.setSceneRect(scene.sceneRect());
         QGraphicsView screen(&sim);screen.setRenderHint(QPainter::Antialiasing);
@@ -460,8 +484,8 @@ struct Studio:QMainWindow {
         });
         button("Send once...",[&]{clock.stop();dialog.accept();});
         button("Close",[&]{dialog.reject();});
-        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(sim.sceneRect(),Qt::KeepAspectRatio);});
-        if(dialog.exec()==QDialog::Accepted)transmit(bytes);
+        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(test?QRectF(0,heightMM.value()-25,25,25):sim.sceneRect(),Qt::KeepAspectRatio);});
+        if(dialog.exec()==QDialog::Accepted)transmit(bytes,profile,test);
     }
     QToolButton *currentColour=nullptr;
     void colour(QColor c){
@@ -579,7 +603,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.4");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.5");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -645,6 +669,15 @@ struct Studio:QMainWindow {
         for(auto *box:{&widthMM,&heightMM,&gap})connect(box,&QDoubleSpinBox::editingFinished,[this]{commit();});
         connect(&copies,&QSpinBox::editingFinished,[this]{commit();});
         for(auto *box:{&mirror,&weed})connect(box,&QCheckBox::clicked,[this]{commit();});
+        auto *devices=new QHBoxLayout;
+        profileButton=new QPushButton;
+        auto *trial=new QPushButton("Test cut");
+        devices->addWidget(profileButton,1);devices->addWidget(trial);stack->addLayout(devices);
+        connect(profileButton,&QPushButton::clicked,this,[this]{editProfiles();});
+        connect(trial,&QPushButton::clicked,this,[this]{preview(true);});
+        if(!QCoreApplication::arguments().contains("--test")&&!profiles.load(profileFile))
+            QTimer::singleShot(0,this,[this]{warn("Invalid cutter settings. Generic defaults are active.");});
+        displayProfile();
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
@@ -747,6 +780,24 @@ int main(int argc,char **argv){
         QTemporaryDir scratch;
         if(!scratch.isValid())return 2;
         if(int result=checkImports(scratch.path(),js))return result;
+        cutter::Profiles presets;
+        cutter::Editor settings(presets,nullptr);
+        settings.copy.click();
+        settings.name.setText("Shop cutter");
+        settings.flow.setCurrentIndex(1);
+        settings.baud.setCurrentText("38400");
+        settings.offset.setValue(0.25);
+        settings.overcut.setValue(0.5);
+        settings.useSpeed.setChecked(true);
+        settings.speed.setValue(12);
+        settings.capture();
+        QString profileTest=scratch.filePath("profiles.json");
+        if(!settings.draft.save(profileTest)||!presets.load(profileTest)||
+            presets.list.size()!=2||presets.active!=1||presets.current().flow!=1||
+            presets.current().baud!=38400||presets.list[0].offset!=0)return 34;
+        auto sample=js.globalObject().property("testPattern").call({40,40,js.toScriptValue(presets.current().options())});
+        if(!sample.property("hpgl").toString().startsWith("IN;PA;VS12;PU"))return 35;
+        if(app.arguments().contains("--capture"))settings.grab().save("profiles.png");
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
         window.show();
@@ -802,6 +853,18 @@ int main(int argc,char **argv){
         });
         window.preview();
         if(!valid)return 5;
+        window.profiles=presets;
+        bool pattern=false;
+        QTimer::singleShot(100,&window,[&]{
+            if(auto *dlg=qobject_cast<QDialog*>(app.activeModalWidget())){
+                for(auto *label:dlg->findChildren<QLabel*>())
+                    if(label->text().startsWith("2 paths"))pattern=true;
+                if(app.arguments().contains("--capture"))dlg->grab().save("pattern.png");
+                dlg->reject();
+            }
+        });
+        window.preview(true);
+        if(!pattern||window.state()!=guided)return 36;
         QImage logo(240,160,QImage::Format_ARGB32);
         logo.fill(Qt::white);
         {

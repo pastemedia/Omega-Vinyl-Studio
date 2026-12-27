@@ -24,4 +24,22 @@ check(one.paths.length===2&&two.paths.length===2);
 check(one.paths[0][0][0]===1800&&two.paths[0][0][0]===600);
 check(one.paths[1][0][0]===3400&&two.paths[1][0][0]===2200);
 check(JSON.stringify(all.paths)===JSON.stringify([one.paths[0],two.paths[0],one.paths[1],two.paths[1]]));
+var plain=testPattern(600,400,{});
+check(plain.hpgl===testPattern(60,45,{}).hpgl);
+check(plain.paths.length===2&&plain.paths[0].length===4&&plain.paths[1].length===5);
+check(plain.hpgl.indexOf("VS")===-1&&plain.hpgl.indexOf("FS")===-1);
+var adjusted=testPattern(60,45,{speed:7,force:3,offset:0.25,overcut:0.5});
+check(adjusted.hpgl.indexOf("IN;PA;VS7;FS3;")===0);
+var square=adjusted.paths[1];
+check(String(square[0])==="210,200"&&String(square[1])==="810,200");
+check(String(square[square.length-1])==="230,200"&&square.length>10);
+var openLine=prepare([[[1,1],[2,1]]],5,5,1,0,false,false,40,null,{offset:0.25,overcut:1});
+check(openLine.hpgl==="IN;PA;PU50,160;PD90,160;PU;");
+var cross=toolPath([[0,0],[2,0],[2,10],[0,0]],0,4,100);
+check(String(cross[cross.length-1])==="2,2");
+var rejected=0;
+[{force:-2},{offset:3},{speed:1.5},{overcut:8},{offset:0.5}].forEach(function(settings){
+    try{testPattern(20,20,settings);}catch(e){rejected++;}
+});
+check(rejected===5);
 true;

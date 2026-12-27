@@ -1,4 +1,47 @@
-function prepare(input,w,h,n,gap,mirror,border,units,enabled) {
+// Follow a drag knife's pivot ahead of its tip. At each change of direction
+// the pivot swings about the fixed tip before moving along the next edge.
+function toolPath(points,offset,extra,budget) {
+    if(!offset&&!extra)return points;
+    var result=[],end=points.length-1,closed=String(points[0])===String(points[end]);
+    var lastAngle=null;
+    function emit(p,angle){
+        var x=Math.round(p[0]+offset*Math.cos(angle)),y=Math.round(p[1]+offset*Math.sin(angle));
+        var prev=result[result.length-1];
+        if(!prev||x!==prev[0]||y!==prev[1])result.push([x,y]);
+        if(result.length>budget)throw Error("Too many compensated points. Simplify the job.");
+    }
+    function edge(i,limit){
+        var p=points[i],q=points[i+1],dx=q[0]-p[0],dy=q[1]-p[1];
+        var len=Math.sqrt(dx*dx+dy*dy),angle=Math.atan2(dy,dx);
+        if(!len)return 0;
+        if(offset&&lastAngle!==null){
+            var diff=angle-lastAngle;
+            var turn=Math.atan2(Math.sin(diff),Math.cos(diff));
+            var steps=Math.ceil(Math.abs(turn)*12/Math.PI);
+            for(var j=1;j<steps;j++)emit(p,lastAngle+turn*j/steps);
+        }
+        emit(p,angle);
+        var travel=Math.min(len,limit);
+        emit([p[0]+dx*travel/len,p[1]+dy*travel/len],angle);
+        lastAngle=angle;
+        return travel;
+    }
+    for(var i=0;i<end;i++)edge(i,Infinity);
+    if(closed){
+        for(var k=0;k<end&&extra>0;k++)extra-=edge(k,extra);
+        if(extra>1e-6)throw Error("Overcut exceeds a contour perimeter. Reduce overcut.");
+    }
+    return result;
+}
+
+function testPattern(w,h,options) {
+    // A single 15 mm square with a triangle, 5 mm from the lower-left origin.
+    return prepare([[[5,h-5],[20,h-5],[20,h-20],[5,h-20],[5,h-5]],
+                    [[8,h-8],[17,h-8],[12.5,h-17],[8,h-8]]],
+                   w,h,1,0,false,false,40,null,options);
+}
+
+function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     if (!input.length) throw Error("Nothing to cut");
     if (!(w>0 && h>0 && units>0 && n>=1 && n<=500 && n===Math.floor(n) && gap>=0))
         throw Error("Invalid job settings");
@@ -40,8 +83,25 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled) {
     var W=Math.floor(w*units),H=Math.floor(h*units);
     if(left<pad||top<pad||right+pad+(n-1)*step>W||bottom+pad>H)
         throw Error("Job exceeds material. Check position, copies and 3 mm weed margin.");
-    var out=[],cmd=["IN;PA;"];
+    options=options||{};
+    function setting(key,max,integer){
+        var v=options[key]===undefined?0:options[key];
+        if(typeof v!=="number"||!isFinite(v)||v<0||v>max||(integer&&v!==Math.floor(v)))
+            throw Error("Invalid cutter setting: "+key);
+        return v;
+    }
+    var offset=setting("offset",2,false)*units,extra=setting("overcut",5,false)*units;
+    var speed=setting("speed",100,true),force=setting("force",100,true);
+    var out=[],cmd=["IN;PA;"],budget=500000;
+    if(speed)cmd.push("VS"+speed+";");
+    if(force)cmd.push("FS"+force+";");
     function add(p){
+        p=toolPath(p,offset,extra,budget);
+        budget-=p.length;
+        if(budget<0)throw Error("Too many plotter points.");
+        for(var k=0;k<p.length;k++)
+            if(p[k][0]<0||p[k][1]<0||p[k][0]>W||p[k][1]>H)
+                throw Error("Blade compensation exceeds the material. Increase the margin.");
         out.push(p);
         cmd.push("PU"+p[0]+";");
         for(var i=1;i<p.length;i++)cmd.push("PD"+p[i]+";");
