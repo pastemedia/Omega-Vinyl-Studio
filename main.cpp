@@ -1,5 +1,8 @@
 #include <QtWidgets>
 #include "trace_dialog.h"
+#include "vector_import.h"
+#include "page_import.h"
+#include "import_tests.h"
 #include <functional>
 #include <QPainterPathStroker>
 #include <QJSEngine>
@@ -238,9 +241,77 @@ struct Studio:QMainWindow {
         for(auto *i:list)delete i;
         add(result,"Combined");commit();
     }
+    void insertDrawing(const artwork::Drawing &drawing,QString label){
+        if(!drawing.error.isEmpty()||drawing.paths.isEmpty())return;
+        scene.clearSelection();
+        for(const auto &p:drawing.paths)add(p,label);
+        commit();
+    }
+    void importDrawing(QString file,bool cad){
+        QFile f(file);
+        if(!f.open(QIODevice::ReadOnly)||f.size()>16000000)return warn("Cannot read drawing or file over 16 MB.");
+        auto data=f.readAll();
+        auto drawing=cad?artwork::dxf(data):artwork::plot(data);
+        if(!drawing.error.isEmpty())return warn(drawing.error);
+        if(drawing.unitless){
+            QStringList names{"Millimetres","Centimetres","Inches","Feet","Metres"};
+            bool ok=false;
+            auto unit=QInputDialog::getItem(this,"DXF units","No recognised units. Choose source units",names,0,false,&ok);
+            if(!ok)return;
+            drawing.mm=QVector<double>{1,10,25.4,304.8,1000}.at(names.indexOf(unit));
+        }
+        auto box=drawing.normalize();
+        if(!drawing.error.isEmpty())return warn(drawing.error);
+        QDialog dialog(this);
+        dialog.setWindowTitle(cad?"Import DXF":"Import HP-GL   /   40 units per mm");
+        dialog.resize(700,520);
+        QVBoxLayout layout(&dialog);
+        layout.addWidget(new QLabel(QString("%1 paths     %2 x %3 mm     Placed at 10, 10 mm")
+            .arg(drawing.paths.size()).arg(box.width(),0,'f',2).arg(box.height(),0,'f',2)));
+        if(!drawing.skipped.isEmpty()){
+            auto *notice=new QLabel("Skipped unsupported DXF entities: "+drawing.skipped.values().join(", "));
+            notice->setTextFormat(Qt::PlainText);notice->setWordWrap(true);
+            notice->setStyleSheet("color:#974613;background:#fff0de;padding:6px;");layout.addWidget(notice);
+        }
+        if(box.width()+10>widthMM.value()||box.height()+10>heightMM.value())
+            layout.addWidget(new QLabel("Exceeds the current material. Resize or reposition before cutting."));
+        QGraphicsScene sim;
+        QGraphicsView screen(&sim);
+        screen.setRenderHint(QPainter::Antialiasing);
+        layout.addWidget(&screen);
+        for(const auto &p:drawing.paths)sim.addPath(p,QPen(ink.lightness()>220?QColor("#35475d"):ink,0));
+        QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+        buttons.button(QDialogButtonBox::Ok)->setText("Insert paths");
+        layout.addWidget(&buttons);
+        connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+        connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(sim.itemsBoundingRect(),Qt::KeepAspectRatio);});
+        if(dialog.exec()==QDialog::Accepted)insertDrawing(drawing,cad?"DXF":"PLT");
+    }
+    void importPage(QString file,bool eps){
+        QString program=artwork::renderer();
+        if(program.isEmpty()){
+            return warn("PDF and EPS tracing requires a separate Ghostscript 10 or 11 installation in Program Files/gs. Use a trusted, patched version compatible with your system, or import SVG or PNG.");
+        }
+        if(QFileInfo(file).size()>64000000)return warn("Document exceeds the 64 MB limit.");
+        int page=1;
+        if(!eps){
+            bool ok=false;
+            page=QInputDialog::getInt(this,"PDF to trace","Page to render for tracing (text and paths will be rasterized)",1,1,100000,1,&ok);
+            if(!ok)return;
+        }
+        auto rendered=artwork::render(program,file,eps,page,this);
+        if(rendered.cancelled)return;
+        if(!rendered.error.isEmpty())return warn(rendered.error);
+        traceImage(rendered.image,rendered.width);
+    }
     void importArt(){
-        QString file=QFileDialog::getOpenFileName(this,"Import",{},"Artwork (*.svg *.png *.jpg *.jpeg *.bmp)");
+        QString file=QFileDialog::getOpenFileName(this,"Import",{},
+            "Artwork (*.svg *.png *.jpg *.jpeg *.bmp *.dxf *.plt *.hpgl *.hpg *.pdf *.eps);;CAD / plotter (*.dxf *.plt *.hpgl *.hpg);;Pages to trace (*.pdf *.eps)");
         if(file.isEmpty())return;
+        auto ext=QFileInfo(file).suffix().toLower();
+        if(ext=="dxf"||ext=="plt"||ext=="hpg"||ext=="hpgl")return importDrawing(file,ext=="dxf");
+        if(ext=="pdf"||ext=="eps")return importPage(file,ext=="eps");
         if(file.endsWith(".svg",Qt::CaseInsensitive)){
             QFile f(file);if(!f.open(QIODevice::ReadOnly)||f.size()>16000000)return warn("Cannot read SVG");
             auto data=f.readAll();
@@ -269,7 +340,11 @@ struct Studio:QMainWindow {
             reader.setScaledSize(size.scaled(1200,1200,Qt::KeepAspectRatio).expandedTo(QSize(1,1)));
         QImage image=reader.read();
         if(image.isNull())return warn(reader.errorString());
+        traceImage(image,100);
+    }
+    void traceImage(const QImage &image,double width){
         tracing::Dialog dialog(image,ink,script(":/engine.js"),this);
+        dialog.widthMM.setValue(width);
         if(dialog.exec()!=QDialog::Accepted)return;
         insertTrace(dialog.output,dialog.widthMM.value()/image.width());
     }
@@ -504,7 +579,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.3");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.4");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -671,6 +746,7 @@ int main(int argc,char **argv){
         if(!r.toBool())return 1;
         QTemporaryDir scratch;
         if(!scratch.isValid())return 2;
+        if(int result=checkImports(scratch.path(),js))return result;
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
         window.show();

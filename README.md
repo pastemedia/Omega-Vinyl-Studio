@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 0.3
+# Omega Vinyl Studio 0.4
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -15,6 +15,23 @@ Use trusted local artwork and projects only. Both Windows 7 and this Qt version 
 - Ctrl-click several objects. Align to Selection moves objects independently within their combined bounds. Align to Sheet moves the whole selection together. Centre X and Centre Y act on one axis each.
 - Click a vinyl swatch to recolour selected objects and set the colour for new artwork. The first large swatch opens a custom picker. Use the object checkboxes to exclude artwork before separating colours.
 - Guides and grid lines never cut. The editor reads v0.1 projects. Save a separate copy for v0.2 because older versions cannot open the new guide-aware format.
+
+## Import drawings and pages
+
+Choose **Import / Trace** (Ctrl+I). For vector drawings check the dimensions, path preview and any warnings before choosing **Insert paths**. The top-left of the drawing bounds is placed at (10, 10) mm. Relative offsets are preserved. Source colours, pen settings and the original page origin are discarded. Imported paths use the current vinyl colour. Undo removes the entire import.
+
+| Input | Workflow |
+|---|---|
+| ASCII DXF | Editable XY lines, arcs, circles, simple 2D POLYLINE and LWPOLYLINE including curved bulge segments. Reads common $INSUNITS values or asks for units. Only model space is imported. Explode blocks and outline text first. Check the skipped entity list for missing geometry. |
+| PLT, HPGL, HPG | Editable HP-GL at 40 units/mm. Supports IN, DF, PA, PR, PU, PD, CI, AA and AR. SP, VS and FS are ignored. Unsupported instructions such as SC stop the import. Source commands are never forwarded to hardware. |
+| PDF | Choose a page number starting at 1. The crop box is rendered for tracing at 144 dpi. |
+| EPS | The bounding box is rendered for tracing at 144 dpi. |
+
+PDF and EPS require **a separate, patched Ghostscript 10 or 11 installation**. On Windows use the normal Program Files/gs/gsVERSION/bin location with gswin64c.exe or gswin32c.exe. The runtime is not bundled. Check OS compatibility separately, particularly on Windows 7. If no maintained build supports the machine, convert trusted artwork on a supported system first. Export outlined SVG for editable original paths or PNG for tracing.
+
+Page import creates a raster preview. It does not preserve source text, layers or original curves. The Trace dialog starts at the estimated page width in mm, including margins. Check scale and small details before cutting. The working preview is limited to 1200 pixels on the longer side. Password-protected PDFs are unsupported.
+
+Limits are 16 MB, 10,000 paths and 500,000 nodes for vector drawings. PDF/EPS files are limited to 64 MB, 24 megapixels at render resolution and a 30-second rendering timeout.
 
 ## Trace a logo
 
@@ -37,7 +54,7 @@ Use trusted local artwork and projects only. Both Windows 7 and this Qt version 
 - Pen draws lines and cubic curves. Nodes moves endpoints or handles. Text becomes outlines immediately. Set sizes in mm. Subtract cuts later objects from the earliest selected object.
 - Import reads basic SVG paths at 96 dpi and traces monochrome or multicolour PNG, BMP or JPEG artwork. SVG text should be outlined first. Default image width is 100 mm. Check geometry before production.
 - Mirror, horizontal copies and individual 3 mm weeding boxes are applied to the output only. Closed contours sort by absolute area for simple nested shapes. Identical point sequences are filtered after quantization. Open contours are allowed.
-- Local recovery and up to 50 history states. Save important work separately. No print registration, optical scanning, advanced nesting, PDF/EPS or vendor-specific protocols yet.
+- Local recovery and up to 50 history states. Save important work separately. No print registration, optical scanning, advanced nesting or vendor-specific protocols yet.
 
 ## Build
 
@@ -54,6 +71,6 @@ windeployqt --release --no-compiler-runtime build\Release\OmegaVinylStudio.exe
 
 For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, Qml, Concurrent and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen.
 
-Tests cover tracing, mirroring, copies, duplicate removal, clipping prevention, HP-GL coordinates, project restoration, undo and preview. They do not send device commands.
+Tests cover DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. They do not send device commands.
 
 NanoSVG header from memononen/nanosvg commit 239e102ec2c691f2902e20ace2ed36ee4a35cfe6 retains its original licence. Review Qt redistribution terms and include required notices and source access before distribution.
