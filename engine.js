@@ -1,10 +1,10 @@
-function prepare(input,w,h,n,gap,mirror,border,units) {
+function prepare(input,w,h,n,gap,mirror,border,units,enabled) {
     if (!input.length) throw Error("Nothing to cut");
     if (!(w>0 && h>0 && units>0 && n>=1 && n<=500 && n===Math.floor(n) && gap>=0))
         throw Error("Invalid job settings");
     var seen={}, paths=[], left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
     var duplicates=0, open=0, count=0;
-    input.forEach(function(raw){
+    input.forEach(function(raw,index){
         var p=[];
         raw.forEach(function(a){
             if(!isFinite(a[0])||!isFinite(a[1])) throw Error("Invalid point");
@@ -13,6 +13,8 @@ function prepare(input,w,h,n,gap,mirror,border,units) {
             left=Math.min(x,left); top=Math.min(y,top);
             right=Math.max(x,right); bottom=Math.max(y,bottom);
         });
+        // Use all visible colours for shared mirror axes and copy spacing.
+        if(enabled && !enabled[index])return;
         if(p.length<2) throw Error("Path too small for device resolution");
         var closed=String(p[0])===String(p[p.length-1]);
         function key(a){
@@ -31,6 +33,7 @@ function prepare(input,w,h,n,gap,mirror,border,units) {
         count+=p.length;
         paths.push({points:p,area:closed?Math.abs(area):0});
     });
+    if(!paths.length)throw Error("Nothing to cut");
     if(count*n>500000)throw Error("Simplify the job or reduce copies");
     paths.sort(function(a,b){return a.area-b.area;});
     var pad=border?3*units:0, step=right-left+2*pad+Math.round(gap*units);
@@ -68,8 +71,7 @@ function trace(rows){
         edges[k].push([u,v]);
     }
     for(var y=0;y<rows.length;y++){
-        for(var x=0;x<rows[y].length;x++){
-            if(rows[y][x]!=="1")continue;
+        for(var x=rows[y].indexOf("1");x>=0;x=rows[y].indexOf("1",x+1)){
             if(!y||rows[y-1][x]!=="1")edge(x,y,x+1,y);
             if(rows[y][x+1]!=="1")edge(x+1,y,x+1,y+1);
             if(!rows[y+1]||rows[y+1][x]!=="1")edge(x+1,y+1,x,y+1);

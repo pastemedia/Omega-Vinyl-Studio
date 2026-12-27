@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include "trace_dialog.h"
 #include <functional>
 #include <QPainterPathStroker>
 #include <QJSEngine>
@@ -261,32 +262,27 @@ struct Studio:QMainWindow {
             }
             commit();return;
         }
-        QImage im(file);if(im.isNull())return warn("Image unreadable");
-        bool ok;
-        int threshold=QInputDialog::getInt(this,"Trace dark pixels","Threshold",128,1,255,1,&ok);
-        if(!ok)return;
-        if(im.width()>1200||im.height()>1200)im=im.scaled(1200,1200,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-        QVariantList rows;
-        for(int j=0;j<im.height();j++){
-            QString row;
-            for(int k=0;k<im.width();k++){
-                auto c=im.pixelColor(k,j);
-                row+=(255-(255-qGray(c.rgb()))*c.alpha()/255<threshold?'1':'0');
-            }
-            rows<<row;
+        QImageReader reader(file);
+        reader.setAutoTransform(true);
+        auto size=reader.size();
+        if(size.isValid()&&qMax(size.width(),size.height())>1200)
+            reader.setScaledSize(size.scaled(1200,1200,Qt::KeepAspectRatio).expandedTo(QSize(1,1)));
+        QImage image=reader.read();
+        if(image.isNull())return warn(reader.errorString());
+        tracing::Dialog dialog(image,ink,script(":/engine.js"),this);
+        if(dialog.exec()!=QDialog::Accepted)return;
+        insertTrace(dialog.output,dialog.widthMM.value()/image.width());
+    }
+    void insertTrace(const tracing::Result &result,double scale){
+        if(!result.error.isEmpty()||result.layers.isEmpty())return;
+        scene.clearSelection();
+        QTransform transform=QTransform::fromScale(scale,scale);
+        // Keep a single image origin, including transparent margins between colours.
+        for(const auto &layer:result.layers){
+            auto *item=add(transform.map(layer.path),"Trace "+layer.colour.name(),layer.colour);
+            item->setPos(10,10);
         }
-        auto r=js.globalObject().property("trace").call({js.toScriptValue(rows)});
-        if(r.isError())return warn(r.toString());
-        QPainterPath path;
-        for(auto loop:r.toVariant().toList()){
-            QPolygonF poly;
-            for(auto pt:loop.toList()){
-                auto a=pt.toList();poly<<QPointF(a[0].toDouble(),a[1].toDouble())*(100.0/im.width());
-            }
-            path.addPolygon(poly);path.closeSubpath();
-        }
-        if(path.isEmpty())return warn("No dark areas");
-        place(path,"Trace");
+        commit();
     }
 
     void transmit(QByteArray bytes){
@@ -321,20 +317,34 @@ struct Studio:QMainWindow {
         QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
     }
     void preview(){
-        QVariantList input;
+        QStringList colours;
+        for(auto *i:items())if(i->isVisible()){
+            auto name=i->brush().color().name();
+            if(!colours.contains(name))colours<<name;
+        }
+        QString chosen;
+        if(colours.size()>1){
+            bool ok=false;
+            colours<<"All visible colours";
+            auto choice=QInputDialog::getItem(this,"Vinyl separation","Preview and cut",colours,0,false,&ok);
+            if(!ok)return;
+            if(choice!=colours.last())chosen=choice;
+        }
+        QVariantList input,enabled;
         for(auto *i:items())if(i->isVisible()){
             auto p=i->mapToScene(i->path());
             for(auto poly:p.toSubpathPolygons(QTransform::fromScale(20,20))){
                 QVariantList line;
                 for(auto pt:poly)line.append(QVariant(QVariantList{pt.x()/20,pt.y()/20}));
                 input.append(QVariant(line));
+                enabled.append(chosen.isEmpty()||i->brush().color().name()==chosen);
             }
         }
         auto result=js.globalObject().property("prepare").call({js.toScriptValue(input),widthMM.value(),heightMM.value(),
-              copies.value(),gap.value(),mirror.isChecked(),weed.isChecked(),40});
+              copies.value(),gap.value(),mirror.isChecked(),weed.isChecked(),40,js.toScriptValue(enabled)});
         if(result.isError())return warn(result.toString());
         auto bytes=result.property("hpgl").toString().toLatin1();
-        QDialog dialog(this);dialog.setWindowTitle("Cut preview | HP-GL 40 units/mm");dialog.resize(850,580);
+        QDialog dialog(this);dialog.setWindowTitle("Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(850,580);
         QVBoxLayout layout(&dialog);
         auto paths=result.property("paths").toVariant().toList();
         layout.addWidget(new QLabel(QString("%1 paths   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
@@ -494,7 +504,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -702,6 +712,7 @@ int main(int argc,char **argv){
         if(view.correction(QRectF(39,50,10,10),0,{})!=1)return 12;
         if(view.correction(QRectF(39,50,10,10),0,{QRectF(51,0,20,20)})!=2)return 13;
         window.restore(guided);
+        window.commit();
         app.processEvents();
         if(app.arguments().contains("--capture"))window.grab().save("workspace.png");
         bool valid=false;
@@ -714,7 +725,52 @@ int main(int argc,char **argv){
             }
         });
         window.preview();
-        return valid?0:5;
+        if(!valid)return 5;
+        QImage logo(240,160,QImage::Format_ARGB32);
+        logo.fill(Qt::white);
+        {
+            QPainter p(&logo);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#007977"));p.drawEllipse(16,25,110,110);
+            p.setBrush(Qt::white);p.drawEllipse(42,51,58,58);
+            p.fillRect(154,25,60,110,QColor("#e35732"));
+            p.fillRect(2,2,1,1,QColor("#007977"));
+        }
+        logo.setPixel(4,4,qRgba(0,0,0,0));
+        tracing::Settings cfg;
+        cfg.threshold=200;
+        cfg.tolerance=0;
+        auto mono=tracing::run(js,logo,cfg);
+        if(mono.layers.size()!=1||mono.contours!=3||mono.nodes!=mono.inputNodes)return 14;
+        cfg.invert=true;
+        auto inverted=tracing::run(js,logo,cfg);
+        if(inverted.layers.isEmpty()||!inverted.layers[0].path.contains(QPointF(20,10)))return 15;
+        tracing::Dialog dialog(logo,Qt::black,script(":/engine.js"),&window);
+        dialog.show();
+        dialog.mode.setCurrentIndex(1);
+        dialog.colours.setValue(2);
+        dialog.smoothing.setValue(1);
+        QElapsedTimer timer;timer.start();
+        while((dialog.working||dialog.dirty)&&timer.elapsed()<12000){
+            app.processEvents();QThread::msleep(5);
+        }
+        const auto &result=dialog.output;
+        if(!dialog.actions.button(QDialogButtonBox::Ok)->isEnabled()||
+           result.layers.size()!=2||result.contours!=3||result.nodes>=result.inputNodes)return 16;
+        if(app.arguments().contains("--capture"))dialog.grab().save("trace.png");
+        dialog.close();
+        window.insertTrace(result,0.5);
+        if(window.items(true).size()!=2)return 17;
+        for(auto *item:window.items(true)){
+            auto p=item->mapToScene(item->path());
+            if(p.contains(QPointF(45,50)))return 18;
+            if(item->brush().color()==QColor("#007977")){
+                if(!p.contains(QPointF(25,50)))return 19;
+            }else if(item->brush().color()!=QColor("#e35732")||!p.contains(QPointF(100,50)))return 20;
+        }
+        window.undo(-1);
+        if(window.state()!=guided)return 21;
+        return 0;
     }
     Studio studio;studio.show();return app.exec();
 }
