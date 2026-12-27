@@ -95,12 +95,12 @@ inline double area(const QPolygonF &p){
 // Split a closed ring into two arcs and simplify each by maximum chord error.
 inline QPolygonF reduce(const QPolygonF &p,double tolerance){
     if(tolerance<=0||p.size()<=4)return p;
-    int far=1;
+    int farthestIndex=1;
     auto sq=[](QPointF a){return QPointF::dotProduct(a,a);};
-    for(int i=2;i<p.size()-1;i++)if(sq(p[i]-p[0])>sq(p[far]-p[0]))far=i;
+    for(int i=2;i<p.size()-1;i++)if(sq(p[i]-p[0])>sq(p[farthestIndex]-p[0]))farthestIndex=i;
     QVector<bool> keep(p.size(),false);
-    keep[0]=keep[far]=keep.last()=true;
-    QVector<QPair<int,int>> stack{{0,far},{far,p.size()-1}};
+    keep[0]=keep[farthestIndex]=keep.last()=true;
+    QVector<QPair<int,int>> stack{{0,farthestIndex},{farthestIndex,p.size()-1}};
     int budget=64*p.size();
     while(!stack.isEmpty()){
         auto range=stack.takeLast();
