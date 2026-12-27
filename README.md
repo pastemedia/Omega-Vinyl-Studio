@@ -1,6 +1,4 @@
-# Omega Vinyl Studio 1.2
-
-![Startup screen](docs/splash.png)
+# Omega Vinyl Studio 1.3
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -11,6 +9,15 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Workspace in 1.3
+
+- **New**, the plus button and **Open** create tabs. Ctrl+Tab moves to the next project and Ctrl+W closes the current one. Opening a file that is already loaded selects its tab. A star indicates unsaved changes. Ctrl+S opens Save As. Each tab keeps its own artwork, guides, zoom, selection and undo history. Cutter and material settings are shared.
+- Save each project to its own file. The automatic recovery file covers only the active tab. It does not restore an entire session. You will be prompted about unsaved changes when closing.
+- **Studio → Recent projects** lists the last eight opened or saved files with thumbnails. **Clear recent list** removes paths and thumbnails from interface.ini without changing your project files.
+- Drag **Properties**, **Layers** or **Navigator** by their title bars to reposition or float them. Use **Toolbars** to reopen a panel or reset the layout. Click or drag in Navigator to centre the canvas. Use the zoom buttons or **Fit**. At 100%, one design millimetre corresponds to one screen pixel.
+- **View → Dark theme** changes the editor surround while keeping the design sheet white. Press F11 to enter or leave full screen.
+- **View → Customise shortcuts** lists assigned commands. Select the key field and enter a new shortcut. Backspace clears it. Resolve conflicts before saving, or choose **Restore Defaults**. The Help reference lists factory bindings.
 
 ## Advanced cutting in 1.2
 

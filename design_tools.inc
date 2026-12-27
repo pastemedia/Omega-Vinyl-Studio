@@ -109,7 +109,8 @@ void designTools(){
         bar->setMovable(true);bar->setFloatable(false);
         bars->addAction(bar->toggleViewAction());
     }
-    for(auto *dock:findChildren<QDockWidget*>())dock->setObjectName("production");
+    bars->addSeparator();
+    for(auto *dock:findChildren<QDockWidget*>())bars->addAction(dock->toggleViewAction());
     auto initial=saveState(11);
     bars->addSeparator();
     bars->addAction("Reset layout",this,[this,initial]{restoreState(initial,11);});
@@ -119,6 +120,16 @@ void designTools(){
     }
 }
 void closeEvent(QCloseEvent *event) override{
+    if(!testingUI()&&activeTab>=0){
+        int original=activeTab;
+        for(int i=0;i<documents.size();++i){
+            if(i!=activeTab&&documents[i].index>=0&&documents[i].stack[documents[i].index]==documents[i].saved)continue;
+            activate(i);
+            if(!canClose()){event->ignore();return;}
+        }
+        activate(original);
+        if(documents[activeTab].saved!=history[cursor])QFile::remove(recovery);
+    }
     if(!qApp->arguments().contains("--test")){
         QSettings settings(desktop::folder()+"/preferences.ini",QSettings::IniFormat);
         settings.setValue("layout",saveState(11));

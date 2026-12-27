@@ -1,7 +1,12 @@
 # Keyboard shortcuts
 
+Factory bindings are shown below. Change them under View → Customise shortcuts.
+
 | Key | Action |
 | --- | --- |
+| Ctrl+Tab | Next project tab |
+| Ctrl+W | Close project tab |
+| F11 | Toggle full screen |
 | Ctrl+N | Start a new project with the saved media defaults |
 | Ctrl+O | Open a project |
 | Ctrl+S | Save as a project |

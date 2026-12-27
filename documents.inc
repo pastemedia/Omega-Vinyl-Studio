@@ -1,0 +1,174 @@
+// One active scene. Inactive tabs retain the same serialized snapshots as Undo.
+struct Document {
+    QString file,title;
+    QByteArray saved;
+    QVector<QByteArray> stack;
+    int index=-1;
+    QTransform zoom;
+    QPointF centre;
+    QVector<int> selection;
+    bool autoLines=false;
+};
+QVector<Document> documents;
+QTabBar tabs;
+int activeTab=-1,untitled=0;
+QMenu *recent=nullptr;
+bool testingUI() const{return qApp->arguments().contains("--test");}
+QString uiFile() const{return QFileInfo(recovery).absolutePath()+"/interface.ini";}
+void updateTitle(){
+    if(activeTab<0||cursor<0)return;
+    auto &doc=documents[activeTab];
+    QString title=doc.title+(doc.saved==history[cursor]?"":" *");
+    tabs.setTabText(activeTab,title);
+    tabs.setTabToolTip(activeTab,doc.file);
+    setWindowTitle(title+"    /    Omega Vinyl Studio 1.3");
+}
+void stash(){
+    if(activeTab<0)return;
+    commit();
+    auto &doc=documents[activeTab];
+    doc.stack=history;doc.index=cursor;
+    doc.zoom=view.transform();
+    doc.centre=view.mapToScene(view.viewport()->rect().center());
+    doc.autoLines=lines->isChecked();
+    doc.selection.clear();
+    int index=0;
+    for(auto *item:items()){
+        if(item->isSelected())doc.selection<<index;
+        ++index;
+    }
+}
+void activate(int index){
+    if(index<0||index>=documents.size()||index==activeTab)return;
+    stash();
+    activeTab=index;
+    auto &doc=documents[index];
+    history=doc.stack;doc.stack.clear();cursor=doc.index;
+    restore(history[cursor]);
+    lines->setChecked(doc.autoLines);
+    view.setTransform(doc.zoom);
+    view.centerOn(doc.centre);
+    auto ordered=items();
+    {
+        QSignalBlocker block(scene);
+        for(int i:doc.selection)if(i<ordered.size())ordered[i]->setSelected(true);
+    }
+    angle.setValue(0);properties();
+    QSignalBlocker block(tabs);
+    tabs.setCurrentIndex(index);updateTitle();
+    if(!save(recovery,history[cursor]))statusBar()->showMessage("Recovery save failed");
+}
+void remember(const QString &file){
+    QSettings settings(uiFile(),QSettings::IniFormat);
+    auto paths=settings.value("recent").toStringList();
+    paths.removeAll(file);paths.prepend(file);
+    auto key=[](const QString &f){return "icons/"+QString::fromLatin1(f.toUtf8().toBase64(QByteArray::Base64UrlEncoding));};
+    while(paths.size()>8)settings.remove(key(paths.takeLast()));
+    QImage image(144,88,QImage::Format_RGB32);image.fill(Qt::white);
+    QPainter painter(&image);painter.setRenderHint(QPainter::Antialiasing);
+    auto source=scene.sceneRect();
+    auto size=source.size().scaled(QSizeF(136,80),Qt::KeepAspectRatio);
+    QRectF target(QPointF(),size);target.moveCenter(QPointF(72,44));
+    auto selected=scene.selectedItems();
+    {
+        QSignalBlocker block(scene);
+        scene.clearSelection();
+        scene.render(&painter,target,source);
+        for(auto *item:selected)item->setSelected(true);
+    }
+    painter.end();
+    QByteArray png;QBuffer data(&png);data.open(QIODevice::WriteOnly);image.save(&data,"PNG");
+    settings.setValue("recent",paths);settings.setValue(key(file),png);
+}
+void fillRecent(){
+    recent->clear();
+    QSettings settings(uiFile(),QSettings::IniFormat);
+    for(auto file:settings.value("recent").toStringList()){
+        QPixmap icon;
+        icon.loadFromData(settings.value("icons/"+QString::fromLatin1(file.toUtf8().toBase64(QByteArray::Base64UrlEncoding))).toByteArray());
+        auto *row=new QWidgetAction(recent);
+        auto *button=new QToolButton;
+        button->setIcon(QIcon(icon));button->setIconSize(QSize(94,58));
+        button->setText(QFileInfo(file).fileName());button->setToolTip(file);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+        row->setDefaultWidget(button);recent->addAction(row);
+        connect(button,&QToolButton::clicked,this,[this,file]{
+            recent->close();QTimer::singleShot(0,this,[this,file]{newDocument(file);});
+        });
+    }
+    if(recent->isEmpty())recent->addAction("No recent projects")->setEnabled(false);
+    else recent->addAction("Clear recent list",this,[this]{
+        QSettings settings(uiFile(),QSettings::IniFormat);settings.remove("recent");settings.remove("icons");
+    });
+}
+int openIndex(const QString &file) const{
+    for(int i=0;i<documents.size();++i)
+        if(!documents[i].file.isEmpty()&&QFileInfo(documents[i].file)==QFileInfo(file))return i;
+    return -1;
+}
+void newDocument(QString file={}){
+    if(!file.isEmpty()){
+        int found=openIndex(file);
+        if(found>=0){activate(found);return;}
+    }
+    stash();
+    if(file.isEmpty()){
+        busy=true;scene.clear();view.guides[0].clear();view.guides[1].clear();resetMedia();busy=false;
+    }else{
+        QFile input(file);
+        if(!input.open(QIODevice::ReadOnly)||input.size()>64000000)return warn("Cannot read project.");
+        if(!restore(input.readAll()))return;
+    }
+    angle.setValue(0);lines->setChecked(false);
+    Document doc;doc.file=file;
+    doc.title=file.isEmpty()?QString("Untitled %1").arg(++untitled):QFileInfo(file).fileName();
+    doc.saved=state();
+    QSignalBlocker block(tabs);
+    documents<<doc;activeTab=tabs.addTab(doc.title);tabs.setCurrentIndex(activeTab);
+    history.clear();cursor=-1;commit();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
+    if(!file.isEmpty())remember(file);
+}
+bool saveDocument(QString file={}){
+    commit();
+    auto &doc=documents[activeTab];
+    if(file.isEmpty())file=QFileDialog::getSaveFileName(this,"Save project",doc.file.isEmpty()?"design.cutproj":doc.file,"Project (*.cutproj)");
+    if(file.isEmpty())return false;
+    int other=openIndex(file);
+    if((other>=0&&other!=activeTab)||QFileInfo(file)==QFileInfo(recovery)){
+        warn("Choose a different filename. This file is in use.");return false;
+    }
+    if(!save(file,history[cursor])){warn("Save failed");return false;}
+    doc.file=file;doc.title=QFileInfo(file).fileName();doc.saved=history[cursor];
+    remember(file);updateTitle();return true;
+}
+bool canClose(){
+    commit();
+    auto &doc=documents[activeTab];
+    if(doc.saved==history[cursor])return true;
+    auto answer=QMessageBox::question(this,"Unsaved changes","Save changes to "+doc.title+"?",
+        QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Save);
+    return answer==QMessageBox::Discard||(answer==QMessageBox::Save&&saveDocument());
+}
+void closeTab(int index){
+    activate(index);
+    if(!canClose())return;
+    QSignalBlocker block(tabs);
+    documents.removeAt(index);tabs.removeTab(index);activeTab=-1;
+    if(documents.isEmpty())newDocument();
+    else activate(qMin(index,documents.size()-1));
+}
+void installTabs(){
+    auto *host=new QWidget;
+    auto *layout=new QVBoxLayout(host);layout->setSpacing(0);layout->setContentsMargins(0,0,0,0);
+    auto *strip=new QHBoxLayout;
+    tabs.setExpanding(false);tabs.setTabsClosable(true);tabs.setElideMode(Qt::ElideMiddle);tabs.setUsesScrollButtons(true);
+    tabs.setDocumentMode(true);
+    strip->addWidget(&tabs,1);
+    auto *plus=new QToolButton;plus->setText("+");plus->setToolTip("New project");
+    strip->addWidget(plus);
+    layout->addLayout(strip);layout->addWidget(&view,1);setCentralWidget(host);
+    connect(plus,&QToolButton::clicked,this,[this]{newDocument();});
+    connect(&tabs,&QTabBar::currentChanged,this,[this](int index){activate(index);});
+    connect(&tabs,&QTabBar::tabCloseRequested,this,[this](int index){closeTab(index);});
+}

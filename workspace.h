@@ -4,6 +4,8 @@
 struct Workspace : Canvas {
     QVector<double> guides[2]; // index 0 = X coordinate, index 1 = Y coordinate
     QWidget *ruler[2]{};
+    bool dark=false;
+    std::function<void()> onPaint;
     bool grid=true, snapping=true;
     double spacing=10;
     int pending=-1;
@@ -46,12 +48,13 @@ struct Workspace : Canvas {
     }
     void paintEvent(QPaintEvent *e) override{
         Canvas::paintEvent(e);
+        if(onPaint)onPaint();
         for(auto *r:ruler)r->update();
     }
     void ticks(int axis){
         QWidget *r=ruler[axis];
         QPainter p(r);
-        p.fillRect(r->rect(),QColor("#f5f7fa"));
+        p.fillRect(r->rect(),QColor(dark?"#223247":"#f5f7fa"));
         if(axis){p.translate(r->width(),0);p.rotate(90);}
         int length=axis?r->height():r->width(), depth=axis?r->width():r->height();
         double scale=transform().m11(),origin=axis?viewportTransform().dy():viewportTransform().dx();
@@ -69,7 +72,7 @@ struct Workspace : Canvas {
             p.setPen(QColor("#8294a6"));
             p.drawLine(pos,depth-1,pos,depth-(k%10==0?11:k%5==0?7:4));
             if(k%10==0){
-                p.setPen(QColor("#30475e"));
+                p.setPen(QColor(dark?"#c3d9ed":"#30475e"));
                 p.drawText(pos+3,12,QString::number(k*step,'g',7));
             }
         }
@@ -148,7 +151,7 @@ struct Workspace : Canvas {
         return delta;
     }
     void drawBackground(QPainter *p,const QRectF &area) override{
-        p->fillRect(area,QColor("#cbd4df"));
+        p->fillRect(area,QColor(dark?"#101b2a":"#cbd4df"));
         p->fillRect(sceneRect(),Qt::white);
         QRectF box=area.intersected(sceneRect());
         if(grid&&!box.isEmpty()){

@@ -69,6 +69,7 @@ struct Canvas:QGraphicsView {
     }
 };
 #include "workspace.h"
+#include "navigation.h"
 struct Studio:QMainWindow {
     QJSEngine js;
     QGraphicsScene scene;
@@ -144,38 +145,38 @@ struct Studio:QMainWindow {
         history.resize(cursor+1);history<<b;
         if(history.size()>50)history.removeFirst();
         cursor=history.size()-1;
-        refresh();
+        updateTitle();refresh();
         if(!save(recovery,b))statusBar()->showMessage("Recovery save failed");
     }
-    void restore(QByteArray b){
+    bool restore(QByteArray b){
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403&&magic!=0x43555404)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project");
+        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403&&magic!=0x43555404)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
         struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;QUuid batch;bool locked=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
             Object o;s>>o.p>>o.pos>>o.c>>o.name>>o.show;
-            if(s.status()!=QDataStream::Ok||o.p.isEmpty())return warn("Damaged project");
+            if(s.status()!=QDataStream::Ok||o.p.isEmpty())return warn("Damaged project"),false;
             objects<<o;
         }
         QVector<double> loaded[2];
         if(magic>=0x43555402)for(int axis:{0,1}){
             quint32 size=0;s>>size;
-            if(size>10000||s.status()!=QDataStream::Ok)return warn("Invalid guide count");
+            if(size>10000||s.status()!=QDataStream::Ok)return warn("Invalid guide count"),false;
             for(quint32 j=0;j<size;j++){
                 double pos=0;s>>pos;
-                if(!std::isfinite(pos)||pos<0||pos>50000||s.status()!=QDataStream::Ok)return warn("Damaged guide");
+                if(!std::isfinite(pos)||pos<0||pos>50000||s.status()!=QDataStream::Ok)return warn("Damaged guide"),false;
                 loaded[axis]<<pos;
             }
         }
         if(magic>=0x43555403)for(auto &o:objects){
             s>>o.type;
-            if(s.status()!=QDataStream::Ok)return warn("Damaged lettering data");
+            if(s.status()!=QDataStream::Ok)return warn("Damaged lettering data"),false;
         }
         if(magic==0x43555404)for(auto &o:objects){
             s>>o.batch>>o.locked;
-            if(s.status()!=QDataStream::Ok)return warn("Damaged group data");
+            if(s.status()!=QDataStream::Ok)return warn("Damaged group data"),false;
         }
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
@@ -185,6 +186,7 @@ struct Studio:QMainWindow {
             auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);i->batch=o.batch;i->lock(o.locked);
         }
         busy=false;refresh();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
+        return true;
     }
     void load(QString path){
         QFile f(path);
@@ -193,7 +195,7 @@ struct Studio:QMainWindow {
     }
     void undo(int delta){
         if(cursor+delta<0||cursor+delta>=history.size())return;
-        cursor+=delta;restore(history[cursor]);save(recovery,history[cursor]);
+        cursor+=delta;restore(history[cursor]);updateTitle();save(recovery,history[cursor]);
     }
     void place(QPainterPath p,QString label){
         if(p.isEmpty())return;
@@ -825,6 +827,10 @@ struct Studio:QMainWindow {
         };
         apply();
         auto *studio=menuBar()->addMenu("&Studio");
+        recent=studio->addMenu("Recent projects");
+        connect(recent,&QMenu::aboutToShow,this,[this]{fillRecent();});
+        studio->addAction("Close tab",this,[this]{closeTab(activeTab);},QKeySequence("Ctrl+W"));
+        studio->addAction("Next tab",this,[this]{activate((activeTab+1)%documents.size());},QKeySequence("Ctrl+Tab"));
         studio->addAction("Preferences...",this,[this,apply]{
             if(defaults.edit(this,desktop::folder()+"/preferences.ini"))apply();
         },QKeySequence("Ctrl+,"));
@@ -835,7 +841,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -878,9 +884,44 @@ struct Studio:QMainWindow {
             palette->addWidget(button);
         }
     }
+    #include "documents.inc"
+    #include "interface.inc"
     #include "design_tools.inc"
+    void artIcons(QToolBar *bar,bool dark){
+        for(auto *a:bar->actions()){
+            QPixmap icon(40,40);icon.fill(Qt::transparent);
+            QPainter p(&icon);p.setRenderHint(QPainter::Antialiasing);p.scale(2,2);
+            p.setPen(QPen(QColor(dark?"#cee7ff":"#264663"),1.5));
+            auto name=a->text();
+            if(name=="Rectangle")p.drawRect(2,4,16,12);
+            else if(name=="Ellipse")p.drawEllipse(2,3,16,14);
+            else if(name=="To paths"){
+                p.drawLine(3,15,10,4);p.drawLine(10,4,17,15);
+                p.drawRect(1,13,4,4);p.drawRect(8,2,4,4);p.drawRect(15,13,4,4);
+            }else if(name=="Text"){
+                p.drawLine(3,3,17,3);p.drawLine(10,3,10,17);p.drawLine(6,17,14,17);
+            }else if(name=="Pen"||name=="Nodes"){
+                QPainterPath path;path.moveTo(3,16);path.cubicTo(3,3,17,17,17,4);p.drawPath(path);
+                p.setBrush(QColor("#16b3ab"));
+                p.drawRect(1,14,4,4);p.drawRect(15,2,4,4);
+                if(name=="Nodes")p.drawRect(8,8,4,4);
+            }else if(name=="Colour"){
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor("#ed7145"));p.drawEllipse(5,1,10,10);
+                p.setBrush(QColor("#3183e0"));p.drawEllipse(1,8,10,10);
+                p.setBrush(QColor("#10ad90"));p.drawEllipse(9,8,10,10);
+            }else if(name=="Offset"){
+                p.drawRect(2,2,16,16);p.drawRect(6,6,8,8);
+            }else{
+                QPainterPath left,right;left.addRect(2,2,11,11);right.addRect(7,7,11,11);
+                p.setPen(QPen(QColor("#99acbf"),1));p.drawPath(left);p.drawPath(right);
+                p.fillPath(name=="Weld"?left.united(right):name=="Subtract"?left.subtracted(right):left.intersected(right),QColor("#137b80"));
+            }
+            p.end();icon.setDevicePixelRatio(2);a->setIcon(QIcon(icon));
+        }
+    }
     Studio(){
-        setStyleSheet(R"(
+        lightStyle=QStringLiteral(R"(
             QWidget {font-size:13px;color:#203850;}
             QWidget#inspector {background:#f5f7fa;}
             QLabel#section {font-size:11px;font-weight:bold;color:#26767b;padding-top:4px;}
@@ -896,12 +937,17 @@ struct Studio:QMainWindow {
             QListWidget::item {padding:3px;}
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
+            QDockWidget::title {background:#dfe8f1;padding:6px;font-weight:bold;color:#233e56;}
+            QTabBar::tab {background:#dbe4ee;color:#37516c;padding:6px 12px;min-width:90px;}
+            QTabBar::tab:selected {background:white;color:#0a676c;border-bottom:3px solid #0c9692;}
+            QMenuBar::item {padding:5px 9px;}
+            QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
-        setCentralWidget(&view);
+        installTabs();
         view.setRenderHint(QPainter::Antialiasing);
         view.setDragMode(QGraphicsView::RubberBandDrag);
         view.setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
@@ -915,10 +961,8 @@ struct Studio:QMainWindow {
             properties();
         }});
         auto *dock=new QDockWidget("  PRODUCTION",this);
-        dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-        auto *title=new QLabel("   PRODUCTION");
-        title->setStyleSheet("color:white;background:#203850;font-size:12px;font-weight:bold;padding:7px;");
-        dock->setTitleBarWidget(title);
+        dock->setObjectName("production");
+        dock->setWindowTitle("Properties");
         auto *scroll=new QScrollArea;
         scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
         dock->setMinimumWidth(275);
@@ -960,9 +1004,12 @@ struct Studio:QMainWindow {
             }
             angle.setValue(0);commit();
         });
-        section("OBJECTS   /   CUT VISIBILITY");
-        layers.setMinimumHeight(72);layers.setMaximumHeight(115);
-        form->addRow(&layers);
+        auto *layerDock=new QDockWidget("Layers  /  Cut visibility",this);
+        layerDock->setObjectName("layers");layerDock->setWidget(&layers);
+        layers.setMinimumHeight(82);
+        addDockWidget(Qt::RightDockWidgetArea,layerDock);
+        installNavigator();
+        resizeDocks({dock,layerDock,findChild<QDockWidget*>("navigator")},{435,120,150},Qt::Vertical);
         connect(&layers,&QListWidget::itemChanged,[this](QListWidgetItem *row){
             auto *i=items().at(layers.row(row));
             for(auto *part:items())if(i==part||(!i->batch.isNull()&&part->batch==i->batch))
@@ -1002,9 +1049,12 @@ struct Studio:QMainWindow {
             auto *a=bar->addAction(title);connect(a,&QAction::triggered,this,fn);
             if(!key.isEmpty())a->setShortcut(QKeySequence(key));
         };
-        action("New",[this]{view.guides[0].clear();view.guides[1].clear();scene.clear();resetMedia();commit();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);},"Ctrl+N");
-        action("Open",[this]{auto f=QFileDialog::getOpenFileName(this,"Open",{},"Project (*.cutproj)");if(!f.isEmpty())load(f);},"Ctrl+O");
-        action("Save as",[this]{auto f=QFileDialog::getSaveFileName(this,"Save","design.cutproj","Project (*.cutproj)");if(!f.isEmpty()&&!save(f,state()))warn("Save failed");},"Ctrl+S");
+        action("New",[this]{newDocument();},"Ctrl+N");
+        action("Open",[this]{
+            auto file=QFileDialog::getOpenFileName(this,"Open",{},"Project (*.cutproj)");
+            if(!file.isEmpty())newDocument(file);
+        },"Ctrl+O");
+        action("Save as",[this]{saveDocument();},"Ctrl+S");
         action("Import / Trace",[this]{importArt();},"Ctrl+I");
         action("Production",[this]{manageJobs(this,widthMM.value(),heightMM.value());},"Ctrl+J");
         action("Undo",[this]{undo(-1);},"Ctrl+Z");action("Redo",[this]{undo(1);},"Ctrl+Y");
@@ -1023,6 +1073,9 @@ struct Studio:QMainWindow {
             commit();
         },"Ctrl+D");
         action("Delete",[this]{qDeleteAll(items(true));commit();},"Delete");
+        bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        bar->setIconSize(QSize(17,17));
+        for(auto *item:bar->actions())if(!item->text().isEmpty())item->setIcon(commandIcon(item->text()));
         bar=new QToolBar("Artwork");addToolBar(Qt::LeftToolBarArea,bar);bar->setMovable(false);
         action("Pen",[this]{editPath(true);});
         action("Nodes",[this]{editPath(false);});
@@ -1053,46 +1106,18 @@ struct Studio:QMainWindow {
         cuttingTools();
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         bar->setIconSize(QSize(20,20));
-        for(auto *a:bar->actions()){
-            QPixmap icon(40,40);icon.fill(Qt::transparent);
-            QPainter p(&icon);p.setRenderHint(QPainter::Antialiasing);p.scale(2,2);
-            p.setPen(QPen(QColor("#264663"),1.5));
-            auto name=a->text();
-            if(name=="Rectangle")p.drawRect(2,4,16,12);
-            else if(name=="Ellipse")p.drawEllipse(2,3,16,14);
-            else if(name=="To paths"){
-                p.drawLine(3,15,10,4);p.drawLine(10,4,17,15);
-                p.drawRect(1,13,4,4);p.drawRect(8,2,4,4);p.drawRect(15,13,4,4);
-            }else if(name=="Text"){
-                p.drawLine(3,3,17,3);p.drawLine(10,3,10,17);p.drawLine(6,17,14,17);
-            }else if(name=="Pen"||name=="Nodes"){
-                QPainterPath path;path.moveTo(3,16);path.cubicTo(3,3,17,17,17,4);p.drawPath(path);
-                p.setBrush(QColor("#16b3ab"));
-                p.drawRect(1,14,4,4);p.drawRect(15,2,4,4);
-                if(name=="Nodes")p.drawRect(8,8,4,4);
-            }else if(name=="Colour"){
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor("#ed7145"));p.drawEllipse(5,1,10,10);
-                p.setBrush(QColor("#3183e0"));p.drawEllipse(1,8,10,10);
-                p.setBrush(QColor("#10ad90"));p.drawEllipse(9,8,10,10);
-            }else if(name=="Offset"){
-                p.drawRect(2,2,16,16);p.drawRect(6,6,8,8);
-            }else{
-                QPainterPath left,right;left.addRect(2,2,11,11);right.addRect(7,7,11,11);
-                p.setPen(QPen(QColor("#99acbf"),1));p.drawPath(left);p.drawPath(right);
-                p.fillPath(name=="Weld"?left.united(right):name=="Subtract"?left.subtracted(right):left.intersected(right),QColor("#137b80"));
-            }
-            p.end();a->setIcon(QIcon(icon));
-        }
+        installInterface();
+        Document first;first.title=QString("Untitled %1").arg(++untitled);first.saved=state();
+        documents<<first;activeTab=0;tabs.addTab(first.title);
         statusBar()->showMessage("Drag guides from rulers   |   Right-click guide to remove   |   Alt bypasses snap");
         refresh();
         QTimer::singleShot(0,this,[this]{
             view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
-            if(QFile::exists(recovery)&&QMessageBox::question(this,"Recovery","Reopen previous workspace?")==QMessageBox::Yes)load(recovery);
-            else commit();
+            if(!testingUI()&&QFile::exists(recovery)&&QMessageBox::question(this,"Recovery","Reopen previous workspace?")==QMessageBox::Yes)load(recovery);
+            if(cursor<0)commit();
         });
     }
-    ~Studio(){busy=true;disconnect(&scene,nullptr,this,nullptr);view.setScene(nullptr);}
+    ~Studio(){view.onPaint={};disconnect(&tabs,nullptr,this,nullptr);busy=true;disconnect(&scene,nullptr,this,nullptr);view.setScene(nullptr);}
 };
 int main(int argc,char **argv){
     QApplication app(argc,argv);
@@ -1430,6 +1455,33 @@ int main(int argc,char **argv){
         }
         window.undo(-1);
         if(window.state()!=guided)return 21;
+        {
+            window.view.setTransform(QTransform::fromScale(2,2));
+            int before=window.cursor;
+            window.newDocument();
+            if(window.tabs.count()!=2||window.cursor!=0||!window.items().isEmpty())return 160;
+            window.place(design::symbol(7),"Star");
+            auto star=window.state();
+            QString file=scratch.filePath("star.cutproj");
+            if(!window.saveDocument(file))return 161;
+            window.activate(0);
+            if(window.state()!=guided||window.cursor!=before||window.view.transform().m11()!=2)return 162;
+            window.newDocument(file);
+            if(window.activeTab!=1||window.tabs.count()!=2||window.state()!=star)return 163;
+            window.undo(-1);
+            if(!window.items().isEmpty())return 164;
+            window.undo(1);
+            if(window.state()!=star)return 165;
+            window.closeTab(1);
+            if(window.state()!=guided||window.tabs.count()!=1)return 166;
+            window.newDocument(file);
+            window.fillRecent();
+            if(window.state()!=star||window.recent->actions().size()!=2)return 167;
+            if(!window.commands.contains("New")||!window.commands.contains("Full screen"))return 168;
+            window.setDark(true);app.processEvents();
+            if(!window.view.dark||!window.navigator||!window.navigator->scene())return 169;
+            window.setDark(false);
+        }
         return 0;
     }
     desktop::Preferences startup;
