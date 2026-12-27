@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 0.5
+# Omega Vinyl Studio 0.6
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early development build targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -7,6 +7,23 @@ An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Early developmen
 From a successful Windows desktop Actions run, download the matching x64 or Win32 artifact and extract the entire archive. Install the matching Windows 7 compatible Microsoft Visual C++ 2019 runtime (14.29) and ensure the SP1 machine has Universal CRT and SHA-2 updates. Start OmegaVinylStudio.exe from the extracted folder. A current Windows host can build the application. The Windows 7 target is for runtime use.
 
 Use trusted local artwork and projects only. Both Windows 7 and this Qt version are legacy software. Keep production machines offline.
+
+## Material optimization
+
+Set the usable roll width and maximum sheet length in Production. Open **Optimize / tile** to plan the visible artwork. The layout is temporary. Closing the dialog leaves the artwork, copy count and normal Preview and cut workflow unchanged.
+
+![Material layout](docs/material-layout.png)
+
+| Layout | Behaviour |
+|---|---|
+| Grouped copies | Keeps all visible artwork together, including relative positions across vinyl colours. Repeats wrap onto additional rows and sheets. |
+| Nest separate objects | Each object is an independent piece. Use only for items that can move apart. A separate inner cutout, letter or colour layer can move away from its parent. |
+| Tile large design | Splits a design across the usable panel width and length after margins. X and Y in the panel list are measured from the top left of the full design after mirroring. Set overlap to repeat strips along seams. Closed shapes are clipped at seams. Open strokes are trimmed without closing them. Crossing curves are flattened. |
+
+- The optimizer compares rectangular shelf layouts with and without quarter turns. Disable rotation for directional vinyl. This is a heuristic, with no guarantee of globally optimal packing. Keep sufficient spacing for the tool and weeding. Edge margins reserve space for active blade offset and weed border. One weed border surrounds each panel when enabled.
+- The length estimate adds the used feed of each sheet in the selected pass, including margins. Vinyl area uses full roll width. Estimated waste is the share outside allocated rectangles. Grouped designs include internal gaps and holes in their footprint. For tiles, overlap and blank space within each allocated panel count as used. Allow extra material for machine loading and test cuts.
+- Select a colour and panel, then **Preview selected panel** to simulate, export or send it once. **Export PLT set** writes numbered files and panels.csv in a new folder without sending to hardware. Panels with no matching colour are skipped, keeping numbering consistent across passes. Keep the layout unchanged across colours. Check the assembly positions and test with a pen first.
+- Limits include 500 copies, 2,000 nested pieces, 500 tile panels and 500,000 source nodes across copies. Split larger jobs.
 
 ## Workspace
 
@@ -64,7 +81,7 @@ Open **Cutter** in the production panel. Duplicate the generic profile, give the
 - Pen draws lines and cubic curves. Nodes moves endpoints or handles. Text becomes outlines immediately. Set sizes in mm. Subtract cuts later objects from the earliest selected object.
 - Import reads basic SVG paths at 96 dpi and traces monochrome or multicolour PNG, BMP or JPEG artwork. SVG text should be outlined first. Default image width is 100 mm. Check geometry before production.
 - Mirror, horizontal copies and individual 3 mm weeding boxes are applied to the output only. Closed contours sort by absolute area for simple nested shapes. Identical point sequences are filtered after quantization. Open contours are allowed.
-- Local recovery and up to 50 history states. Save important work separately. No print registration, optical scanning, advanced nesting or vendor-specific protocols yet.
+- Local recovery and up to 50 history states. Save important work separately. No print registration, optical scanning, irregular contour nesting or vendor-specific protocols yet.
 
 ## Build
 
@@ -81,6 +98,6 @@ windeployqt --release --no-compiler-runtime build\Release\OmegaVinylStudio.exe
 
 For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, Qml, Concurrent and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen.
 
-Tests cover DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. The Linux VirtualSerial test uses a pseudo-terminal to check byte integrity, timeout, cancellation and disconnect handling. No physical cutter is used.
+Tests cover material packing, tile clipping, colour-specific PLT sets, DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. The Linux VirtualSerial test uses a pseudo-terminal to check byte integrity, timeout, cancellation and disconnect handling. No physical cutter is used.
 
 NanoSVG header from memononen/nanosvg commit 239e102ec2c691f2902e20ace2ed36ee4a35cfe6 retains its original licence. Review Qt redistribution terms and include required notices and source access before distribution.

@@ -1,5 +1,7 @@
 #include <QtWidgets>
 #include "cutter.h"
+#include "material_dialog.h"
+#include "material_tests.h"
 #include "trace_dialog.h"
 #include "vector_import.h"
 #include "page_import.h"
@@ -405,6 +407,73 @@ struct Studio:QMainWindow {
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
         QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
     }
+    material::Art visibleArt(){
+        material::Art art;
+        for(auto *i:items())if(i->isVisible())
+            art.append(material::Part{i->mapToScene(i->path()),i->brush().color()});
+        return art;
+    }
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged){
+        QVariantList input,enabled;
+        for(const auto &part:art){
+            for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
+                QVariantList line;
+                for(auto pt:poly)line.append(QVariant(QVariantList{pt.x()/20,pt.y()/20}));
+                input.append(QVariant(line));
+                enabled.append(chosen.isEmpty()||part.colour.name()==chosen);
+            }
+        }
+        return js.globalObject().property("prepare").call({js.toScriptValue(input),widthMM.value(),jobHeight,
+              arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),weed.isChecked(),40,
+              js.toScriptValue(enabled),js.toScriptValue(profiles.current().options())});
+    }
+    static QString panelName(int index,QString colour){
+        return QString("panel-%1-%2.plt").arg(index+1,3,10,QChar('0')).arg(colour.isEmpty()?"all":colour.mid(1));
+    }
+    QString exportPanels(material::Plan plan,QString colour,QString directory,QWidget *owner){
+        auto fail=[&](QString reason){warn(reason);return QString();};
+        QTemporaryDir folder(QDir(directory).filePath("Omega-panels-XXXXXX"));
+        if(!folder.isValid())return fail("Cannot create output folder.");
+        QByteArray manifest="File,Width mm,Feed mm,Layout position\n";
+        QProgressDialog progress("Preparing panels...","Cancel",0,plan.sheets.size(),owner);
+        progress.setWindowModality(Qt::ApplicationModal);
+        for(int i=0;i<plan.sheets.size();i++){
+            progress.setValue(i);QCoreApplication::processEvents();
+            if(progress.wasCanceled())return {};
+            const auto &sheet=plan.sheets[i];
+            if(!colour.isEmpty()&&std::none_of(sheet.art.begin(),sheet.art.end(),
+                [&](const material::Part &part){return part.colour.name()==colour;}))continue;
+            auto result=prepareArt(sheet.art,colour,sheet.length,true);
+            if(result.isError())return fail(QString("Panel %1: ").arg(i+1)+result.toString());
+            auto name=panelName(i,colour);
+            if(!save(folder.filePath(name),result.property("hpgl").toString().toLatin1()))return fail("Cannot save PLT set.");
+            manifest+=QString("%1,%2,%3,%4\n").arg(name).arg(widthMM.value(),0,'f',2).arg(sheet.length,0,'f',3).arg(sheet.label).toUtf8();
+        }
+        if(!save(folder.filePath("panels.csv"),manifest))return fail("Cannot save panel list.");
+        progress.setValue(plan.sheets.size());
+        folder.setAutoRemove(false);
+        return folder.path();
+    }
+    void optimize(){
+        material::Settings settings;
+        settings.width=widthMM.value();settings.height=heightMM.value();
+        settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
+        double minimum=(weed.isChecked()?3.:0.)+profiles.current().offset+0.025;
+        material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this);
+        dialog.output=[&](const material::Plan &plan,int panel,QString colour,bool batch){
+            if(!batch){
+                auto &sheet=plan.sheets[panel];
+                auto result=prepareArt(sheet.art,colour,sheet.length,true);
+                showJob(result,false,QString("Panel %1   ").arg(panel+1)+colour,sheet.length,panelName(panel,colour));
+                return;
+            }
+            QString directory=QFileDialog::getExistingDirectory(&dialog,"Choose parent folder for a new PLT set");
+            if(directory.isEmpty())return;
+            auto path=exportPanels(plan,colour,directory,&dialog);
+            if(!path.isEmpty())QMessageBox::information(&dialog,"PLT set saved",QDir::toNativeSeparators(path));
+        };
+        dialog.exec();
+    }
     void preview(bool test=false){
         const auto profile=profiles.current();
         const auto options=js.toScriptValue(profile.options());
@@ -425,19 +494,12 @@ struct Studio:QMainWindow {
                 if(!ok)return;
                 if(choice!=colours.last())chosen=choice;
             }
-            QVariantList input,enabled;
-            for(auto *i:items())if(i->isVisible()){
-                auto p=i->mapToScene(i->path());
-                for(auto poly:p.toSubpathPolygons(QTransform::fromScale(20,20))){
-                    QVariantList line;
-                    for(auto pt:poly)line.append(QVariant(QVariantList{pt.x()/20,pt.y()/20}));
-                    input.append(QVariant(line));
-                    enabled.append(chosen.isEmpty()||i->brush().color().name()==chosen);
-                }
-            }
-            result=js.globalObject().property("prepare").call({js.toScriptValue(input),widthMM.value(),heightMM.value(),
-                  copies.value(),gap.value(),mirror.isChecked(),weed.isChecked(),40,js.toScriptValue(enabled),options});
+            result=prepareArt(visibleArt(),chosen,heightMM.value(),false);
         }
+        showJob(result,test,chosen,heightMM.value(),"job.plt");
+    }
+    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName){
+        const auto profile=profiles.current();
         if(result.isError())return warn(result.toString());
         auto bytes=result.property("hpgl").toString().toLatin1();
         QDialog dialog(this);dialog.setWindowTitle(test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(850,580);
@@ -449,17 +511,17 @@ struct Studio:QMainWindow {
         layout.addWidget(info);
         if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
         QGraphicsScene sim;
-        sim.setSceneRect(scene.sceneRect());
+        sim.setSceneRect(0,0,widthMM.value(),jobHeight);
         QGraphicsView screen(&sim);screen.setRenderHint(QPainter::Antialiasing);
         layout.addWidget(&screen);
         sim.addRect(sim.sceneRect(),QPen(Qt::gray,0));
         QPainterPath motion,cut,travel;
-        QPointF last(0,heightMM.value());motion.moveTo(last);
+        QPointF last(0,jobHeight);motion.moveTo(last);
         for(auto line:paths){
             bool first=true;
             for(auto pt:line.toList()){
                 auto a=pt.toList();
-                QPointF next(a[0].toDouble()/40,heightMM.value()-a[1].toDouble()/40);
+                QPointF next(a[0].toDouble()/40,jobHeight-a[1].toDouble()/40);
                 if(first){travel.moveTo(last);travel.lineTo(next);cut.moveTo(next);}
                 else cut.lineTo(next);
                 first=false;motion.lineTo(next);last=next;
@@ -469,7 +531,7 @@ struct Studio:QMainWindow {
         sim.addPath(cut,QPen(QColor("#047673"),0));
         auto *head=sim.addEllipse(-4,-4,8,8,QPen(Qt::NoPen),QBrush(Qt::red));
         head->setFlag(QGraphicsItem::ItemIgnoresTransformations);
-        head->setPos(0,heightMM.value());
+        head->setPos(0,jobHeight);
         QSlider slider(Qt::Horizontal);slider.setRange(0,1000);layout.addWidget(&slider);
         double length=motion.length();
         connect(&slider,&QSlider::valueChanged,[&](int t){head->setPos(motion.pointAtPercent(motion.percentAtLength(t*length/1000)));});
@@ -479,12 +541,12 @@ struct Studio:QMainWindow {
         auto button=[&](QString title,auto fn){connect(bar->addButton(title,QDialogButtonBox::ActionRole),&QPushButton::clicked,fn);};
         button("Play / pause",[&]{if(clock.isActive())clock.stop();else{if(slider.value()==1000)slider.setValue(0);clock.start(25);}});
         button("Export PLT",[&]{
-            auto name=QFileDialog::getSaveFileName(&dialog,"Save HP-GL","job.plt","Plotter (*.plt)");
+            auto name=QFileDialog::getSaveFileName(&dialog,"Save HP-GL",fileName,"Plotter (*.plt)");
             if(!name.isEmpty()&&!save(name,bytes))warn("Cannot save PLT");
         });
         button("Send once...",[&]{clock.stop();dialog.accept();});
         button("Close",[&]{dialog.reject();});
-        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(test?QRectF(0,heightMM.value()-25,25,25):sim.sceneRect(),Qt::KeepAspectRatio);});
+        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(test?QRectF(0,jobHeight-25,25,25):sim.sceneRect(),Qt::KeepAspectRatio);});
         if(dialog.exec()==QDialog::Accepted)transmit(bytes,profile,test);
     }
     QToolButton *currentColour=nullptr;
@@ -603,7 +665,7 @@ struct Studio:QMainWindow {
             QPushButton {font-weight:bold;}
             QStatusBar {background:#e6ecf2;color:#304960;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   0.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   0.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -678,6 +740,9 @@ struct Studio:QMainWindow {
         if(!QCoreApplication::arguments().contains("--test")&&!profiles.load(profileFile))
             QTimer::singleShot(0,this,[this]{warn("Invalid cutter settings. Generic defaults are active.");});
         displayProfile();
+        auto *layoutButton=new QPushButton("Optimize / tile...");
+        connect(layoutButton,&QPushButton::clicked,this,[this]{optimize();});
+        stack->addWidget(layoutButton);
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
@@ -779,6 +844,7 @@ int main(int argc,char **argv){
         if(!r.toBool())return 1;
         QTemporaryDir scratch;
         if(!scratch.isValid())return 2;
+        if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;
         cutter::Editor settings(presets,nullptr);
@@ -865,6 +931,23 @@ int main(int argc,char **argv){
         });
         window.preview(true);
         if(!pattern||window.state()!=guided)return 36;
+        {
+            material::Settings tiling;
+            tiling.mode=material::Tiles;
+            tiling.width=window.widthMM.value();tiling.height=window.heightMM.value();
+            QPainterPath red,blue;
+            red.addRect(0,0,880,200);blue.addRect(40,25,45,58);
+            material::Art design{{red,Qt::red},{blue,Qt::blue}};
+            auto plan=material::make(design,tiling);
+            if(plan.sheets.size()!=2)return 57;
+            auto dir=window.exportPanels(plan,"#0000ff",scratch.path(),&window);
+            if(dir.isEmpty()||QDir(dir).entryList({"*.plt"},QDir::Files).size()!=1)return 58;
+            QFile file(dir+"/panel-001-0000ff.plt");
+            auto &panel=plan.sheets.first();
+            auto result=window.prepareArt(panel.art,"#0000ff",panel.length,true);
+            if(!file.open(QIODevice::ReadOnly)||file.readAll()!=result.property("hpgl").toString().toLatin1())return 59;
+            if(!QFile::exists(dir+"/panels.csv")||window.state()!=guided)return 60;
+        }
         QImage logo(240,160,QImage::Format_ARGB32);
         logo.fill(Qt::white);
         {

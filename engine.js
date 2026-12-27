@@ -80,7 +80,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     if(count*n>500000)throw Error("Simplify the job or reduce copies");
     paths.sort(function(a,b){return a.area-b.area;});
     var pad=border?3*units:0, step=right-left+2*pad+Math.round(gap*units);
-    var W=Math.floor(w*units),H=Math.floor(h*units);
+    var W=Math.floor(w*units),H=Math.floor(h*units+1e-7);
     if(left<pad||top<pad||right+pad+(n-1)*step>W||bottom+pad>H)
         throw Error("Job exceeds material. Check position, copies and 3 mm weed margin.");
     options=options||{};
