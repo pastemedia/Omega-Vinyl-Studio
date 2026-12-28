@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.0
+# Omega Vinyl Studio 3.1
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Node editing in 3.1
+
+Select one vector object and open **Nodes**. The limit is 3,000 path elements including control handles.
+
+- **Select** teal squares with Shift-click or drag a box from empty space. Shift adds a box to the selection. Click empty space to clear. Blue squares move together with the red active anchor. Orange circles are individual Bézier handles.
+- **Position** the red point with X and Y in millimetres, then choose **Set position**. The other selected anchors move by the same distance. After a box selection, the first selected anchor in path order is active.
+- **Bend** a curve by dragging its stroke. Dragging a straight segment creates a cubic curve. Endpoints stay fixed. Handle modes apply when editing orange handles. Use **Fit** to bring off-screen points back into view.
+- **Close path** connects the endpoints of one open contour. **Break path** immediately finishes the edit and creates two objects at an interior anchor. To join separate open paths of the same colour, select both in the main window and use **Path → Join nearest endpoints** (Ctrl+Shift+J).
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Shift+Z) step through up to 80 local changes. **Cancel** discards the session. **OK** applies the geometry as one document edit.
 
 ## Workspaces in 3.0
 
@@ -25,7 +35,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

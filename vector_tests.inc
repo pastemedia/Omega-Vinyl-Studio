@@ -1,6 +1,14 @@
 {
     QPainterPath chain;
     chain.moveTo(0,0);chain.cubicTo(2,0,6,0,10,0);chain.cubicTo(12,0,17,0,20,0);
+    auto group=nodes::translate(chain,{0,3},{3,7});
+    for(int k=0;k<7;++k)
+        if(QPointF(group.elementAt(k))!=QPointF(chain.elementAt(k))+(k<5?QPointF(3,7):QPointF()))return 301;
+    QPainterPath straight;straight.moveTo(1,2);straight.lineTo(21,2);
+    auto bent=nodes::reshape(straight,nodes::nearest(straight,{11,2},1),{0,6});
+    if(bent.elementCount()!=4||bent.pointAtPercent(.5)!=QPointF(11,8)||bent.currentPosition()!=QPointF(21,2))return 302;
+    auto again=nodes::reshape(bent,nodes::nearest(bent,{11,8},1),{0,-3});
+    if(QLineF(again.pointAtPercent(.5),{11,5}).length()>.001)return 303;
     auto smooth=chain;
     curves::move(smooth,4,{10,3},1);
     if(QPointF(smooth.elementAt(2))!=QPointF(10,-4))return 170;
@@ -63,16 +71,38 @@
     if(std::abs(window.bounds().width()-80)>.001||std::abs(window.bounds().height()-160)>.001)return 187;
     window.newDocument();
     QPainterPath ellipse;ellipse.addEllipse(20,30,110,75);
+    auto shifted=nodes::translate(ellipse,{0,3},{10,2});
+    if(!curves::closed(shifted)||nodes::incoming(shifted,0)!=12||
+        QPointF(shifted.elementAt(11))!=QPointF(ellipse.elementAt(11))+QPointF(10,2))return 304;
     window.add(ellipse,"Ellipse");window.commit();
+    bool nodeChecks=false;
     QTimer::singleShot(80,&window,[&]{
         auto *dlg=qobject_cast<QDialog*>(app.activeModalWidget());
         if(!dlg)return;
         auto *editor=dynamic_cast<Canvas*>(dlg->findChild<QGraphicsView*>());
         if(!editor){dlg->reject();return;}
-        editor->click(ellipse.elementAt(1));editor->drag({145,107});
+        auto pressButton=[&](QString name){
+            for(auto *b:dlg->findChildren<QPushButton*>())if(b->text()==name&&b->isEnabled()){b->click();return true;}
+            return false;
+        };
+        editor->click({10,15});editor->drag({140,110});editor->release({140,110});
+        auto *nx=dlg->findChild<QDoubleSpinBox*>("nodeX");
+        if(!nx){dlg->reject();return;}
+        nx->setValue(135.125);
+        nodeChecks=pressButton("Set position")&&pressButton("Undo")&&pressButton("Redo");
+        editor->click({135.125,67.5});editor->release({135.125,67.5});
+        nodeChecks=nodeChecks&&nx->value()==135.125&&pressButton("Undo");
+        editor->click(ellipse.elementAt(1));editor->drag({145,107});editor->release({145,107});
         if(app.arguments().contains("--capture"))dlg->grab().save("nodes.png");
         dlg->accept();
     });
     window.editPath(false);
-    if(QPointF(window.items().first()->path().elementAt(1))!=QPointF(145,107))return 188;
+    if(!nodeChecks||QPointF(window.items().first()->path().elementAt(1))!=QPointF(145,107))return 188;
+    auto nodeState=window.state();
+    auto nodeFile=scratch.filePath("nodes.cutproj");
+    if(!window.saveDocument(nodeFile))return 305;
+    window.closeTab(window.activeTab);window.newDocument(nodeFile);
+    auto nodePlan=window.prepareArt(window.visibleArt(),"",420,false);
+    if(window.state()!=nodeState||nodePlan.isError()||nodePlan.property("open").toInt()!=0||
+       nodePlan.property("paths").toVariant().toList().size()!=1)return 306;
 }

@@ -90,6 +90,7 @@ struct Canvas:QGraphicsView {
         changed();
     }
 };
+#include "node_editor.h"
 #include "workspace.h"
 #include "navigation.h"
 struct Studio:QMainWindow {
@@ -335,29 +336,30 @@ struct Studio:QMainWindow {
     #include "cleanup_tools.inc"
     void editPath(bool create){
         if(!create&&!requirePaths())return;
-        Shape *source=nullptr;
+        QPainterPath path;
         if(!create){
             if(items(true).size()!=1)return warn("Select one object");
-            source=items(true).first();
+            auto *source=items(true).first();
+            path=source->mapToScene(source->path());
+            if(path.isEmpty()||path.elementCount()>3000)return warn("Select a path with 1 to 3000 elements.");
+            QVector<QPainterPath> pieces;
+            if(!nodes::edit(this,path,pieces))return;
+            if(!pieces.isEmpty())return replacePieces(source,pieces,"Broken path");
+            source->setPos(0,0);source->setPath(path);commit();return;
         }
-        QPainterPath path=create?QPainterPath():source->mapToScene(source->path());
-        if(path.elementCount()>3000)return warn("Node editor limit is 3000 elements.");
         QDialog dlg(this);
-        dlg.setWindowTitle(create?"Draw path":"Move nodes and curve handles");
+        dlg.setWindowTitle("Draw path");
         dlg.resize(820,620);
         QVBoxLayout layout(&dlg);
-        layout.addWidget(new QLabel(create?"Click to add points. Curve adds two control points and an endpoint.":"Drag teal anchors or orange handles. Choose a handle mode before dragging."));
+        layout.addWidget(new QLabel("Click to add points. Curve adds two control points and an endpoint."));
         QGraphicsScene local;local.setSceneRect(scene.sceneRect());
         Canvas editor(&local);editor.changed=[]{};layout.addWidget(&editor);
         QCheckBox curve("Curve for next three clicks"),closed("Close contour");
-        if(create){layout.addWidget(&curve);layout.addWidget(&closed);}
+        layout.addWidget(&curve);layout.addWidget(&closed);
         QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
         layout.addWidget(&buttons);
         connect(&buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);
         connect(&buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
-        int picked=-1;
-        QComboBox mode;mode.addItems({"Corner","Smooth","Symmetrical"});
-        QVector<QPainterPath> pieces;
         QVector<QPointF> pending;
         auto redraw=[&]{
             local.clear();local.addRect(local.sceneRect(),QPen(Qt::lightGray,0));
@@ -370,69 +372,24 @@ struct Studio:QMainWindow {
                 auto a=path.elementAt(k);
                 bool handle=a.isCurveTo()||(a.type==QPainterPath::CurveToDataElement&&k>0&&path.elementAt(k-1).isCurveTo());
                 if(handle)local.addLine(QLineF(a,path.elementAt(a.isCurveTo()?k-1:k+1)),QPen(QColor("#df9938"),0,Qt::DashLine));
-                dot(QPointF(a.x,a.y),QColor(k==picked?"red":handle?"orange":"teal"));
+                dot(QPointF(a.x,a.y),QColor(handle?"orange":"teal"));
             }
             for(auto pt:pending)dot(pt,Qt::red);
         };
         editor.click=[&](QPointF p){
-            if(create){
-                if(!path.elementCount())path.moveTo(p);
-                else if(curve.isChecked()||!pending.isEmpty()){
-                    pending<<p;
-                    if(pending.size()==3){path.cubicTo(pending[0],pending[1],pending[2]);pending.clear();}
-                }else path.lineTo(p);
-                buttons.button(QDialogButtonBox::Ok)->setEnabled(pending.isEmpty()&&!path.isEmpty());
-            }else{
-                picked=-1;
-                double best=10/editor.transform().m11();
-                for(int k=path.elementCount()-1;k>=0;--k){
-                    double distance=QLineF(path.elementAt(k),p).length();
-                    if(distance<best){picked=k;best=distance;}
-                }
-            }
+            if(!path.elementCount())path.moveTo(p);
+            else if(curve.isChecked()||!pending.isEmpty()){
+                pending<<p;
+                if(pending.size()==3){path.cubicTo(pending[0],pending[1],pending[2]);pending.clear();}
+            }else path.lineTo(p);
+            buttons.button(QDialogButtonBox::Ok)->setEnabled(pending.isEmpty()&&!path.isEmpty());
             redraw();
         };
-        if(!create){
-            editor.drag=[&](QPointF point){
-                if(picked<0)return;
-                curves::move(path,picked,point,mode.currentIndex());redraw();
-            };
-            auto *row=new QHBoxLayout;layout.insertLayout(1,row);
-            row->addWidget(&mode);
-            auto *hint=new QLabel("Pick an endpoint");
-            auto *split=new QPushButton("Break path");row->addWidget(split);
-            connect(split,&QPushButton::clicked,&dlg,[&,hint]{
-                pieces=curves::split(path,picked);
-                if(pieces.isEmpty()){hint->setText("Pick an internal anchor on one contour.");return;}
-                dlg.accept();
-            });
-            for(bool bend:{false,true}){
-                auto *button=new QPushButton(bend?"Line to cubic":"Split segment");
-                row->addWidget(button);
-                connect(button,&QPushButton::clicked,&dlg,[&,bend,hint]{
-                    if(picked<1||path.elementAt(picked).isMoveTo()||(bend&&!path.elementAt(picked).isLineTo())){
-                        hint->setText(bend?"Pick the end of a straight line":"Pick an endpoint or handle");return;
-                    }
-                    if(path.elementCount()>2997){hint->setText("Node limit reached");return;}
-                    path=design::subdivide(path,picked,bend);picked=-1;redraw();
-                    hint->setText(bend?"Move the orange handles to bend the line":"Added a midpoint");
-                });
-            }
-            row->addWidget(hint);row->addStretch();
-        }
         redraw();
-        QTimer::singleShot(0,&dlg,[&]{
-            if(!create){
-                auto box=path.controlPointRect();double pad=qMax(1.,qMax(box.width(),box.height())*.1);
-                local.setSceneRect(box.adjusted(-pad,-pad,pad,pad));
-            }
-            editor.fitInView(local.sceneRect(),Qt::KeepAspectRatio);
-        });
+        QTimer::singleShot(0,&dlg,[&]{editor.fitInView(local.sceneRect(),Qt::KeepAspectRatio);});
         if(dlg.exec()!=QDialog::Accepted||path.isEmpty())return;
-        if(!pieces.isEmpty())return replacePieces(source,pieces,"Broken path");
         if(closed.isChecked())path.closeSubpath();
-        if(source){source->setPos(0,0);source->setPath(path);}
-        else{scene.clearSelection();add(path,"Pen");}
+        scene.clearSelection();add(path,"Pen");
         commit();
     }
     void combine(int op){
@@ -1033,7 +990,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 3.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 3.1.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1138,7 +1095,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   3.0");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   3.1");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
