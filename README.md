@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.2
+# Omega Vinyl Studio 2.3
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,20 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Precision drawing in 2.3
+
+Open **Design → Precision drawing** with **Ctrl+Alt+D**. Choose millimetres, centimetres or inches. **Apply** saves the drawing and unit choice in the project. The workspace rulers and pointer readout use that unit. Cutter settings, grid spacing and the main properties panel remain in millimetres.
+
+![Precision drawing with aligned dimensions](docs/precision.png)
+
+- **Measure** — Choose aligned, horizontal or vertical distance. Set a signed offset for the dimension line and click two points. For an angle, click the vertex first, then one point on each ray. Angles show the smaller angle in degrees. Right-click cancels an unfinished measurement. Select a dimension in the list to highlight or remove it.
+- **Snap** — The precision canvas snaps to path nodes, straight segment midpoints, centres and alignment guides. Hold Alt to bypass. Use the wheel to zoom, Ctrl and drag to pan and **Fit drawing** to see the sheet again. Moving artwork in the main workspace also shows temporary alignment guides.
+- **Construct** — Choose Exact line or Exact arc. Click to set the start point or arc centre, or type X and Y from the top left. Positive Y runs down the page. Angles start at the right and increase anticlockwise. Enter length and direction, or radius, start and signed sweep. **Add path** adds a real plot path to the preview.
+- **Corners** — Select one straight-sided closed polygon in the workspace before opening the tool. Enter a fillet radius or chamfer setback. **Update corners** rebuilds every corner from the original selection. Reduce the value if adjacent corners overlap.
+- **Print** — **Dimensioned PDF** saves a landscape A4 drawing from the current preview. The page is scaled to fit. Use the printed values for fabrication. [View an example](docs/dimensioned.pdf).
+
+Dimensions are fixed reference annotations. They stay at the measured positions when artwork changes. Remeasure after moving or resizing artwork. These annotations are excluded from cutter jobs and standard artwork exports. Projects with annotations or non-default ruler units require version 2.3 or newer.
 
 ## Multi-colour production in 2.2
 

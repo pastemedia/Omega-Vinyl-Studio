@@ -18,6 +18,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+C | Cutting Centre |
 | Ctrl+Alt+S | Sign designer |
 | Ctrl+Alt+M | Multi-colour production |
+| Ctrl+Alt+D | Precision drawing and dimensioned PDF |
 | Ctrl+I | Import or trace artwork |
 | Ctrl+J | Open Production |
 | Ctrl+Z / Ctrl+Y | Undo / redo |

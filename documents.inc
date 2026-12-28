@@ -21,7 +21,7 @@ void updateTitle(){
     QString title=doc.title+(doc.saved==history[cursor]?"":" *");
     tabs.setTabText(activeTab,title);
     tabs.setTabToolTip(activeTab,doc.file);
-    setWindowTitle(title+"    /    Omega Vinyl Studio 2.2");
+    setWindowTitle(title+"    /    Omega Vinyl Studio 2.3");
 }
 void stash(){
     if(activeTab<0)return;
@@ -121,7 +121,7 @@ void newDocument(QString file={}){
     }
     stash();
     if(file.isEmpty()){
-        busy=true;scene.clear();view.guides[0].clear();view.guides[1].clear();resetMedia();busy=false;
+        busy=true;scene.clear();view.guides[0].clear();view.guides[1].clear();view.setNotes({});resetMedia();busy=false;
     }else{
         QFile input(file);
         if(!input.open(QIODevice::ReadOnly)||input.size()>64000000)return warn("Cannot read project.");
@@ -157,7 +157,7 @@ bool saveDocument(QString file={}){
             if(bytes.size()!=previous.size())throw QString("Incomplete backup.");
             if(!bytes.isEmpty()&&bytes!=history[cursor]){
                 QDataStream header(bytes);quint32 magic=0;header>>magic;
-                if(magic<0x43555401||magic>0x43555407)throw QString("The existing file is not a recognised project.");
+                if(magic<0x43555401||magic>0x43555408)throw QString("The existing file is not a recognised project.");
                 projects::Library library(libraryFile());
                 library.version(file,{},bytes);
             }

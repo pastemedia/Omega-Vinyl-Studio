@@ -1,0 +1,63 @@
+{
+    using namespace precision;
+    auto nearPoint=[](QPointF a,QPointF b){return QLineF(a,b).length()<.0001;};
+    auto line=construct(false,{10,20},10,90,0);
+    if(!nearPoint(line.currentPosition(),{10,10}))return 201;
+    auto arc=construct(true,{100,100},20,0,-90);
+    if(!nearPoint(arc.currentPosition(),{100,120}))return 202;
+    QString problem;Path rect;rect.addRect(0,0,60,40);
+    auto rounded=corners(rect,10,true,problem);
+    if(!problem.isEmpty()||rounded.contains({1,1})||!rounded.contains({4,4})||!curves::closed(rounded))return 203;
+    auto bevel=corners(rect,10,false,problem);
+    if(bevel.contains({4,4})||!bevel.contains({6,6})||!curves::closed(bevel))return 204;
+    if(!corners(rect,21,true,problem).isEmpty()||problem.isEmpty())return 205;
+    window.newDocument();window.widthMM.setValue(320);window.heightMM.setValue(190);
+    window.copies.setValue(1);window.weed.setChecked(false);
+    Path plate;plate.addRoundedRect(40,40,240,110,14,14);
+    for(auto p:{QPointF(57,57),QPointF(263,57),QPointF(57,133),QPointF(263,133)})plate.addEllipse(p,5,5);
+    window.add(plate,"Plate",QColor("#19334c"));
+    QFont font("Arial");font.setPixelSize(35);font.setBold(true);
+    Path letters;letters.addText(0,0,font,"OMEGA");
+    letters.translate(QPointF(160,94)-letters.boundingRect().center());
+    window.add(letters,"Face",Qt::white,false);window.commit();
+    auto original=window.state();
+    auto job=[&]{return window.prepareArt(window.visibleArt(),"",190,false).property("hpgl").toString();};
+    auto code=job();if(code.isEmpty())return 206;
+    Dialog dlg(window.visibleArt(),window.scene.sceneRect(),{},window.view.guides,-1,window.ink,&window);
+    dlg.show();app.processEvents();
+    if(!nearPoint(dlg.drawing.locate({160.3,95.4}),{160,95})||
+       !nearPoint(dlg.drawing.locate({160.3,95.4},true),{160.3,95.4}))return 207;
+    dlg.mode.setCurrentIndex(Horizontal);dlg.offset.setValue(-30);dlg.pick({40,54});dlg.pick({280,54});
+    dlg.mode.setCurrentIndex(Vertical);dlg.offset.setValue(30);dlg.pick({266,40});dlg.pick({266,150});
+    dlg.mode.setCurrentIndex(Distance);dlg.offset.setValue(-31);dlg.pick({57,133});dlg.pick({263,133});
+    dlg.mode.setCurrentIndex(Angle);dlg.pick({40,54});dlg.pick({40,100});dlg.pick({95,54});
+    if(dlg.drawing.notes.list.size()!=4||dlg.drawing.notes.list.last().value()!=90)return 208;
+    dlg.remove.click();dlg.mode.setCurrentIndex(Horizontal);dlg.offset.setValue(-30);
+    dlg.unit.setCurrentIndex(2);
+    if(dlg.drawing.notes.list.first().label(2)!="9.449 in")return 209;
+    dlg.unit.setCurrentIndex(1);dlg.unit.setCurrentIndex(0);
+    if(dlg.offset.value()!=-30||dlg.drawing.offset!=-30||dlg.size.value()!=25)return 219;
+    app.processEvents();
+    QString file=scratch.filePath("dimensioned.pdf");
+    if(!precision::pdf(file,dlg.art,dlg.drawing.notes,dlg.drawing.sceneRect())||QFileInfo(file).size()<1000)return 210;
+    if(app.arguments().contains("--capture")){
+        dlg.grab().save("precision.png");
+        if(!precision::pdf("dimensioned.pdf",dlg.art,dlg.drawing.notes,dlg.drawing.sceneRect()))return 211;
+    }
+    window.applyDrawing(dlg,nullptr);
+    if(job()!=code||window.visibleArt().size()!=2||window.state()==original)return 212;
+    auto saved=window.state();window.undo(-1);
+    if(window.state()!=original||window.view.notes.active())return 213;
+    window.undo(1);
+    if(window.state()!=saved||window.view.notes.list.size()!=3)return 214;
+    auto project=scratch.filePath("dimensions.cutproj");
+    if(!window.saveDocument(project))return 215;
+    window.closeTab(window.activeTab);window.newDocument(project);
+    if(window.state()!=saved||job()!=code)return 216;
+    dlg.mode.setCurrentIndex(Line);dlg.unit.setCurrentIndex(2);
+    dlg.size.setValue(1);dlg.start.setValue(0);dlg.addPath();
+    if(std::abs(dlg.added.last().path.length()-25.4)>.0001)return 217;
+    window.applyDrawing(dlg,nullptr);
+    if(window.items().size()!=3||!window.items().last()->centreline||job()==code)return 218;
+    dlg.close();
+}

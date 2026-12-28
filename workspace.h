@@ -1,8 +1,16 @@
 #pragma once
+#include "precision_dialog.h"
 
 // The workspace paints helpers outside the scene item list. Only artwork is exported.
 struct Workspace : Canvas {
     QVector<double> guides[2]; // index 0 = X coordinate, index 1 = Y coordinate
+    precision::Notes notes;
+    QLabel *corner=nullptr;
+    bool aligned[2]={false,false};
+    double alignment[2]={0,0};
+    void setNotes(const precision::Notes &n){
+        notes=n;corner->setText(precision::suffix(notes.unit));viewport()->update();
+    }
     QWidget *ruler[2]{};
     bool dark=false;
     std::function<void()> onPaint;
@@ -37,7 +45,7 @@ struct Workspace : Canvas {
             r->setCursor(axis?Qt::SplitHCursor:Qt::SplitVCursor);
             r->setToolTip("Drag onto sheet to add a guide. Right-click a guide to delete.");
         }
-        auto *corner=new QLabel("mm",this);
+        corner=new QLabel("mm",this);
         corner->setAlignment(Qt::AlignCenter);
         corner->setGeometry(0,0,30,26);
     }
@@ -57,7 +65,7 @@ struct Workspace : Canvas {
         p.fillRect(r->rect(),QColor(dark?"#223247":"#f5f7fa"));
         if(axis){p.translate(r->width(),0);p.rotate(90);}
         int length=axis?r->height():r->width(), depth=axis?r->width():r->height();
-        double scale=transform().m11(),origin=axis?viewportTransform().dy():viewportTransform().dx();
+        double scale=transform().m11()*precision::factor(notes.unit),origin=axis?viewportTransform().dy():viewportTransform().dx();
         double power=std::pow(10.,std::floor(std::log10(65/scale)));
         double major=power;
         for(double factor:{1.,2.,5.,10.}){
@@ -163,6 +171,7 @@ struct Workspace : Canvas {
     }
     void mouseMoveEvent(QMouseEvent *e) override{
         if(grip>=0){dragGrip(mapToScene(e->pos()),e->modifiers()&Qt::ShiftModifier);return;}
+        aligned[0]=aligned[1]=false;
         Canvas::mouseMoveEvent(e);
         if(pointer)pointer(mapToScene(e->pos()));
         if(dragging&&scene()->mouseGrabberItem()&&(e->buttons()&Qt::LeftButton)&&snapping&&
@@ -175,19 +184,20 @@ struct Workspace : Canvas {
             if(!pendingTransform.isIdentity()&&applySelection)applySelection(pendingTransform);
             viewport()->update();return;
         }
-        dragging=false;
+        dragging=false;aligned[0]=aligned[1]=false;viewport()->update();
         Canvas::mouseReleaseEvent(e);
     }
     static QVector<double> anchors(QRectF b,int axis){
         if(axis)return {b.top(),b.center().y(),b.bottom()};
         return {b.left(),b.center().x(),b.right()};
     }
-    double correction(QRectF moving,int axis,const QVector<QRectF> &others) const{
+    double correction(QRectF moving,int axis,const QVector<QRectF> &others){
+        aligned[axis]=false;
         auto points=anchors(moving,axis);
         double best=6/transform().m11(),delta=0;
         auto consider=[&](double target,double point){
             double d=target-point;
-            if(qAbs(d)<best){best=qAbs(d);delta=d;}
+            if(qAbs(d)<best){best=qAbs(d);delta=d;alignment[axis]=target;aligned[axis]=true;}
         };
         QVector<double> targets=guides[axis];
         targets+=anchors(sceneRect(),axis);
@@ -228,6 +238,11 @@ struct Workspace : Canvas {
         p->setPen(QPen(QColor("#039ebc"),0,Qt::DashLine));
         for(int axis:{0,1})for(double v:guides[axis])line(axis,v);
         if(pending>=0){p->setPen(QPen(QColor("#ee7033"),0));line(pending,coordinate);}
+        if(dragging){
+            p->setPen(QPen(QColor("#cc368d"),0,Qt::DashLine));
+            for(int axis:{0,1})if(aligned[axis])line(axis,alignment[axis]);
+        }
+        for(auto &d:notes.list)d.draw(*p,notes.unit,14/transform().m11());
         if(!selectionBox)return;
         QRectF box=grip<0?selectionBox():original;
         if(box.isNull())return;

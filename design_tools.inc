@@ -76,6 +76,7 @@ void lockSelection(bool on){
 }
 void designTools(){
     auto *menu=menuBar()->addMenu("&Design");
+    menu->addAction("Precision drawing...",this,[this]{precisionDrawing();},QKeySequence("Ctrl+Alt+D"));
     menu->addAction("Sign designer...",this,[this]{signDesigner();},QKeySequence("Ctrl+Alt+S"));
     menu->addAction("New sign...",this,[this]{signDesigner(true);});
     auto *library=menu->addMenu("Shapes and symbols");

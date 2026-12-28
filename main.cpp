@@ -150,10 +150,12 @@ struct Studio:QMainWindow {
         });
         bool hasLines=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->centreline;});
         bool hasSigns=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->sign.active();});
+        bool measured=view.notes.active();
+        hasSigns=hasSigns||measured;
         hasLines=hasLines||hasSigns;
         typography=typography||hasLines;
         extended=extended||typography;
-        s<<quint32(hasSigns?0x43555407:hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        s<<quint32(measured?0x43555408:hasSigns?0x43555407:hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
@@ -162,6 +164,7 @@ struct Studio:QMainWindow {
         if(typography)for(auto *i:ordered)if(i->type.active())i->type.style.writeExtras(s);
         if(hasLines)for(auto *i:ordered)s<<i->centreline;
         if(hasSigns)for(auto *i:ordered)s<<i->sign;
+        if(measured)view.notes.write(s);
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -182,7 +185,7 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic<0x43555401||magic>0x43555407)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
+        if((magic<0x43555401||magic>0x43555408)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
         struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;signs::Object sign;QUuid batch;bool locked=false,centreline=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
@@ -218,6 +221,9 @@ struct Studio:QMainWindow {
             s>>o.sign;
             if(s.status()!=QDataStream::Ok||(o.sign.active()&&(o.centreline||o.type.active())))return warn("Damaged sign data"),false;
         }
+        precision::Notes notes;
+        if(magic>=0x43555408&&!notes.read(s))return warn("Damaged dimensions"),false;
+        view.setNotes(notes);
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
@@ -899,13 +905,34 @@ struct Studio:QMainWindow {
         }
         commit();
     }
+    void applyDrawing(precision::Dialog &dialog,Shape *target){
+        view.setNotes(dialog.drawing.notes);
+        if(target&&!dialog.replacement.isEmpty()){
+            target->setPath(dialog.replacement);target->setPos(0,0);
+        }
+        if(!dialog.added.isEmpty())scene.clearSelection();
+        for(auto &part:dialog.added)add(part.path,"Precision path",part.colour)->centreline=true;
+        commit();
+    }
+    void precisionDrawing(){
+        auto selected=items(true);
+        Shape *target=selected.size()==1?selected.first():nullptr;
+        int index=-1,count=0;
+        for(auto *item:items())if(item->isVisible()){
+            if(item==target&&!item->layered()&&!item->centreline)index=count;
+            count+=item->layered()?item->layers().size():1;
+        }
+        precision::Dialog dialog(visibleArt(),scene.sceneRect(),view.notes,view.guides,index,ink,this);
+        dialog.snap.setChecked(view.snapping);
+        if(dialog.exec()==QDialog::Accepted)applyDrawing(dialog,target);
+    }
     void workspaceTools(){
         view.snapSelection=[this]{snapGroup();};
         auto *position=new QLabel("X  0.00    Y  0.00 mm");
         position->setMinimumWidth(210);
         statusBar()->addPermanentWidget(position);
-        view.pointer=[position](QPointF pt){
-            position->setText(QString("X  %1    Y  %2 mm").arg(pt.x(),0,'f',2).arg(pt.y(),0,'f',2));
+        view.pointer=[this,position](QPointF pt){
+            position->setText(QString("X  %1    Y  %2").arg(precision::length(pt.x(),view.notes.unit),precision::length(pt.y(),view.notes.unit)));
         };
         auto *bar=addToolBar("Workspace");
         bar->setMovable(false);
@@ -945,7 +972,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1048,7 +1075,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1598,6 +1625,7 @@ int main(int argc,char **argv){
         #include "centre_tests.inc"
         #include "sign_tests.inc"
         #include "vinyl_tests.inc"
+        #include "precision_tests.inc"
         return 0;
     }
     desktop::Preferences startup;
