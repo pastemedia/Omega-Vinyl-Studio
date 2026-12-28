@@ -125,7 +125,7 @@ inline QStringList clusters(const QString &text){
 }
 // Shape entire lines first so contextual forms, bidi text and combining marks
 // retain the positions chosen by Qt's font engine.
-inline Result render(const Style &s){
+inline Result render(const Style &s,bool underline=false){
     Result result;
     result.object.style=s;
     auto fail=[&](QString message){result.error=message;return result;};
@@ -195,6 +195,12 @@ inline Result render(const Style &s){
             }
         }
         double advance=line.naturalTextWidth()*unit;
+        // Add the rule before warping so it follows the same baseline as the glyphs.
+        if(underline&&!row.isEmpty()&&advance>0){
+            QFontMetricsF metrics(font);
+            double weight=qMax(10.,metrics.lineWidth());
+            row.addRect(0,qMax(18.,metrics.underlinePos()),advance/unit,weight);
+        }
         advances<<advance;span=qMax(span,advance);
         rows<<QTransform::fromScale(unit,unit).map(row);
     }

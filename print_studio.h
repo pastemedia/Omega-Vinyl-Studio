@@ -1,5 +1,5 @@
 #pragma once
-#include "composition.h"
+#include "label_type_dialog.h"
 
 namespace printstudio {
 struct Canvas:QGraphicsView {
@@ -73,6 +73,7 @@ struct Dialog:QDialog {
     QDoubleSpinBox width,height,bleed,padding,x,y,size,angle;
     QCheckBox visible{"Visible"},locked{"Locked"};
     QLineEdit value;
+    QPushButton typography{"Typography..."};
     QSpinBox record;
     QPushButton undo{"Undo"},redo{"Redo"},next{"Arrange sheet..."},fields{"Field"},detach{"Clear CSV"};
     QLabel status;
@@ -97,21 +98,31 @@ struct Dialog:QDialog {
     void render(){
         view.proof=compose(d,csv,record.value()-1);
         auto &out=view.proof.label;
+        QString substitution;
         view.current=index();view.selected.clear();view.locked.clear();
         for(int i=0;i<d.layers.size();i++){
             auto &l=d.layers[i];
             if(l.locked)view.locked.insert(i);
+            if(l.visible&&l.type==Text&&l.font.enabled&&substitution.isEmpty()){
+                auto actual=QFontInfo(QFont(l.font.family)).family();
+                if(actual.compare(l.font.family,Qt::CaseInsensitive))
+                    substitution=QString("Layer %1 uses %2 in place of %3. Check fit.").arg(i+1).arg(actual,l.font.family);
+            }
             auto *item=layers.item(i);
             if(item->isSelected())view.selected.insert(i);
             QString name=l.type==Artwork?"Artwork":l.value;
+            name.replace('\n'," / ");
             item->setText(QString("%1    %2%3%4").arg(i+1).arg(name.left(24)).arg(l.locked?"   [locked]":"").arg(l.visible?"":"   [hidden]"));
         }
         auto rect=out.bounds.adjusted(-7,-7,7,7);
         if(view.sceneRect()!=rect){view.setSceneRect(rect);view.fit();}
+        typography.setEnabled(active().type==Text&&!active().locked);
         undo.setEnabled(!past.isEmpty());redo.setEnabled(!future.isEmpty());
         next.setEnabled(out.error.isEmpty());
-        status.setStyleSheet(out.error.isEmpty()?"color:#00695f;background:#dcf5ef;padding:7px;":"color:#903812;background:#ffe9d7;padding:7px;");
-        status.setText(out.error.isEmpty()?"Ready   /   Pink trim     •     Teal safe area":out.error);
+        status.setStyleSheet(out.error.isEmpty()&&substitution.isEmpty()?"color:#00695f;background:#dcf5ef;padding:7px;":"color:#903812;background:#ffe9d7;padding:7px;");
+        if(!out.error.isEmpty())status.setText(out.error);
+        else if(!substitution.isEmpty())status.setText(substitution);
+        else status.setText("Ready   /   Pink trim     •     Teal safe area");
         view.viewport()->update();
     }
     void sync(int i=-1){
@@ -196,6 +207,12 @@ struct Dialog:QDialog {
             cursor+=length(i)+(hi-lo-total)/(ids.size()-1);
         }
         sync();
+    }
+    void editType(){
+        if(active().locked||active().type!=Text)return;
+        TypeEditor editor(active(),csv,record.value()-1,d.colour,this);
+        if(editor.exec()!=QDialog::Accepted)return;
+        remember();active()=editor.draft;sync();
     }
     void saveProject(QString path){
         auto bytes=encode(d);
@@ -296,7 +313,9 @@ struct Dialog:QDialog {
         layers.setSelectionMode(QAbstractItemView::ExtendedSelection);layers.setMinimumHeight(96);layers.setMaximumHeight(132);
         form->addRow(&layers);form->addRow(&visible,&locked);
         section("03    SELECTED LAYER");
-        type.addItems({"Text","QR code","Code 128 B","EAN-13"});form->addRow("Type",&type);
+        type.addItems({"Text","QR code","Code 128 B","EAN-13"});auto *typeRow=new QHBoxLayout;
+        typeRow->addWidget(&type,1);typeRow->addWidget(&typography);form->addRow(typeRow);
+        connect(&typography,&QPushButton::clicked,this,[this]{editType();});
         auto *line=new QHBoxLayout;line->addWidget(&value,1);line->addWidget(&fields);value.setMaxLength(512);form->addRow(line);
         auto *menu=new QMenu(this);fields.setMenu(menu);
         connect(menu,&QMenu::aboutToShow,this,[this,menu]{

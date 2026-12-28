@@ -1,6 +1,7 @@
 #pragma once
 #include "sticker_dialog.h"
 #include "label_sheet.h"
+#include "label_type.h"
 namespace printstudio {
 enum Type { Text,QR,Barcode,Ean,Artwork };
 struct Layer {
@@ -10,6 +11,7 @@ struct Layer {
     double width=30,angle=0;
     bool locked=false,visible=true;
     sticker::Source asset;
+    LabelType font;
 };
 struct Design {
     double w=82,h=42,bleed=2,inset=3;
@@ -18,10 +20,11 @@ struct Design {
     QVector<Layer> layers{{Text,"OMEGA",{6,18},40},{QR,"OVS-0001",{49,6},30}};
 };
 inline QByteArray encode(const Design &d){
-    QJsonArray rows;
+    QJsonArray rows;bool styled=false;
     for(auto &l:d.layers){
         QJsonObject obj{{"type",l.type},{"value",l.value},{"x",l.at.x()},{"y",l.at.y()},
             {"width",l.width},{"angle",l.angle},{"locked",l.locked},{"visible",l.visible}};
+        if(l.font.enabled){obj["typography"]=l.font.json();styled=true;}
         if(!l.asset.image.isNull()){
             QBuffer buf;buf.open(QIODevice::WriteOnly);
             if(!l.asset.image.save(&buf,"PNG"))throw QString("Cannot embed image.");
@@ -40,7 +43,7 @@ inline QByteArray encode(const Design &d){
         }
         rows.append(obj);
     }
-    auto bytes=QJsonDocument(QJsonObject{{"format","OmegaLabel1"},{"width",d.w},{"height",d.h},
+    auto bytes=QJsonDocument(QJsonObject{{"format",styled?"OmegaLabel2":"OmegaLabel1"},{"width",d.w},{"height",d.h},
         {"bleed",d.bleed},{"safe",d.inset},{"shape",d.shape},{"background",d.colour.name()},{"layers",rows}}).toJson(QJsonDocument::Compact);
     if(bytes.size()>32000000)throw QString("Reduce the embedded artwork to save within 32 MB.");
     return bytes;
@@ -50,7 +53,7 @@ inline Design decode(QJSEngine &js,const QByteArray &bytes){
     if(bytes.size()>32000000)throw bad;
     auto root=QJsonDocument::fromJson(bytes).object();
     auto rows=root["layers"].toArray();
-    if(root["format"].toString()!="OmegaLabel1"||rows.isEmpty()||rows.size()>32)throw bad;
+    if((root["format"].toString()!="OmegaLabel1"&&root["format"].toString()!="OmegaLabel2")||rows.isEmpty()||rows.size()>32)throw bad;
     auto number=[&](QJsonValue value,double low,double high){
         double n=value.toDouble(low-1);
         if(!(n>=low&&n<=high))throw bad;
@@ -64,6 +67,7 @@ inline Design decode(QJSEngine &js,const QByteArray &bytes){
     qint64 pixels=0;int nodes=0;
     for(auto row:rows){
         auto o=row.toObject();Layer l;
+        if(o.contains("typography"))l.font=LabelType::read(o["typography"].toObject());
         l.type=int(number(o["type"],0,Artwork));l.value=o["value"].toString();
         if(l.value.size()>512||!o["visible"].isBool()||!o["locked"].isBool())throw bad;
         l.at={number(o["x"],-1000,1000),number(o["y"],-1000,1000)};
@@ -135,7 +139,10 @@ inline Proof compose(const Design &d,const layoutjob::Table &csv={},int record=0
             }else{
                 QString text=labelsheet::expand(l.value,csv,record,{});
                 if(text.trimmed().isEmpty())throw QString("Empty field.");
-                if(l.type==Text){
+                if(l.type==Text&&l.font.enabled){
+                    art=l.font.draw(text,l.width);
+                    local=material::bounds(art);
+                }else if(l.type==Text){
                     exporting::Page letters;
                     labelsheet::lettering(letters,text,{0,0,l.width,12},true,false);
                     auto path=letters.layers.first().path;local=path.boundingRect();

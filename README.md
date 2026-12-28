@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.1
+# Omega Vinyl Studio 4.2
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -10,7 +10,7 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
 
-## Print & Cut Studio in 4.1
+## Print & Cut Studio in 4.2
 
 Open **Design → Print & Cut Studio** to build a layered label and repeat it or merge a CSV. **Label Designer** below remains available for simpler grids and paired SVG exports.
 
@@ -22,10 +22,21 @@ Open **Design → Print & Cut Studio** to build a layered label and repeat it or
 4. Choose **Arrange sheet** to position copies, set spacing between bleed edges and adjust the three registration crosses with **Mark inset**. Check the cut overlay and export the PDF. Keep the dialog open and leave the layout unchanged. Save the design separately with **Save as**. Sheet and calibration settings belong to the current job.
 5. Print at actual size, scan a sample and load the sheet. Choose **Calibrate from printed marks**. Set the cutter origin at the bottom left. Measure A (top left beside the dot), B (top right) and C (bottom left) in cutter coordinates, X right and Y up. Review the correction, confirm and preview the contour job. Re-measure after changing paper or reloading. This is manual registration. The correction adjusts cutter paths only. Test with a pen or scrap before production.
 
+### Label typography
+
+Select an unlocked text layer and click **Typography**. Edit the text or insert CSV fields, choose an installed scalable font and inspect the live preview. The preview shows the current record and actual printed dimensions including effects. **Apply typography** commits one undoable change. **Cancel** leaves the layer unchanged.
+
+![Label typography](docs/typography.png)
+
+- Choose **Straight** for up to 16 lines and 512 characters. Align shorter lines left, centre or right within the block. Adjust letter spacing and line spacing. Use **Arch**, **Reverse arch** or **Circle** with one line. Arch radius changes the curvature. Circle fits the text around one revolution.
+- Choose bold, italic or underline and select separate text, edge and shadow colours. Increase outline width to show the edge. Set shadow X and Y to zero to remove the shadow. Percentages are relative to the font size before fitting. Positive shadow offsets move right and down.
+- Width and height are maximum dimensions in millimetres. The whole block scales proportionally including outlines and shadows. Review placement on the label after applying, then use **Arrange sheet** to check every CSV record. The cut surrounds the text block and effects without tracing individual letters.
+- Existing v4.1 projects retain their original text layout until typography is applied. Projects with styled text require v4.2 or later. Install the same fonts when moving projects between computers. The status bar warns when Qt substitutes a different family. Font files are not embedded in projects. Exported PDFs use vector outlines.
+
 ### Layers and editable projects
 
 - Use **+ Text**, **+ Code**, **+ Image** or **+ Canvas** for up to 32 independent layers. Keep the combined artwork within 24 megapixels and 40,000 vector points. Raster images are embedded as PNG. Closed vector art remains vector.
-- Select a layer in the list or on the label. Drag the square to change width, the circle to rotate, or enter precise values. X and Y locate the top left of the rotated bounding box. Text fits the specified maximum width and a 12 mm height limit. Visible bounding boxes must stay inside the safe area without overlap.
+- Select a layer in the list or on the label. Drag the square to change width, the circle to rotate, or enter precise values. X and Y locate the top left of the rotated bounding box. Text fits the specified maximum width and defaults to a 12 mm height limit. Visible bounding boxes must stay inside the safe area without overlap.
 - Ctrl-click multiple layers to align their edges or centres. **Space X** and **Space Y** distribute at least three elements with equal gaps across their current span. Hidden and locked layers are skipped. Hidden layers stay out of both print and cut output. Use **Undo** and **Redo** to restore edits.
 - **Save as** writes an editable `.ovlabel` file up to 32 MB. **Open** restores artwork, layer settings, field patterns and trim. Save before closing. CSV contents are separate and must be reimported.
 
@@ -172,7 +183,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
