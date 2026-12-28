@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.2
+# Omega Vinyl Studio 4.3
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Shape & Vector Studio in 4.3
+
+Open **Design → Shape & Vector Studio** to build artwork for the vinyl canvas. From **Print & Cut Studio**, use **+ Shapes** for a new vector layer or **Edit shapes** on an unlocked vector layer, including artwork reopened from an `.ovlabel` file.
+
+![Shape and Vector Studio](docs/shape-studio.png)
+
+- Drag to draw rectangles, ellipses, polygons and stars. The white drawing area is 160 × 110 mm with grid lines every 10 mm. Use **Snap 1 mm**, hold Alt to bypass snapping, or hold Shift to draw equal width and height. Wheel to zoom and use **Fit** to see the complete design.
+- Adjust the corner radius, side count or star inner radius while the primitive is selected. Radii are capped at half the shorter side. **Fill colour** changes selected artwork in Select mode and sets the next colour in drawing modes.
+- **Freehand** smooths a stroke. Turn off **Close freehand** for open lines. **Bézier pen** accepts clicks for corners and drags for tangents. **Nodes** edits one selected path, including anchors, segments and curve handles.
+- Ctrl-click shapes or rows to select several paths. **Weld** joins the filled areas. **Intersect** retains their common area. **Subtract** removes higher numbered shapes from the lowest numbered selection. **Exclude** removes areas covered an even number of times. The result uses the lowest numbered selection's colour. Boolean operations require closed shapes.
+- Enter a positive contour distance to expand, or a negative distance to inset. Inspect the pink preview. Choose round, bevel or mitre joins. **Apply offset** replaces the selection unless **Keep original** is ticked. Reset the distance to zero to dismiss the preview.
+- **Save selection** stores a reusable vector preset in the local shape library. **Add preset** places a copy. **Insert artwork** sends the entire drawing to the canvas as grouped paths when it contains multiple objects. Ungroup to edit individual paths. Print & Cut accepts closed artwork and fits it to the layer width. Saved artwork keeps paths and colours. Primitive controls are available during drawing, with node editing available after reopening.
 
 ## Print & Cut Studio in 4.2
 
@@ -183,7 +196,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

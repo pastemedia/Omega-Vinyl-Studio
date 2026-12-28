@@ -92,6 +92,7 @@ struct Canvas:QGraphicsView {
 };
 #include "node_editor.h"
 #include "bezier_pen.h"
+#include "shape_studio.h"
 #include "shape_builder.h"
 #include "stencil.h"
 #include "rhinestones.h"
@@ -1016,7 +1017,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 4.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1121,7 +1122,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   4.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1725,6 +1726,7 @@ int main(int argc,char **argv){
         #include "label_tests.inc"
         #include "print_studio_tests.inc"
         #include "label_type_tests.inc"
+        #include "shape_studio_tests.inc"
         #include "trace_tests.inc"
         #include "export_tests.inc"
         #include "layout_tests.inc"

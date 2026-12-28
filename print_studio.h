@@ -84,6 +84,7 @@ struct Dialog:QDialog {
     }
     QRectF originalBox;
     std::function<void(const sticker::Source&)> arrange;
+    std::function<material::Art(const material::Art&)> drawShapes;
     int index()const{return qMax(0,layers.currentRow());}
     Layer &active(){return d.layers[index()];}
     void remember(){
@@ -116,7 +117,9 @@ struct Dialog:QDialog {
         }
         auto rect=out.bounds.adjusted(-7,-7,7,7);
         if(view.sceneRect()!=rect){view.setSceneRect(rect);view.fit();}
-        typography.setEnabled(active().type==Text&&!active().locked);
+        typography.setText(active().type==Artwork?"Edit shapes...":"Typography...");
+        typography.setEnabled(!active().locked&&(active().type==Text||
+            (active().type==Artwork&&!active().asset.art.isEmpty()&&bool(drawShapes))));
         undo.setEnabled(!past.isEmpty());redo.setEnabled(!future.isEmpty());
         next.setEnabled(out.error.isEmpty());
         status.setStyleSheet(out.error.isEmpty()&&substitution.isEmpty()?"color:#00695f;background:#dcf5ef;padding:7px;":"color:#903812;background:#ffe9d7;padding:7px;");
@@ -256,6 +259,11 @@ struct Dialog:QDialog {
         undo.setShortcut(QKeySequence::Undo);redo.setShortcut(QKeySequence::Redo);
         connect(&undo,&QPushButton::clicked,this,[this]{history(false);});
         connect(&redo,&QPushButton::clicked,this,[this]{history(true);});
+        button(top,"+ Shapes...",[this]{
+            if(!drawShapes)return;
+            auto art=drawShapes({});if(art.isEmpty())return;
+            Layer l{Artwork,"",{6,6},18};l.asset=sticker::vectors(art);append(l);
+        });
         top->addStretch();
         button(top,"Import CSV...",[this]{
             QFile file(QFileDialog::getOpenFileName(this,"UTF-8 records",{},"CSV (*.csv)"));
@@ -315,7 +323,20 @@ struct Dialog:QDialog {
         section("03    SELECTED LAYER");
         type.addItems({"Text","QR code","Code 128 B","EAN-13"});auto *typeRow=new QHBoxLayout;
         typeRow->addWidget(&type,1);typeRow->addWidget(&typography);form->addRow(typeRow);
-        connect(&typography,&QPushButton::clicked,this,[this]{editType();});
+        connect(&typography,&QPushButton::clicked,this,[this]{
+            if(active().type!=Artwork){editType();return;}
+            if(!drawShapes||active().locked)return;
+            auto art=drawShapes(active().asset.art);
+            if(art.isEmpty())return;
+            auto asset=sticker::vectors(art);
+            int nodes=0;
+            for(int i=0;i<d.layers.size();++i){
+                const auto &parts=i==index()?asset.art:d.layers[i].asset.art;
+                for(auto &part:parts)nodes+=part.path.elementCount();
+            }
+            if(nodes>40000){QMessageBox::warning(this,"Artwork","Use up to 40,000 vector points in total.");return;}
+            remember();active().asset=asset;sync();
+        });
         auto *line=new QHBoxLayout;line->addWidget(&value,1);line->addWidget(&fields);value.setMaxLength(512);form->addRow(line);
         auto *menu=new QMenu(this);fields.setMenu(menu);
         connect(menu,&QMenu::aboutToShow,this,[this,menu]{

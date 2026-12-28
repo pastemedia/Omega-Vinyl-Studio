@@ -104,8 +104,37 @@ void lockSelection(bool on){
     commit();
 }
 #include "symbol_tools.inc"
+material::Art shapeStudio(QWidget *owner,bool forLabel=false,material::Art source={}){
+    ensureSymbols();
+    shapestudio::Dialog editor(*symbolsPanel,owner);
+    if(!source.isEmpty()){
+        auto shift=editor.board.page.center()-symbols::boundsOf(source).center();
+        for(auto &part:source)part.path.translate(shift);
+        editor.board.insert(source);editor.board.past.clear();editor.refresh();
+        editor.finish.setText("Update artwork");
+    }
+    editor.editNodes=[&editor](QPainterPath &p,QVector<QPainterPath> &pieces){
+        return nodes::edit(&editor,p,pieces);
+    };
+    editor.validate=[this,forLabel](const material::Art &art){
+        if(forLabel){
+            auto source=sticker::vectors(art);
+            if(!source.error.isEmpty())throw source.error;
+        }else{
+            auto b=symbols::boundsOf(art);
+            if(b.width()>scene.sceneRect().width()||b.height()>scene.sceneRect().height())
+                throw QString("Artwork exceeds the current sheet dimensions.");
+        }
+    };
+    if(editor.exec()!=QDialog::Accepted)return {};
+    return editor.board.model.art();
+}
 void designTools(){
     auto *menu=menuBar()->addMenu("&Design");
+    menu->addAction("Shape && Vector Studio...",this,[this]{
+        auto art=shapeStudio(this);
+        if(!art.isEmpty())placeSymbol(art,"Vector artwork",view.mapToScene(view.viewport()->rect().center()));
+    });
     menu->addAction("Precision drawing...",this,[this]{precisionDrawing();},QKeySequence("Ctrl+Alt+D"));
     menu->addAction("Sign designer...",this,[this]{signDesigner();},QKeySequence("Ctrl+Alt+S"));
     menu->addAction("New sign...",this,[this]{signDesigner(true);});
@@ -126,6 +155,7 @@ void designTools(){
     menu->addAction("Shadow...",this,[this]{effects(1);});
     menu->addAction("Print && Cut Studio...",this,[this]{
         printstudio::Dialog designer(js,visibleArt(),this);
+        designer.drawShapes=[this,&designer](const material::Art &source){return shapeStudio(&designer,true,source);};
         designer.arrange=[this](const sticker::Source &label){printCut(&label);};
         designer.exec();
     });

@@ -16,7 +16,7 @@ void placeSymbol(material::Art art,QString name,QPointF centre){
     }
     busy=false;commit();
 }
-void openSymbols(QString file={}){
+void ensureSymbols(QString file={}){
     if(!symbolsPanel){
         symbolsPanel=new symbols::Library(file.isEmpty()?desktop::folder()+"/symbols.ini":file,this);
         symbolsPanel->selection=[this]{return visibleArt(true);};
@@ -30,5 +30,8 @@ void openSymbols(QString file={}){
             if(auto *e=symbolsPanel->current())placeSymbol(symbolsPanel->prepared(),e->name,centre);
         };
     }
+}
+void openSymbols(QString file={}){
+    ensureSymbols(file);
     symbolsPanel->draw();symbolsPanel->show();symbolsPanel->raise();symbolsPanel->activateWindow();
 }
