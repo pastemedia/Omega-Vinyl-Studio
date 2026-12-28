@@ -8,6 +8,8 @@ namespace sticker {
 struct Source {
     material::Art art;
     QImage image;
+    QRectF imageBox;
+    material::Art background;
     QRectF bounds;
     QPainterPath silhouette;
     QString error;
@@ -153,6 +155,11 @@ inline QPainterPath crosses(const Sheet &s){
     marks.addEllipse(s.marks[0]+QPointF(2.5,2.5),.6,.6);
     return marks;
 }
+inline void paintSource(QPainter &p,const Source &source){
+    for(const auto &part:source.background)p.fillPath(part.path,part.colour);
+    if(!source.image.isNull())p.drawImage(source.imageBox.isEmpty()?source.bounds:source.imageBox,source.image);
+    for(const auto &part:source.art)p.fillPath(part.path,part.colour);
+}
 inline void printLayer(QPainter &p,const Source &source,const Sheet &sheet){
     p.save();
     p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
@@ -160,8 +167,7 @@ inline void printLayer(QPainter &p,const Source &source,const Sheet &sheet){
     for(auto t:sheet.copies){
         p.save();
         p.setWorldTransform(t,true);
-        if(!source.image.isNull())p.drawImage(source.bounds,source.image);
-        else for(const auto &part:source.art)p.fillPath(part.path,part.colour);
+        paintSource(p,source);
         p.restore();
     }
     p.setPen(QPen(Qt::black,.35));p.setBrush(Qt::NoBrush);p.drawPath(crosses(sheet));

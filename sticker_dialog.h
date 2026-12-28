@@ -49,8 +49,8 @@ struct Dialog:QDialog {
     std::function<void(const QPainterPath&,QSizeF)> output;
     bool resetting=false;
 
-    Dialog(QJSEngine &engine,const material::Art &art,QSizeF media,QWidget *parent)
-        :QDialog(parent),js(engine),original(vectors(art)),source(original){
+    Dialog(QJSEngine &engine,const material::Art &art,QSizeF media,QWidget *parent,const Source *label=nullptr)
+        :QDialog(parent),js(engine),original(label?*label:vectors(art)),source(original){
         setWindowTitle("Print and contour cut   /   Omega Vinyl Studio");resize(1020,710);
         auto *grid=new QGridLayout(this);
         grid->setColumnStretch(0,1);grid->setRowStretch(1,1);
@@ -160,7 +160,67 @@ struct Dialog:QDialog {
             if(output&&correction.error.isEmpty()&&sheet.error.isEmpty())
                 output(correction.transform.map(sheet.contour),sheet.settings.paper);
         });
+        if(label){
+            load->hide();canvas->hide();holes.hide();white.hide();
+            width.setEnabled(false);shape.setEnabled(false);offset.setValue(0);offset.setEnabled(false);
+            shape.setItemText(0,"Studio trim");fill.setChecked(true);
+            top->insertWidget(0,new QLabel("Print & Cut Studio   /   Repeat label"));
+        }
+        auto *wizard=new QPushButton("Calibrate from printed marks...");
+        top->insertWidget(top->count()-1,wizard);
+        connect(wizard,&QPushButton::clicked,this,[this]{
+            refresh();
+            if(!sheet.error.isEmpty()){QMessageBox::warning(this,"Calibration",sheet.error);return;}
+            calibrate();
+        });
         refresh(true);
+    }
+    void calibrate(){
+        QWizard wizard(this);
+        wizard.setWindowTitle("Print calibration");
+        wizard.setWizardStyle(QWizard::ModernStyle);
+        auto *first=new QWizardPage;
+        first->setTitle("Print and load the sheet");
+        auto *instructions=new QLabel("Export the PDF and print at 100% with scaling disabled. Load the sheet squarely. Set the cutter origin at the bottom left. Measure each cross centre in millimetres, with X increasing right and Y increasing up.");
+        instructions->setWordWrap(true);
+        (new QVBoxLayout(first))->addWidget(instructions);wizard.addPage(first);
+        auto *second=new QWizardPage;
+        second->setTitle("Enter the three measured positions");
+        auto *form=new QFormLayout(second);
+        QDoubleSpinBox pos[6];
+        for(int i=0;i<3;i++){
+            auto *row=new QHBoxLayout;
+            for(int j=2*i;j<2*i+2;j++){
+                pos[j].setRange(0,3000);pos[j].setValue(coords[j].value());
+                pos[j].setPrefix(j%2?"Y  ":"X  ");row->addWidget(&pos[j]);
+            }
+            form->addRow(QStringList{"A   Top left (dot)","B   Top right","C   Bottom left"}.at(i),row);
+        }
+        wizard.addPage(second);
+        auto *review=new QWidget;
+        auto *report=new QLabel;report->setWordWrap(true);
+        auto *ok=new QCheckBox("I checked the measurements against the printed sheet");
+        auto *column=new QVBoxLayout(review);column->addWidget(report);column->addWidget(ok);
+        struct Confirmation:QWizardPage {
+            void require(QCheckBox *box){registerField("verified*",box);}
+        };
+        auto *last=new Confirmation;
+        auto *content=new QVBoxLayout(last);content->addWidget(review);
+        last->setTitle("Review cutter correction");last->require(ok);
+        int end=wizard.addPage(last);
+        connect(&wizard,&QWizard::currentIdChanged,&wizard,[&](int id){
+            if(id!=end)return;
+            Marks m;
+            for(int i=0;i<3;i++)m[i]={pos[i*2].value(),pos[i*2+1].value()};
+            auto a=align(sheet,m);
+            ok->setChecked(false);ok->setEnabled(a.error.isEmpty());
+            report->setText(a.error.isEmpty()?QString("X scale %1%    Y scale %2%    Rotation %3° clockwise. Only the cutting paths will change. Print a new sheet if you change the layout.")
+                .arg(a.sx*100,0,'f',2).arg(a.sy*100,0,'f',2).arg(a.angle,0,'f',2):a.error);
+        });
+        if(wizard.exec()!=QDialog::Accepted)return;
+        resetting=true;
+        for(int i=0;i<6;i++)coords[i].setValue(pos[i].value());
+        resetting=false;manual.setChecked(true);updateAlignment();
     }
     void schedule(){timer.start(150);save.setEnabled(false);preview.setEnabled(false);}
     void refresh(bool resetPoints=false){

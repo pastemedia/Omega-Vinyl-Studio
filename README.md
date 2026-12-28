@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.9
+# Omega Vinyl Studio 4.0
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Print & Cut Studio in 4.0
+
+Open **Design → Print & Cut Studio** for a sheet of identical labels. For variable CSV records, use **Label Designer** below.
+
+![Print and Cut Studio](docs/print-studio.png)
+
+1. Set the trim size, safe inset and background bleed in millimetres. The default 82 × 42 mm label with 2 mm bleed fits ten copies on A4. Pink shows the cut, teal marks the safe area and blue indicates the selected element. Guides stay off the print.
+2. Choose **Image** for a PNG, JPEG or BMP up to 24 megapixels or **Use canvas** for visible closed vector artwork. A transparent PNG is best for silhouette cutting. Opaque white counts as artwork. Set a heading and optional QR, Code 128 B or EAN-13 value. Drag the artwork, heading or symbol, or set its X, Y and width in **Position**. Coordinates start at the top left of the label.
+3. **Artwork contours** follows the logo silhouette and wraps the heading and symbol in protective rectangles. The safe inset becomes the outer offset. Separated elements can produce multiple cuts. Use rectangle or rounded rectangle for a single label. Bleed extends the background colour beyond trim. Inspect narrow gaps and small features before cutting.
+4. Choose **Arrange sheet** to position copies, set spacing between bleed edges and adjust the three registration crosses with **Mark inset**. Check the cut overlay and export the PDF. Keep the dialog open and leave the layout unchanged. The composition is session-only.
+5. Print at actual size, scan a sample and load the sheet. Choose **Calibrate from printed marks**. Set the cutter origin at the bottom left. Measure A (top left beside the dot), B (top right) and C (bottom left) in cutter coordinates, X right and Y up. Review the correction, confirm and preview the contour job. Re-measure after changing paper or reloading. This is manual registration. The correction adjusts cutter paths only. Test with a pen or scrap before production.
 
 ## Label Designer in 3.9
 
@@ -147,7 +159,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

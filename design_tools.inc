@@ -124,6 +124,11 @@ void designTools(){
     menu->addAction("Text along path...",this,[this]{editText(true);});
     menu->addAction("Outline...",this,[this]{effects(0);});
     menu->addAction("Shadow...",this,[this]{effects(1);});
+    menu->addAction("Print && Cut Studio...",this,[this]{
+        printstudio::Dialog designer(js,visibleArt(),this);
+        designer.arrange=[this](const sticker::Source &label){printCut(&label);};
+        designer.exec();
+    });
     menu->addAction("Label Designer...",this,[this]{labelDesigner();});
     menu->addAction("QR Code and Barcode Studio...",this,[this]{codeStudio();});
     menu->addAction("Photo Halftone...",this,[this]{photoHalftone();});
