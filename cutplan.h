@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <QtWidgets>
 #include <QJSValue>
 #include <algorithm>
@@ -67,9 +68,42 @@ struct Plan {
         }
         return distance;
     }
-    bool optimize(){
-        if(paths.size()>2000)return false;
+    // Only lifted-tool moves change with path order. Positive scene Y rewinds stock.
+    double rewind(const QVector<int> &sequence) const{
+        double y=height,mm=0;
+        for(int i:sequence){
+            mm+=qMax(0.,paths[i].points.first().y()-y);
+            y=paths[i].points.last().y();
+        }
+        return mm;
+    }
+    bool canSwap(int row,int next)const{
+        if(row<0||row>=order.size()||next<0||next>=order.size()||qAbs(row-next)!=1)return false;
+        const auto &a=paths[order[row]],&b=paths[order[next]];
+        return a.kind=="Art"&&b.kind=="Art"&&!a.box.intersects(b.box);
+    }
+    bool optimize(bool roll=false){
+        if(paths.size()>2000||order.isEmpty())return false;
+        if(!roll)return reorder(false,false);
+        // A nearby enclosing contour can pull a nearest-first route ahead a
+        // whole row. Also try a forward sweep with the same dependency rules.
+        Plan sweep=*this;
+        bool changed=reorder(true,false);
+        if(sweep.reorder(true,true)){
+            double delta=sweep.rewind(sweep.order)-rewind(order);
+            if(delta<-1e-6||(qAbs(delta)<=1e-6&&travel(sweep.order)<travel(order))){
+                order=sweep.order;
+                return true;
+            }
+        }
+        return changed;
+    }
+private:
+    bool reorder(bool roll,bool forward){
         QVector<int> pending(paths.size()),candidate,finish;
+        auto cost=[roll](QPointF a,QPointF b){
+            return QLineF(a,b).length()+(roll?4*qMax(0.,b.y()-a.y()):0.);
+        };
         // Preserve the original small-first order wherever bounds overlap.
         for(int i=0;i<paths.size();++i){
             if(paths[i].kind!="Art"){finish<<i;pending[i]=-1;continue;}
@@ -80,7 +114,13 @@ struct Plan {
         while(candidate.size()+finish.size()<paths.size()){
             int best=-1;double minimum=std::numeric_limits<double>::infinity();
             for(int i=0;i<paths.size();++i)if(!pending[i]){
-                auto d=QLineF(last,paths[i].points.first()).length();
+                const auto &start=paths[i].points.first();
+                double d=cost(last,start);
+                if(forward&&best>=0){
+                    double y=paths[best].points.first().y();
+                    if(start.y()<y)continue;
+                    if(start.y()>y)minimum=std::numeric_limits<double>::infinity();
+                }
                 if(d<minimum){best=i;minimum=d;}
             }
             if(best<0)return false;
@@ -99,15 +139,18 @@ struct Plan {
                 if(paths[candidate[i]].box.intersects(paths[candidate[i+1]].box))continue;
                 auto from=i?paths[candidate[i-1]].points.last():QPointF(0,height);
                 auto distance=[&](const QPolygonF &x,const QPolygonF &y){
-                    double cost=QLineF(from,x.first()).length()+QLineF(x.last(),y.first()).length();
-                    if(i+2<candidate.size())cost+=QLineF(y.last(),paths[candidate[i+2]].points.first()).length();
-                    return cost;
+                    double total=cost(from,x.first())+cost(x.last(),y.first());
+                    if(i+2<candidate.size())total+=cost(y.last(),paths[candidate[i+2]].points.first());
+                    return total;
                 };
                 if(distance(b,a)+1e-7<distance(a,b)){candidate.swapItemsAt(i,i+1);improved=true;}
             }
             if(!improved)break;
         }
-        if(travel(candidate)>=travel(order))return false;
+        if(roll){
+            double saved=rewind(order)-rewind(candidate);
+            if(saved<=1e-6||travel(candidate)-travel(order)>4*saved)return false;
+        }else if(travel(candidate)>=travel(order))return false;
         order=candidate;return true;
     }
 };
@@ -119,11 +162,20 @@ struct Preview:QWidget {
     const Plan original;
     SmartCut audit;
     QCheckBox trim{"Cut shared edges once"};
-    QSpinBox cutRate,travelRate,liftTime;
+    QSpinBox cutRate,travelRate,liftTime,turnTime;
+    QDoubleSpinBox rewindLimit;
+    QLabel tracking;
+    bool blocked=false;
     QLabel savings,warning;
     void compare(){
         Motion before(original,passes.value()),after(plan,passes.value());
-        auto duration=[&](const Motion &m){return m.seconds(cutRate.value(),travelRate.value(),liftTime.value());};
+        auto duration=[&](const Motion &m){return m.seconds(cutRate.value(),travelRate.value(),liftTime.value(),turnTime.value());};
+        blocked=rewindLimit.value()>0&&after.reverse>rewindLimit.value()+1e-7;
+        tracking.setStyleSheet(blocked?"background:#ffebed;color:#99233e;padding:6px;font-weight:bold;":
+                                         "background:#eaf1fa;color:#18364d;padding:6px;font-weight:bold;");
+        tracking.setText(QString("%1Reverse feed %2 → %3 mm    /    Tool up %4 mm    /    Cutting %5 mm")
+            .arg(blocked?"OUTPUT BLOCKED    /    ":"").arg(before.reverse,0,'f',2).arg(after.reverse,0,'f',2)
+            .arg(after.upReverse,0,'f',2).arg(after.reverse-after.upReverse,0,'f',2));
         double delta=duration(before)-duration(after);
         savings.setText(QString("Cut %1 → %2 mm     Travel %3 → %4 mm     Estimate %5 → %6 s     %7 %8 s")
             .arg(before.cut,0,'f',1).arg(after.cut,0,'f',1).arg(before.travel,0,'f',1).arg(after.travel,0,'f',1)
@@ -215,6 +267,8 @@ struct Preview:QWidget {
             connect(&box,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{compare();});
         };
         rate(cutRate,"Cut",100,1," mm/s");rate(travelRate,"Travel",300,1," mm/s");rate(liftTime,"Lift cycle",150,0," ms");
+        rate(turnTime,"90° turn",15,0," ms");
+        turnTime.setToolTip("Estimated delay per 90 degrees of tool-down direction change. Set zero for distance-only timing.");
         rates->addStretch();rates->addWidget(new QLabel("Estimate only"));
         layout->addLayout(rates);
         if(fixed)for(int i=0;i<rates->count();++i)if(auto *w=rates->itemAt(i)->widget())w->hide();
@@ -244,6 +298,9 @@ struct Preview:QWidget {
                 connect(button,&QPushButton::clicked,this,[this,delta]{
                     int row=list.currentRow(),to=row+delta;
                     if(row<0||to<0||to>=plan.order.size())return;
+                    if(!plan.canSwap(row,to)){
+                        status.setText("Order locked for overlapping artwork and finishing cuts.");return;
+                    }
                     plan.order.swapItemsAt(row,to);rebuild(to);
                     status.setText("Manual order. Check inner cuts before outer cuts.");
                 });
@@ -255,13 +312,20 @@ struct Preview:QWidget {
                 bool changed=plan.optimize();rebuild();
                 status.setText(changed?"Shorter route applied.":"No shorter safe route found.");
             });
+            auto *feed=new QPushButton("Reduce reverse feed");side->addWidget(feed);
+            feed->setEnabled(plan.paths.size()<=2000);feed->setObjectName("reduceRewind");
+            feed->setToolTip("Prioritize forward progression. Can add sideways travel. Review the new estimate.");
+            connect(feed,&QPushButton::clicked,this,[this]{
+                bool changed=plan.optimize(true);rebuild();
+                status.setText(changed?"Less reverse feed. Check travel and time.":"No better feed order found.");
+            });
             auto *reset=new QPushButton("Reset order");side->addWidget(reset);
             connect(reset,&QPushButton::clicked,this,[this]{
                 std::sort(plan.order.begin(),plan.order.end());rebuild();status.clear();
             });
-            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt](bool on){
+            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt,feed](bool on){
                 plan=on?audit.reduced:original;
-                opt->setEnabled(plan.paths.size()<=2000);
+                opt->setEnabled(plan.paths.size()<=2000);feed->setEnabled(opt->isEnabled());
                 status.clear();rebuild();
                 warning.setStyleSheet(on?"background:#e1f5f1;color:#08584e;padding:5px;":"background:#ffebed;color:#99233e;padding:5px;");
                 warning.setText(on?QString("Removed %1 mm per pass. Review open ends before cutting.").arg(audit.repeated,0,'f',2):
@@ -275,6 +339,12 @@ struct Preview:QWidget {
             });
         }
         if(!fixed){
+            rewindLimit.setRange(0,1000000);rewindLimit.setSuffix(" mm");rewindLimit.setSpecialValueText("Off");
+            rewindLimit.setToolTip("Maximum cumulative reverse Y movement across the entire preview, including every pass.");
+            rewindLimit.setKeyboardTracking(false);
+            auto *limits=new QHBoxLayout;limits->addWidget(&tracking,1);limits->addWidget(new QLabel("Reverse limit"));
+            limits->addWidget(&rewindLimit);layout->addLayout(limits);
+            connect(&rewindLimit,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{compare();});
             savings.setStyleSheet("background:#e1f5f1;color:#08584e;padding:6px;font-weight:bold;");
             layout->addWidget(&savings);
         }

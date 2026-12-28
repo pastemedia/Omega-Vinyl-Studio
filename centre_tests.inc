@@ -68,12 +68,16 @@
                     view->stage({32,35});place->setChecked(true);margin->setValue(10);
                     app.processEvents();
                     if(app.arguments().contains("--capture"))dialog->grab().save("console50.png");
+                    auto *fine=dialog->findChild<QCheckBox*>("fineDetail");
+                    if(!fine){button=false;dialog->reject();return;}
+                    fine->setChecked(true);
                     margin->setValue(45);
                     for(auto *b:dialog->findChildren<QPushButton*>())
                         if(b->text()=="Simulate and review..."&&b->isEnabled())button=false;
                     margin->setValue(10);
                     auto *tool=dialog->findChild<QComboBox*>("outputTool");
                     if(tool)tool->setCurrentIndex(1);
+                    if(fine->isEnabled())button=false;
                     bool penReady=false;
                     for(auto *b:dialog->findChildren<QPushButton*>())
                         if(b->text()=="Review pen plot..."&&b->isEnabled())penReady=true;

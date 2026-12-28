@@ -690,7 +690,7 @@ struct Studio:QMainWindow {
         }
         return art;
     }
-    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false,const cutter::Profile *overrides=nullptr,double weedMM=-1,bool splitWeed=false){
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false,const cutter::Profile *overrides=nullptr,double weedMM=-1,bool splitWeed=false,bool fine=false){
         QVariantList input,enabled;
         for(const auto &part:art){
             for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
@@ -701,6 +701,7 @@ struct Studio:QMainWindow {
             }
         }
         auto opts=(pen?penProfile():overrides?*overrides:jobProfile()).options();
+        opts["fine"]=fine&&!pen;
         opts["lastBox"]=lastBox;
         opts["lines"]=!pen&&(weedMM<0?lines->isChecked():splitWeed)&&printWidth<=0;
         if(weedMM>0)opts["weedMM"]=weedMM;
@@ -890,6 +891,7 @@ struct Studio:QMainWindow {
         auto output=[&]{return profile.driver.encode(plan.output(sim.passes.value()),width,jobHeight);};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
         auto button=[&](QString title,auto fn){connect(bar->addButton(title,QDialogButtonBox::ActionRole),&QPushButton::clicked,&dialog,[&,title,fn]{
+            if(title!="Close"&&sim.blocked)return warn("Reverse feed exceeds the preview limit. Change order, reduce passes or split the job.");
             if(title!="Close"&&profile.wire(output()).isEmpty())return warn("Output blocked. A path collapses or exceeds the sheet at this resolution. Check the profile, artwork and margins.");
             fn();
         });};
@@ -918,7 +920,7 @@ struct Studio:QMainWindow {
             sim.screen.fitInView(test?QRectF(0,printWidth>0?0:jobHeight-span,span,printWidth>0?jobHeight:span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
         });
         if(dialog.exec()==QDialog::Accepted){
-            if(profile.wire(output()).isEmpty())return warn("Invalid device output.");
+            if(sim.blocked||profile.wire(output()).isEmpty())return warn("Output blocked. Review reverse feed and device limits.");
             if(pen)transmit(output(),profile,false,sim.passes.value(),nullptr,0,false,{},true);
             else if(test)transmit(output(),profile,true,sim.passes.value());
             else{auto job=queuedJob();cuttingManager(this,&job,true);}
@@ -1068,7 +1070,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 5.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 5.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1190,7 +1192,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   5.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   5.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

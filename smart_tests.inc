@@ -39,3 +39,39 @@
     cutting::SmartCut split(segments);
     if(split.reduced.paths.size()!=5||split.repeated!=20||cutting::Motion(split.reduced,1).cut!=50)return 348;
 }
+{
+    auto output=js.evaluate("prepare([[[6,5],[10,5],[10,9],[6,9],[6,5]],[[5,4],[12,4],[12,11],[5,11],[5,4]],[[10,75],[20,75],[20,85],[10,85],[10,75]],[[7,45],[19,45],[19,57],[7,57],[7,45]]],30,100,1,0,false,false,40,null,{offset:.25,fine:true})");
+    if(output.isError())return 850;
+    cutting::Plan plan(output,100);
+    if(plan.canSwap(0,1)||!plan.canSwap(1,2))return 851;
+    auto raw=plan.output(1);
+    cutting::Preview sim(plan,30,false);
+    auto before=cutting::Motion(plan,1);
+    sim.rewindLimit.setValue(60);
+    if(!sim.blocked||before.upReverse<60)return 852;
+    sim.findChild<QPushButton*>("reduceRewind")->click();
+    auto after=cutting::Motion(plan,1);
+    if(sim.blocked||after.upReverse>=before.upReverse||plan.order.indexOf(0)>plan.order.indexOf(1))return 853;
+    for(auto path:plan.paths)if(!plan.output(1).contains(path.code))return 854;
+    if(raw==plan.output(1)||after.seconds(100,300,150,20)<=after.seconds(100,300,150,0))return 855;
+    sim.passes.setValue(2);
+    if(!sim.blocked||cutting::Motion(plan,2).reverse<=after.reverse)return 856;
+    auto line=js.evaluate("prepare([[[1,90],[1,30],[6,30]]],30,100,1,0,false,false,40)");
+    cutting::Plan straight(line,100);cutting::Motion twice(straight,2);
+    if(qAbs(twice.reverse-60)>1e-6||qAbs(twice.turns-2)>1e-6)return 857;
+    {
+        auto labels=js.evaluate("(function(){var lines=[];for(var i=0;i<8;i++){var x=8+(i%4)*40,y=8+Math.floor(i/4)*40,r=4+i;var ring=[];for(var j=0;j<64;j++)ring.push([x+15+r*Math.cos(j*Math.PI/32),y+15+r*Math.sin(j*Math.PI/32)]);ring.push(ring[0]);lines.push(ring,[[x,y],[x+30,y],[x+30,y+30],[x,y+30],[x,y]]);}return prepare(lines,166,86,1,0,false,false,40,null,{fine:true,offset:.25});})()");
+        cutting::Plan sample(labels,86);
+        if(labels.isError()||sample.paths.size()!=16)return 858;
+        double initial=sample.rewind(sample.order);
+        cutting::Preview demo(sample,166,false);
+        demo.resize(1000,585);demo.show();app.processEvents();
+        demo.findChild<QPushButton*>("reduceRewind")->click();
+        if(sample.rewind(sample.order)>=initial-1)return 859;
+        for(int i=0;i<8;++i)for(int j=8;j<16;++j)
+            if(sample.paths[i].box.intersects(sample.paths[j].box)&&sample.order.indexOf(i)>sample.order.indexOf(j))return 860;
+        demo.rewindLimit.setValue(500);
+        demo.screen.fitInView(demo.scene.sceneRect(),Qt::KeepAspectRatio);
+        if(app.arguments().contains("--capture"))demo.grab().save("engine56.png");
+    }
+}

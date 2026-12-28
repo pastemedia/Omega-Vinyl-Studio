@@ -75,3 +75,18 @@ var rejectedCells=0;
 [9,-1,1.5,8].forEach(function(n){try{testPattern(60,60,{},1,n);}catch(e){rejectedCells++;}});
 check(rejectedCells===4);
 true;
+
+var glyph=[[5,5],[5.5,5.025],[6,5],[15,5],[15,15],[5,15],[5,5]];
+var fine=prepare([glyph,glyph.slice().reverse()],20,20,1,0,false,false,40,null,{fine:true});
+check(fine.duplicates===1&&fine.detail.smoothed===1&&fine.detail.starts===1);
+check(fine.paths[0].length===7&&String(fine.paths[0][0])===String(fine.paths[0][6]));
+var sharp=[[5,5],[10,5],[10,10],[5,10],[5,5]];
+var knife=prepare([sharp],20,20,1,0,false,false,40,null,{fine:true,offset:2});
+check(knife.nominal[0].length===6&&knife.paths[0].length>30);
+check(knife.hpgl.indexOf("PU380,600;")>0);
+var plainLine=[[[1,1],[2,1],[2,2]]];
+check(prepare(plainLine,5,5,1,0,false,false,40,null,{fine:true}).hpgl===prepare(plainLine,5,5,1,0,false,false,40).hpgl);
+var jitter=[[5,5],[5.5,5.05],[6,5],[15,5],[15,15],[5,15],[5,5]];
+check(prepare([jitter],20,20,1,0,false,false,40,null,{fine:true}).detail.smoothed===0);
+check(prepare([sharp],20,20,1,0,false,false,40,null,{fine:false}).hpgl===prepare([sharp],20,20,1,0,false,false,40).hpgl);
+true;

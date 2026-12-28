@@ -82,15 +82,31 @@ struct SmartCut {
 };
 
 struct Motion {
-    double cut=0,travel=0;
+    double cut=0,travel=0,reverse=0,upReverse=0,turns=0;
     int lifts=0;
     Motion(const Plan &plan,int passes){
         travel=plan.travel(plan.order);
+        upReverse=plan.rewind(plan.order);
         for(const auto &path:plan.paths){
-            for(int i=1;i<path.points.size();++i)cut+=passes*QLineF(path.points[i-1],path.points[i]).length();
+            QPointF prev;
+            for(int i=1;i<path.points.size();++i){
+                auto v=path.points[i]-path.points[i-1];
+                if(v.isNull())continue;
+                cut+=passes*QLineF(QPointF(),v).length();
+                reverse+=passes*qMax(0.,v.y());
+                if(!prev.isNull()){
+                    double cross=prev.x()*v.y()-prev.y()*v.x();
+                    turns+=passes*std::atan2(std::abs(cross),QPointF::dotProduct(prev,v))/(std::acos(-1.)/2);
+                }
+                prev=v;
+            }
+            upReverse+=(passes-1)*qMax(0.,path.points.first().y()-path.points.last().y());
             travel+=(passes-1)*QLineF(path.points.last(),path.points.first()).length();
             lifts+=passes;
         }
+        reverse+=upReverse;
     }
-    double seconds(int down,int up,int liftMs)const{return cut/down+travel/up+lifts*liftMs/1000.;}
+    double seconds(int down,int up,int liftMs,int turnMs=0)const{
+        return cut/down+travel/up+(lifts*double(liftMs)+turns*turnMs)/1000.;
+    }
 };

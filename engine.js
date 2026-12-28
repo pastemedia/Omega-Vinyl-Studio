@@ -1,6 +1,6 @@
 // Follow a drag knife's pivot ahead of its tip. At each change of direction
 // the pivot swings about the fixed tip before moving along the next edge.
-function toolPath(points,offset,extra,budget) {
+function toolPath(points,offset,extra,budget,fine) {
     if(!offset&&!extra)return points;
     var result=[],end=points.length-1,closed=String(points[0])===String(points[end]);
     var lastAngle=null;
@@ -17,7 +17,10 @@ function toolPath(points,offset,extra,budget) {
         if(offset&&lastAngle!==null){
             var diff=angle-lastAngle;
             var turn=Math.atan2(Math.sin(diff),Math.cos(diff));
-            var steps=Math.ceil(Math.abs(turn)*12/Math.PI);
+            // Fine mode caps pivot chord sag at half a device unit before rounding.
+            var step=Math.PI/12;
+            if(fine&&offset>0.5)step=Math.min(step,2*Math.acos(1-0.5/offset));
+            var steps=Math.ceil(Math.abs(turn)/step);
             for(var j=1;j<steps;j++)emit(p,lastAngle+turn*j/steps);
         }
         emit(p,angle);
@@ -32,6 +35,37 @@ function toolPath(points,offset,extra,budget) {
         if(extra>1e-6)throw Error("Overcut exceeds a contour perimeter. Reduce overcut.");
     }
     return result;
+}
+
+// Single pass on the calibrated integer grid. Never smooth open strokes,
+// consecutive vertices, or a corner turning by more than twelve degrees.
+function fineContour(p,units,stats){
+    var n=p.length-1;
+    if(n<3||String(p[0])!==String(p[n]))return p;
+    var out=[p[0]],skip=false,cos=Math.cos(Math.PI/15);
+    for(var i=1;i<n;i++){
+        var a=p[i-1],b=p[i],c=p[i+1];
+        var x=b[0]-a[0],y=b[1]-a[1],u=c[0]-b[0],v=c[1]-b[1];
+        var dot=x*u+y*v,cross=x*v-y*u,chord=(x+u)*(x+u)+(y+v)*(y+v);
+        if(!skip&&n>=6&&dot>0&&dot*dot>=cos*cos*(x*x+y*y)*(u*u+v*v)&&
+           chord<=4*units*units&&cross*cross<=chord){
+            stats.smoothed++;skip=true;continue;
+        }
+        skip=false;out.push(b);
+    }
+    out.push(p[n]);
+    // Start a small loop on a straight run, away from the fragile corner.
+    var best=-1,longest=0,l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
+    for(var k=0;k<out.length-1;k++){
+        var pt=out[k],dx=out[k+1][0]-pt[0],dy=out[k+1][1]-pt[1];
+        l=Math.min(l,pt[0]);r=Math.max(r,pt[0]);t=Math.min(t,pt[1]);h=Math.max(h,pt[1]);
+        var length=dx*dx+dy*dy;
+        if(length>longest&&dx%2===0&&dy%2===0){best=k;longest=length;}
+    }
+    if(best<0||longest<units*units||Math.max(r-l,h-t)>25*units)return out;
+    var mid=[(out[best][0]+out[best+1][0])/2,(out[best][1]+out[best+1][1])/2];
+    stats.starts++;
+    return [mid].concat(out.slice(best+1,-1),out.slice(0,best+1),[mid]);
 }
 
 function testPattern(w,h,options,pattern,cell) {
@@ -161,10 +195,19 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     var kinds=[],bounds=[],out=[],nominal=[],cmd=["IN;PA;"],budget=500000;
     if(speed)cmd.push("VS"+speed+";");
     if(force)cmd.push("FS"+force+";");
+    var detail={smoothed:0,starts:0},processed={};
     function add(p,kind){
         if(sx!==1||sy!==1)p=p.map(function(pt){
             return [Math.round(pt[0]*sx),Math.round(pt[1]*sy)];
         });
+        var fine=options.fine&&kind==="Art";
+        if(fine&&String(p[0])===String(p[p.length-1])){
+            p=fineContour(p,units,detail);
+            var verts=comparisonVertices(p,true);
+            var key=[contourKey(verts,true),contourKey(verts.slice().reverse(),true)].sort()[0];
+            if(processed[key]){duplicates++;return;}
+            processed[key]=true;
+        }
         var box=[Infinity,Infinity,-Infinity,-Infinity];
         p.forEach(function(pt){
             for(var axis=0;axis<2;axis++){
@@ -174,7 +217,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         });
         bounds.push(box);kinds.push(kind||"Art");
         if(offset||extra)nominal.push(p);
-        p=toolPath(p,offset,extra,budget);
+        p=toolPath(p,offset,extra,budget,fine);
         if(p.length<2||!p.some(function(pt){return pt[0]!==p[0][0]||pt[1]!==p[0][1];}))
             throw Error("A path collapses at this calibration. Enlarge the artwork.");
         budget-=p.length;
@@ -216,7 +259,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
             add([[l,t],[r,t],[r,b],[l,b],[l,t]],"Box");
         }
     }
-    return {paths:out,nominal:nominal,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
+    return {paths:out,detail:detail,nominal:nominal,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
 }
 
 // Outline foreground pixels with clockwise edges. Keep holes as independent contours.

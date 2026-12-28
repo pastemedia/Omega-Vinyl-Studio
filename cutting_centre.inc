@@ -142,7 +142,9 @@ void cuttingCentre(){
     QCheckBox place("Place artwork at target");place.setObjectName("placeAtTarget");
     place.setToolTip("Move the lower-left of all visible artwork for this job. Leave room for blade compensation and weed borders.");
     auto *actions=new QHBoxLayout;foot->addLayout(actions);
-    actions->addWidget(&place);actions->addStretch();
+    QCheckBox fine("Fine detail");fine.setObjectName("fineDetail");
+    fine.setToolTip("Smooth gentle closed curves within 0.025 mm and start small shapes on a straight edge. Console vinyl job only.");
+    actions->addWidget(&place);actions->addWidget(&fine);actions->addStretch();
     auto *history=new QPushButton("Queue and history...");
     auto *repeat=new QPushButton("Queue last cut again...");
     actions->addWidget(history);actions->addWidget(repeat);
@@ -178,7 +180,7 @@ void cuttingCentre(){
         bool pen=tool.currentIndex()==1;
         auto p=outputProfile();speed.setEnabled(!pen&&!p.dmpl);force.setEnabled(!pen&&!p.dmpl);
         manual->setEnabled(!p.dmpl);stage->setEnabled(!p.dmpl);
-        roll->setEnabled(!pen);patterns.setEnabled(!pen);
+        fine.setEnabled(!pen);roll->setEnabled(!pen);patterns.setEnabled(!pen);
         for(auto *b:{presets,blade,trial})b->setEnabled(!pen);
         run->setText(pen?"Review pen plot...":"Simulate and review...");
         bool found=false;
@@ -192,7 +194,7 @@ void cuttingCentre(){
         screen.target=target();screen.margin=margin.value();
         caption->setText(place.isChecked()?"ROLL MAP     /     Artwork anchored at the orange target":"ROLL MAP     /     Click to stage a target from the lower-left origin");
         auto prepared=place.isChecked()?consoleui::placed(art,heightMM.value(),target()):art;
-        job=prepareArt(prepared,colour.currentData().toString(),heightMM.value(),false,0,false,0,pen,&p);
+        job=prepareArt(prepared,colour.currentData().toString(),heightMM.value(),false,0,false,0,pen,&p,-1,false,fine.isChecked());
         canvas.clear();canvas.setSceneRect(0,0,widthMM.value(),heightMM.value());
         canvas.addRect(canvas.sceneRect(),QPen(Qt::gray,0),QBrush(Qt::white));
         QString error=job.isError()?job.toString():QString();
@@ -211,6 +213,10 @@ void cuttingCentre(){
             cutting::SmartCut audit(plan);
             review=duplicates||open||shared||audit.affected;
             results<<QString("Paths %1   /   Open contours %2   /   Duplicates removed %3").arg(plan.paths.size()).arg(open).arg(duplicates);
+            if(fine.isChecked()&&!pen){
+                auto info=job.property("detail");
+                results<<QString("Fine detail   /   %1 vertices removed   /   %2 starts moved").arg(info.property("smoothed").toInt()).arg(info.property("starts").toInt());
+            }
             if(duplicates)results<<"Source contours   "+job.property("examples").toVariant().toStringList().join(", ");
             if(audit.affected)results<<QString("Red edges repeat %1 mm per pass. Review in simulation.").arg(audit.repeated,0,'f',2);
             else if(shared)results<<QString("Repeated segments retained   %1. Check overlapping edges.").arg(shared);
@@ -237,6 +243,7 @@ void cuttingCentre(){
         QSignalBlocker a(tx),b(ty);tx.setValue(point.x());ty.setValue(point.y());updateTarget();
     };
     connect(&place,&QCheckBox::toggled,&dialog,[&]{refresh();});
+    connect(&fine,&QCheckBox::toggled,&dialog,[&]{refresh();});
     connect(&margin,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,[&]{refresh();});
     for(auto *box:{&speed,&force})
         connect(box,QOverload<int>::of(&QSpinBox::valueChanged),&dialog,[&]{refresh();});
