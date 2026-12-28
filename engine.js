@@ -34,9 +34,18 @@ function toolPath(points,offset,extra,budget) {
     return result;
 }
 
-function testPattern(w,h,options,pattern) {
-    if(pattern===3)return prepare([[[5,h-5],[10,h-5],[10,h-10],[15,h-10],[15,h-15],[20,h-15],[20,h-20]]],w,h,1,0,false,false,40,null,options);
-    if(pattern===4)return prepare([[[5,h-5],[20,h-20]],[[5,h-20],[20,h-5]]],w,h,1,0,false,false,40,null,options);
+function testPattern(w,h,options,pattern,cell) {
+    function trial(paths){
+        if(cell!==undefined){
+            if(cell!==Math.floor(cell)||cell<0||cell>8)throw Error("Invalid calibration cell");
+            paths=paths.map(function(path){
+                return path.map(function(p){return [p[0]+25*(cell%3),p[1]-25*Math.floor(cell/3)];});
+            });
+        }
+        return prepare(paths,w,h,1,0,false,false,40,null,options);
+    }
+    if(pattern===3)return trial([[[5,h-5],[10,h-5],[10,h-10],[15,h-10],[15,h-15],[20,h-15],[20,h-20]]]);
+    if(pattern===4)return trial([[[5,h-5],[20,h-20]],[[5,h-20],[20,h-5]]]);
     if(pattern===1){
         var circle=[];
         for(var i=0;i<64;i++){
@@ -44,16 +53,13 @@ function testPattern(w,h,options,pattern) {
             circle.push([12.5+7.5*Math.cos(a),h-12.5+7.5*Math.sin(a)]);
         }
         circle.push(circle[0]);
-        return prepare([circle,[[8,h-12.5],[12.5,h-17],[17,h-12.5],[12.5,h-8],[8,h-12.5]]],
-                       w,h,1,0,false,false,40,null,options);
+        return trial([circle,[[8,h-12.5],[12.5,h-17],[17,h-12.5],[12.5,h-8],[8,h-12.5]]]);
     }
-    if(pattern===2)return prepare([[[5,h-5],[20,h-5],[20,h-20],[15,h-20],[15,h-15],[10,h-15],[10,h-10],[5,h-10],[5,h-5]]],
-                       w,h,1,0,false,false,40,null,options);
+    if(pattern===2)return trial([[[5,h-5],[20,h-5],[20,h-20],[15,h-20],[15,h-15],[10,h-15],[10,h-10],[5,h-10],[5,h-5]]]);
 
     // A single 15 mm square with a triangle, 5 mm from the lower-left origin.
-    return prepare([[[5,h-5],[20,h-5],[20,h-20],[5,h-20],[5,h-5]],
-                    [[8,h-8],[17,h-8],[12.5,h-17],[8,h-8]]],
-                   w,h,1,0,false,false,40,null,options);
+    return trial([[[5,h-5],[20,h-5],[20,h-20],[5,h-20],[5,h-5]],
+                    [[8,h-8],[17,h-8],[12.5,h-17],[8,h-8]]]);
 }
 
 // Compare device-grid geometry without rewriting the actual tool path.

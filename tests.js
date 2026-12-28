@@ -65,3 +65,13 @@ var compensatedJob=prepare([[[1,1],[6,1],[6,6],[1,1]]],10,10,1,0,false,false,40,
 check(compensatedJob.nominal.length===1&&compensatedJob.nominal[0].length===4&&compensatedJob.paths[0].length>4);
 check(job.nominal.length===0);
 true;
+
+for(var cell=0;cell<9;cell++){
+    var coupon=testPattern(85,85,{speed:9,force:15},0,cell);
+    check(coupon.hpgl.indexOf("PU"+(200+1000*(cell%3))+","+(200+1000*Math.floor(cell/3))+";")>20);
+    check(coupon.hpgl.indexOf("IN;PA;VS9;FS15;PU"+(320+1000*(cell%3))+","+(320+1000*Math.floor(cell/3))+";")===0);
+}
+var rejectedCells=0;
+[9,-1,1.5,8].forEach(function(n){try{testPattern(60,60,{},1,n);}catch(e){rejectedCells++;}});
+check(rejectedCells===4);
+true;

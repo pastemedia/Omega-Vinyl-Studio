@@ -85,19 +85,24 @@ void materials(){
     if(dialog.exec()==QDialog::Accepted)displayProfile();
 }
 
+#include "calibration.inc"
 void calibrate(){
     QWizard wizard(this);
     wizard.setWindowTitle("Calibrate cutter travel");
-    auto *start=new QWizardPage;start->setTitle("Plot a reference square");
+    auto *start=new QWizardPage;start->setTitle("Plot a pen reference");
     auto *layout=new QVBoxLayout(start);
     auto p=profiles.current();
-    auto *note=new QLabel(p.summary()+"\n\nLoad at least 120 × 120 mm of scrap. Fit a pen. The reference bypasses calibration, material presets and knife compensation. Set safe device defaults first.");
+    auto *note=new QLabel(p.summary()+"\n\nLoad scrap 120 mm wide with 20 mm extra feed. Fit a pen. The reference bypasses calibration, material presets and knife compensation. Set safe device defaults first.");
     note->setWordWrap(true);layout->addWidget(note);
-    auto *plot=new QPushButton("Preview 100 mm reference...");layout->addWidget(plot);
+    QComboBox span;
+    for(int mm:{100,250,500,1000})span.addItem(QString("100 × %1 mm reference").arg(mm),mm);
+    layout->addWidget(&span);
+    auto *plot=new QPushButton("Preview pen reference...");layout->addWidget(plot);
     connect(plot,&QPushButton::clicked,&wizard,[&]{
-        if(widthMM.value()<120||heightMM.value()<120)return warn("Set the media to at least 120 × 120 mm.");
-        auto result=js.evaluate("prepare([[[10,10],[110,10],[110,110],[10,110],[10,10]]],120,120,1,0,false,false,40)");
-        showJob(result,true,"",120,"calibration.plt",120,true);
+        int h=span.currentData().toInt()+20;
+        if(widthMM.value()<120||heightMM.value()<h)return warn(QString("Set media to at least 120 × %1 mm.").arg(h));
+        auto result=js.evaluate(QString("prepare([[[10,10],[110,10],[110,%1],[10,%1],[10,10]]],120,%2,1,0,false,false,40)").arg(h-10).arg(h));
+        showJob(result,true,"Travel reference",h,"calibration.plt",120,true,nullptr,true);
     });
     wizard.addPage(start);
     auto *measure=new QWizardPage;measure->setTitle("Measure the pen lines centre to centre");
@@ -107,18 +112,26 @@ void calibrate(){
         box->setRange(91,111);box->setSuffix(" mm");box->setValue(100);
     }
     form->addRow("Measured width",&horizontal);form->addRow("Measured height",&vertical);
+    QLineEdit tracking;tracking.setMaxLength(120);tracking.setPlaceholderText("Side drift or return gap in mm");
+    form->addRow("Tracking notes",&tracking);
     QLabel factors;form->addRow(&factors);
+    connect(&span,QOverload<int>::of(&QComboBox::currentIndexChanged),&wizard,[&]{
+        int n=span.currentData().toInt();
+        vertical.setRange(n*.91,n*1.11);vertical.setValue(n);horizontal.setValue(100);tracking.clear();
+    });
     auto show=[&]{
-        factors.setText(QString("X × %1     Y × %2\nFinish replaces this cutter's calibration.\nEnter 100 for both to reset to factory scale.")
-            .arg(100/horizontal.value(),0,'f',5).arg(100/vertical.value(),0,'f',5));
+        factors.setText(QString("X × %1     Y × %2\nFinish replaces this cutter's calibration.\nEqual nominal and measured sizes reset the scale.")
+            .arg(100/horizontal.value(),0,'f',5).arg(span.currentData().toInt()/vertical.value(),0,'f',5));
     };
     for(auto *box:{&horizontal,&vertical})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&wizard,show);
     show();wizard.addPage(measure);
     if(wizard.exec()!=QDialog::Accepted)return;
     auto next=profiles;auto &profile=next.list[next.active];
-    profile.scaleX=100/horizontal.value();profile.scaleY=100/vertical.value();
+    profile.scaleX=100/horizontal.value();profile.scaleY=span.currentData().toInt()/vertical.value();
     if(!next.save(profileFile))return warn("Could not save calibration.");
     profiles=next;displayProfile();
+    calibrationLog(p.name+"   /   "+span.currentText()+QString("   /   Measured %1 × %2 mm   /   X × %3   Y × %4   /   ")
+        .arg(horizontal.value()).arg(vertical.value()).arg(profile.scaleX).arg(profile.scaleY)+tracking.text());
 }
 void manualPlotter(){
     if(profiles.current().dmpl)return warn("Manual positioning requires HP-GL. Use the cutter panel in DMPL mode.");
@@ -134,6 +147,7 @@ void cuttingTools(){
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});
     menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
+    menu->addAction("Calibration lab...",this,[this]{calibrationLab();});
     menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
     menu->addAction("Preview and cut...",this,[this]{preview();});
     menu->addAction("Material presets...",this,[this]{materials();});

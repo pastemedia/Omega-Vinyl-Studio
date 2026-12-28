@@ -48,6 +48,7 @@
     window.add(badge,"Badge");window.commit();
     #include "plotter_tests.inc"
     #include "jog_tests.inc"
+    #include "calibration_tests.inc"
     #include "console_tests.inc"
     auto checkCentre=[&](QString text,bool enabled){
         bool match=false,button=false;

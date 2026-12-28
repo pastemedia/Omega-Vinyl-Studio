@@ -873,7 +873,8 @@ struct Studio:QMainWindow {
             .arg(plan.paths.size()).arg(result.property("open").toInt()).arg(result.property("duplicates").toInt())));
         auto *info=new QLabel(profile.summary());info->setTextFormat(Qt::PlainText);info->setWordWrap(true);
         layout.addWidget(info);
-        if(calibration)layout.addWidget(new QLabel("Uncorrected 100 mm reference. Use a pen on scrap and measure centre to centre."));
+        if(calibration)layout.addWidget(new QLabel(QString("Uncorrected 100 × %1 mm reference. Use a pen and measure centre to centre.").arg(jobHeight-20)));
+        else if(test&&printWidth>0)layout.addWidget(new QLabel("Single grid cell. Keep the lower-left origin fixed. Check this position is unused."));
         else if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
         if(printWidth>0&&!calibration&&chosen=="Sticker contours")layout.addWidget(new QLabel(QString("Contours only   /   %1 x %2 mm sheet   /   Origin at bottom left of paper").arg(printWidth).arg(jobHeight)));
         double width=printWidth>0?printWidth:widthMM.value();
@@ -884,6 +885,7 @@ struct Studio:QMainWindow {
                 .arg(qMax(0.,100*(1-used/area)),0,'f',1)));
         }
         cutting::Preview sim(plan,width,test,profile.offset>0||profile.overcut>0);
+        if(test&&printWidth>0)sim.passes.setMaximum(1);
         sim.passes.setValue(passes);layout.addWidget(&sim,1);
         auto output=[&]{return profile.driver.encode(plan.output(sim.passes.value()),width,jobHeight);};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
@@ -912,8 +914,8 @@ struct Studio:QMainWindow {
         button(pen?"Send pen plot...":"Send job...",[&]{sim.pause();dialog.accept();});
         button("Close",[&]{dialog.reject();});
         QTimer::singleShot(0,&dialog,[&]{
-            double span=calibration?120:25;
-            sim.screen.fitInView(test?QRectF(0,jobHeight-span,span,span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
+            double span=printWidth>0?printWidth:25;
+            sim.screen.fitInView(test?QRectF(0,printWidth>0?0:jobHeight-span,span,printWidth>0?jobHeight:span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
         });
         if(dialog.exec()==QDialog::Accepted){
             if(profile.wire(output()).isEmpty())return warn("Invalid device output.");
@@ -1066,7 +1068,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 5.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 5.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1188,7 +1190,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   5.4");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   5.5");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
