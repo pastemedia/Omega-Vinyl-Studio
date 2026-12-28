@@ -85,10 +85,11 @@ void cuttingCentre(){
     auto *blade=new QPushButton("Blade offset calibration...");
     auto *trial=new QPushButton("Preview test cut...");
     for(auto *button:{presets,blade})controls->addWidget(button);
-    heading("03    TEST ON SCRAP");
+    heading("03    TEST AND PRODUCTION");
     QComboBox patterns;patterns.setObjectName("testPatterns");
     patterns.addItems({"15 mm square + triangle","15 mm circle + diamond","15 mm corner ladder"});
     controls->addWidget(&patterns);controls->addWidget(trial);
+    auto *roll=new QPushButton("Roll production...");controls->addWidget(roll);
     controls->addStretch();
     auto *run=new QPushButton("Simulate and review...");
     run->setStyleSheet("background:#087870;color:white;padding:10px;font-weight:bold;");
@@ -173,7 +174,7 @@ void cuttingCentre(){
     auto refresh=[&]{
         bool pen=tool.currentIndex()==1;
         auto p=outputProfile();speed.setEnabled(!pen);force.setEnabled(!pen);
-        patterns.setEnabled(!pen);
+        roll->setEnabled(!pen);patterns.setEnabled(!pen);
         for(auto *b:{presets,blade,trial})b->setEnabled(!pen);
         run->setText(pen?"Review pen plot...":"Simulate and review...");
         bool found=false;
@@ -246,6 +247,7 @@ void cuttingCentre(){
         auto pattern=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(p.options()),patterns.currentIndex()});
         showJob(pattern,true,{},heightMM.value(),"test.plt",0,false,&p,false,patterns.currentText());
     });
+    connect(roll,&QPushButton::clicked,&dialog,[&]{rollProduction(outputProfile(),colour.currentData().toString());});
     connect(run,&QPushButton::clicked,&dialog,[&]{
         bool pen=tool.currentIndex()==1;
         auto profile=outputProfile();

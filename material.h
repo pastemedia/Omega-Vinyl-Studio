@@ -184,12 +184,18 @@ inline Pack pack(const QVector<Unit> &units,const Settings &s,int strategy){
     for(double &length:result.lengths){length=roundUp(length+2*s.margin);result.total+=length;}
     return result;
 }
+#include "roll_rows.inc"
 inline Plan nest(QVector<Unit> units,const Settings &s){
     Plan plan;
     std::stable_sort(units.begin(),units.end(),[](const Unit &a,const Unit &b){
         return qMax(a.box.width(),a.box.height())>qMax(b.box.width(),b.box.height());
     });
     auto best=pack(units,s,0);
+    if(s.mode==Copies&&units.size()==1){
+        plan.baseline=best.total;
+        auto rows=rollRows(units.first().box.size(),s);
+        if(!rows.placements.isEmpty()&&(best.placements.isEmpty()||rows.total<best.total-1e-7))best=rows;
+    }
     if(s.rotate)for(int strategy:{1,2}){
         auto option=pack(units,s,strategy);
         if(!option.placements.isEmpty()&&(best.placements.isEmpty()||option.total<best.total))best=option;

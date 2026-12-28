@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 5.0
+# Omega Vinyl Studio 5.1
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Roll production in 5.1
+
+Choose **Cutting → Roll production** or **Roll production** in the Cutting Console. The planner uses the document width, visible artwork, mirror setting and active cutter profile. Opening from the console carries over its vinyl speed and pressure. Roll layout has its own placement, edge spacing and finishing settings.
+
+![Roll production with mixed rows and cumulative feed](docs/roll51.png)
+
+1. Choose a vinyl colour and copy count. For separate colour passes, keep layout settings consistent. The planner positions the full design before filtering colours so layers stay registered. **All visible colours** combines them into a single cut.
+2. Set **Max panel feed** to the longest piece you want to track at once, up to the document length. **Group copies** keeps each design together. Allow rotation to compare upright, turned and mixed rows. Leave rotation off for directional material. **Tile oversized art** splits a design with the specified overlap. Review the row, column and source coordinates before assembly.
+3. Set **Edge to artwork** and **Copy gap**. A weed border of 1–50 mm surrounds the panel artwork. Zero disables it. Allow extra edge space for the border, blade offset and calibration. **Separate clear gaps** adds lines only through sufficiently wide empty bands. **Reduce tool-up travel** preserves overlapping contour order and keeps finishing cuts last. Panels above 2,000 paths retain their original order.
+4. Enter the material cost per square metre in your currency and the estimated cutting speed. **Calculate layout** updates the panel table. **End mm** is cumulative feed for this pass. The area includes the full roll width. The unused percentage measures space outside the rectangular design footprints, excluding internal cutouts. Motion time includes passes, travel at 300 mm/s and a 150 ms lift cycle. It excludes loading, acceleration and operator time. These rates do not change the machine speed.
+5. Select a row to inspect the panel. **Preview panel** opens simulation. Changes inside that preview apply only to the individual panel action. **Export PLT set** writes a new folder with one file per included panel and a roll.csv manifest. **Queue run** adds all panels together for individual review in Cutting Manager. Nothing is sent automatically. Set the origin and check tracking for every panel. Queue status measures transmission. Verify physical completion on the cutter.
 
 
 ## Cutting Console in 5.0
@@ -292,7 +304,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 5.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 5.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

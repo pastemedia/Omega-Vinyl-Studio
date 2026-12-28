@@ -74,6 +74,17 @@ public:
         auto p=cutter::Profile::fromJson(QJsonDocument::fromJson(row.value(2).toByteArray()).object());
         return {row.value(0).toString(),row.value(1).toByteArray(),p,row.value(3).toDouble(),row.value(4).toDouble(),row.value(5).toInt()};
     }
+    int addRun(const QVector<Job> &panels){
+        if(panels.isEmpty())throw QString("No panels to queue.");
+        int first=0;
+        atomic([&]{
+            for(const auto &job:panels){
+                int id=add(job);
+                if(!first)first=id;
+            }
+        });
+        return first;
+    }
     int repeatLast(){
         auto record=query("SELECT id FROM transfers WHERE state=? ORDER BY stamp DESC,id DESC LIMIT 1",{Sent});
         if(!record.next())throw QString("No sent cut is available to repeat.");

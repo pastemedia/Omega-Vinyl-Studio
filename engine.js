@@ -132,10 +132,12 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     });
     if(!paths.length)throw Error("Nothing to cut");
     paths.sort(function(a,b){return a.area-b.area;});
-    var pad=border?3*units:0, step=right-left+2*pad+Math.round(gap*units);
+    var weedMM=options&&options.weedMM!==undefined?options.weedMM:3;
+    if(border&&(!isFinite(weedMM)||weedMM<1||weedMM>50))throw Error("Weed border must be 1 to 50 mm");
+    var pad=border?Math.ceil(weedMM*units-1e-7):0, step=right-left+2*pad+Math.round(gap*units);
     var W=Math.floor(w*units),H=Math.floor(h*units+1e-7);
     if(left<pad||top<pad||right+pad+(n-1)*step>W||bottom+pad>H)
-        throw Error("Job exceeds material. Check position, copies and 3 mm weed margin.");
+        throw Error("Job exceeds material. Check position, copies and any weed margin.");
     options=options||{};
     function setting(key,max,integer){
         var v=options[key]===undefined?0:options[key];
