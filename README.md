@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.3
+# Omega Vinyl Studio 3.4
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Smart Cut in 3.4
+
+Open **Preview and cut** or use **Simulate and review** in Cutting Centre. Red lines show repeated artwork edges at plotter resolution (0.025 mm). The scan includes reversed, partial and shared segments across all copies of the active cut job. Choose one vinyl colour per pass for separate sheets.
+
+![Shared cut warning](docs/smart.png)
+
+1. Review the red edges. **Cut shared edges once** keeps the first occurrence of each segment and lifts the blade over subsequent overlaps. It may open a contour or split a path. Leave it off for intentional retracing. Software blade offset and overcut disable removal. Weeding lines and boxes are excluded.
+2. Choose **Reduce travel** to try a shorter order for up to 2,000 paths. It preserves the original order of overlapping artwork bounds and keeps finishing cuts at the end. Toggling edge removal resets ordering.
+3. Check the comparison and play the simulation. Estimates use cut and travel distances divided by the displayed rates plus one lift cycle per path per pass. The starting values of 100 mm/s, 300 mm/s and 150 ms are assumptions. Adjust them for your machine. These fields do not set cutter speed. Acceleration and communication delays are excluded.
+4. Export, queue or send from this preview to use the reviewed sequence. Source artwork stays unchanged. Equally shaped duplicate contours are already removed before the comparison. Each requested material pass still runs.
+
+![Optimised cut](docs/smart-after.png)
 
 ## Shape Builder in 3.3
 
@@ -60,7 +73,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -204,7 +217,7 @@ Use **Connection wizard** to select the COM port and match the baud rate and flo
 
 ### Review before sending
 
-Preflight checks the selected artwork with the current copies, compensation and sheet limits. Blocked jobs must be corrected before simulation. Open contours and repeated segments deserve inspection. The engine removes matching contours on the 0.025 mm grid even with reversed direction, changed start vertices on closed loops or extra points along straight sections. Source numbers refer to input contours before copies. Repeated full segments with matching endpoints are reported and retained. Partial overlaps and intersections are outside this check.
+Preflight checks the selected artwork with the current copies, compensation and sheet limits. Blocked jobs must be corrected before simulation. Open contours and repeated segments deserve inspection. The engine removes matching contours on the 0.025 mm grid even with reversed direction, changed start vertices on closed loops or extra points along straight sections. Source numbers refer to input contours before copies. Simulation highlights full and partial collinear overlaps in red. Individual crossing points and endpoints in common do not count as duplicate cuts.
 
 **Simulate and review** shows travel, cutting, path and pass numbers, and holder coordinates measured from the lower left. Playback percentage measures route distance. During a serial transfer the monitor shows elapsed time, bytes and average transfer rate. Finishing a transfer only confirms host-side transmission. Check the cutter for physical completion. Stop sending cannot stop buffered motion. Use the machine's stop control.
 

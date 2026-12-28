@@ -3,10 +3,13 @@
 #include <QJSValue>
 #include <algorithm>
 #include <limits>
+#include <map>
+#include <tuple>
+#include <numeric>
 
 namespace cutting {
 struct Path {
-    QPolygonF points;
+    QPolygonF points,nominal;
     QRectF box;
     QString kind;
     QByteArray code;
@@ -19,6 +22,7 @@ struct Plan {
     double height;
     explicit Plan(const QJSValue &job,double h):height(h){
         auto lines=job.property("paths").toVariant().toList();
+        auto nominal=job.property("nominal").toVariant().toList();
         auto kinds=job.property("kinds").toVariant().toStringList();
         auto boxes=job.property("bounds").toVariant().toList();
         // Keep each compensated PU...PD...PU; command block byte-for-byte.
@@ -38,6 +42,10 @@ struct Plan {
             for(auto point:lines[i].toList()){
                 auto xy=point.toList();
                 path.points<<QPointF(xy[0].toDouble()/40,h-xy[1].toDouble()/40);
+            }
+            if(i<nominal.size())for(auto point:nominal[i].toList()){
+                auto xy=point.toList();
+                path.nominal<<QPointF(xy[0].toDouble()/40,h-xy[1].toDouble()/40);
             }
             points+=path.points.size();
             order<<i;paths<<path;
@@ -81,13 +89,47 @@ struct Plan {
                 if(pending[i]>0&&paths[i].box.intersects(paths[best].box))--pending[i];
         }
         candidate+=finish;
+        // Refine nearest-first travel with adjacent exchanges. Only disjoint
+        // artwork can trade places, keeping nesting and finishing cuts intact.
+        for(int round=0;round<6;++round){
+            bool improved=false;
+            for(int i=0;i+1<candidate.size()-finish.size();++i){
+                auto &a=paths[candidate[i]].points;
+                auto &b=paths[candidate[i+1]].points;
+                if(paths[candidate[i]].box.intersects(paths[candidate[i+1]].box))continue;
+                auto from=i?paths[candidate[i-1]].points.last():QPointF(0,height);
+                auto distance=[&](const QPolygonF &x,const QPolygonF &y){
+                    double cost=QLineF(from,x.first()).length()+QLineF(x.last(),y.first()).length();
+                    if(i+2<candidate.size())cost+=QLineF(y.last(),paths[candidate[i+2]].points.first()).length();
+                    return cost;
+                };
+                if(distance(b,a)+1e-7<distance(a,b)){candidate.swapItemsAt(i,i+1);improved=true;}
+            }
+            if(!improved)break;
+        }
         if(travel(candidate)>=travel(order))return false;
         order=candidate;return true;
     }
 };
 
+#include "smart_cut.inc"
+
 struct Preview:QWidget {
     Plan &plan;
+    const Plan original;
+    SmartCut audit;
+    QCheckBox trim{"Cut shared edges once"};
+    QSpinBox cutRate,travelRate,liftTime;
+    QLabel savings,warning;
+    void compare(){
+        Motion before(original,passes.value()),after(plan,passes.value());
+        auto duration=[&](const Motion &m){return m.seconds(cutRate.value(),travelRate.value(),liftTime.value());};
+        double delta=duration(before)-duration(after);
+        savings.setText(QString("Cut %1 → %2 mm     Travel %3 → %4 mm     Estimate %5 → %6 s     %7 %8 s")
+            .arg(before.cut,0,'f',1).arg(after.cut,0,'f',1).arg(before.travel,0,'f',1).arg(after.travel,0,'f',1)
+            .arg(duration(before),0,'f',1).arg(duration(after),0,'f',1)
+            .arg(delta<-.05?"Added":"Saved").arg(std::abs(delta),0,'f',1));
+    }
     QGraphicsScene scene;
     QGraphicsView screen{&scene};
     QListWidget list;
@@ -127,7 +169,7 @@ struct Preview:QWidget {
         route.clear();distances.clear();starts.clear();
         route<<QPointF(0,plan.height);distances<<0;
         QPainterPath travel,cut,weed;
-        double up=0,down=0;
+
         for(int i:plan.order){
             auto &path=plan.paths[i];
             list.addItem(QString("%1   %2  #%3").arg(list.count()+1).arg(path.kind).arg(i+1));
@@ -138,7 +180,7 @@ struct Preview:QWidget {
                 for(int j=0;j<path.points.size();++j){
                     auto pt=path.points[j];
                     double d=QLineF(route.last(),pt).length();
-                    (j?down:up)+=d;
+
                     distances<<distances.last()+d;route<<pt;
                 }
             }
@@ -148,19 +190,43 @@ struct Preview:QWidget {
         scene.addPath(weed,QPen(QColor("#8556ba"),0));
         focusPath=scene.addPath(QPainterPath(),QPen(QColor("#196cee"),2));
         auto pen=focusPath->pen();pen.setCosmetic(true);focusPath->setPen(pen);
+        if(audit.affected&&!trim.isChecked()){
+            QPen mark(QColor("#e13356"),3.5);mark.setCosmetic(true);
+            scene.addPath(audit.marks,mark);
+        }
         list.setCurrentRow(row);highlight();
         head=scene.addEllipse(-5,-5,10,10,QPen(Qt::white,0),QBrush(QColor("#e04036")));
         head->setFlag(QGraphicsItem::ItemIgnoresTransformations);seek(0);
-        stats.setText(QString("Cut %1 mm     /     Travel %2 mm     /     %3 knife lifts")
-            .arg(down,0,'f',1).arg(up,0,'f',1).arg(plan.order.size()*passes.value()));
+        compare();
+        stats.setText(QString("%1 paths   /   %2 knife lifts").arg(plan.order.size()).arg(plan.order.size()*passes.value()));
     }
-    Preview(Plan &p,double width,bool fixed):plan(p){
+    Preview(Plan &p,double width,bool fixed,bool protectedJob=false):plan(p),original(p),audit(p){
         setStyleSheet("QListWidget {background:#f4f8fb;border:1px solid #ccd9e5;}"
             "QListWidget::item {padding:5px 8px;} QListWidget::item:selected {background:#216b9f;color:white;}"
             "QPushButton {padding:4px 9px;} QLabel {color:#204566;}");
         play.setStyleSheet("background:#087870;color:white;font-weight:bold;border-radius:3px;min-width:60px;");
         stats.setStyleSheet("font-weight:bold;color:#12615f;");
         auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);
+        protectedJob=protectedJob||audit.compensated;
+        auto *rates=new QHBoxLayout;
+        auto rate=[&](QSpinBox &box,QString label,int value,int minimum,QString suffix){
+            box.setRange(minimum,5000);box.setValue(value);box.setSuffix(suffix);
+            rates->addWidget(new QLabel(label));rates->addWidget(&box);
+            connect(&box,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{compare();});
+        };
+        rate(cutRate,"Cut",100,1," mm/s");rate(travelRate,"Travel",300,1," mm/s");rate(liftTime,"Lift cycle",150,0," ms");
+        rates->addStretch();rates->addWidget(new QLabel("Estimate only"));
+        layout->addLayout(rates);
+        if(fixed)for(int i=0;i<rates->count();++i)if(auto *w=rates->itemAt(i)->widget())w->hide();
+        if(audit.affected&&!fixed){
+            auto *review=new QHBoxLayout;layout->addLayout(review);
+            warning.setStyleSheet("background:#ffebed;color:#99233e;padding:5px;");
+            review->addWidget(&warning,1);review->addWidget(&trim);
+            trim.setEnabled(!protectedJob&&audit.reduced.points<=500000&&!audit.reduced.order.isEmpty());
+            warning.setText(QString("Red edges repeat %1 mm per pass. %2").arg(audit.repeated,0,'f',2)
+                .arg(protectedJob?"Removal locked for offset or overcut.":trim.isEnabled()?"Removal may open contours.":"Removal exceeds job limits."));
+            trim.setToolTip("Rebuilds artwork paths and resets manual ordering. Review the result before cutting.");
+        }
         auto *body=new QHBoxLayout;layout->addLayout(body,1);
         scene.setSceneRect(0,0,width,p.height);
         screen.setRenderHint(QPainter::Antialiasing);
@@ -193,8 +259,24 @@ struct Preview:QWidget {
             connect(reset,&QPushButton::clicked,this,[this]{
                 std::sort(plan.order.begin(),plan.order.end());rebuild();status.clear();
             });
+            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt](bool on){
+                plan=on?audit.reduced:original;
+                opt->setEnabled(plan.paths.size()<=2000);
+                status.clear();rebuild();
+                warning.setStyleSheet(on?"background:#e1f5f1;color:#08584e;padding:5px;":"background:#ffebed;color:#99233e;padding:5px;");
+                warning.setText(on?QString("Removed %1 mm per pass. Review open ends before cutting.").arg(audit.repeated,0,'f',2):
+                    QString("Red edges repeat %1 mm per pass. Removal may open contours.").arg(audit.repeated,0,'f',2));
+
+            });
             side->addWidget(&passes);
-            connect(&passes,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{rebuild(list.currentRow());});
+            connect(&passes,QOverload<int>::of(&QSpinBox::valueChanged),this,[this,protectedJob]{
+                trim.setEnabled(!protectedJob&&!audit.reduced.order.isEmpty()&&audit.reduced.points*passes.value()<=500000);
+                rebuild(list.currentRow());
+            });
+        }
+        if(!fixed){
+            savings.setStyleSheet("background:#e1f5f1;color:#08584e;padding:6px;font-weight:bold;");
+            layout->addWidget(&savings);
         }
         auto *summary=new QHBoxLayout;
         summary->addWidget(&stats);summary->addStretch();

@@ -132,15 +132,19 @@ void cuttingCentre(){
             cutting::Plan plan(job,heightMM.value());
             if(plan.order.isEmpty()||plan.points*defaultPasses>500000)error="Reduce passes or simplify the artwork.";
             int duplicates=job.property("duplicates").toInt(),open=job.property("open").toInt(),shared=job.property("shared").toInt();
-            review=duplicates||open||shared;
+            cutting::SmartCut audit(plan);
+            review=duplicates||open||shared||audit.affected;
             results<<QString("Paths %1   /   Open contours %2   /   Duplicates removed %3").arg(plan.paths.size()).arg(open).arg(duplicates);
             if(duplicates)results<<"Source contours   "+job.property("examples").toVariant().toStringList().join(", ");
-            if(shared)results<<QString("Repeated segments retained   %1. Check overlapping edges.").arg(shared);
+            if(audit.affected)results<<QString("Red edges repeat %1 mm per pass. Review in simulation.").arg(audit.repeated,0,'f',2);
+            else if(shared)results<<QString("Repeated segments retained   %1. Check overlapping edges.").arg(shared);
             if(open)results<<"Open paths may be intentional for plotting. Check before weeding.";
             QPainterPath cuts,weeds;
             for(auto &path:plan.paths)(path.kind=="Art"?cuts:weeds).addPolygon(path.points);
             canvas.addPath(cuts,QPen(QColor("#087870"),0));
             canvas.addPath(weeds,QPen(QColor("#8556ba"),0));
+            QPen repeated(QColor("#e13356"),3.5);repeated.setCosmetic(true);
+            canvas.addPath(audit.marks,repeated);
         }
         run->setEnabled(error.isEmpty());
         report.setStyleSheet(QString("padding:11px;color:white;background:%1;").arg(!error.isEmpty()?"#9c3636":review?"#80521c":"#12625e"));

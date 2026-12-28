@@ -61,4 +61,7 @@ check(contourKey([[1,1],[2,1],[1,1],[1,3]],true)===contourKey([[1,1],[1,3],[1,1]
 var tiny=false;
 try{prepare([[[.125,1],[.15,1]]],10,10,1,0,false,false,40,null,{scaleX:.9});}catch(e){tiny=true;}
 check(tiny);
+var compensatedJob=prepare([[[1,1],[6,1],[6,6],[1,1]]],10,10,1,0,false,false,40,null,{offset:.25,overcut:.5});
+check(compensatedJob.nominal.length===1&&compensatedJob.nominal[0].length===4&&compensatedJob.paths[0].length>4);
+check(job.nominal.length===0);
 true;

@@ -135,7 +135,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     var sx=options.scaleX===undefined?1:setting("scaleX",1.1,false);
     var sy=options.scaleY===undefined?1:setting("scaleY",1.1,false);
     if(sx<0.9||sy<0.9)throw Error("Invalid calibration");
-    var kinds=[],bounds=[],out=[],cmd=["IN;PA;"],budget=500000;
+    var kinds=[],bounds=[],out=[],nominal=[],cmd=["IN;PA;"],budget=500000;
     if(speed)cmd.push("VS"+speed+";");
     if(force)cmd.push("FS"+force+";");
     function add(p,kind){
@@ -150,6 +150,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
             }
         });
         bounds.push(box);kinds.push(kind||"Art");
+        if(offset||extra)nominal.push(p);
         p=toolPath(p,offset,extra,budget);
         if(p.length<2||!p.some(function(pt){return pt[0]!==p[0][0]||pt[1]!==p[0][1];}))
             throw Error("A path collapses at this calibration. Enlarge the artwork.");
@@ -192,7 +193,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
             add([[l,t],[r,t],[r,b],[l,b],[l,t]],"Box");
         }
     }
-    return {paths:out,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
+    return {paths:out,nominal:nominal,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
 }
 
 // Outline foreground pixels with clockwise edges. Keep holes as independent contours.

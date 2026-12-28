@@ -825,12 +825,8 @@ struct Studio:QMainWindow {
         QDialog dialog(this);dialog.setWindowTitle(calibration?"Calibration   /   100 mm square":test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(970,650);
         QVBoxLayout layout(&dialog);
 
-        layout.addWidget(new QLabel(QString("%1 paths   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
+        layout.addWidget(new QLabel(QString("%1 paths before optimisation   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
             .arg(plan.paths.size()).arg(result.property("open").toInt()).arg(result.property("duplicates").toInt())));
-        if(result.property("shared").toInt()>0){
-            auto *note=new QLabel(QString("Review %1 repeated artwork segments. These edges will be cut more than once.").arg(result.property("shared").toInt()));
-            note->setStyleSheet("background:#fff0ca;color:#75451d;padding:5px;");layout.addWidget(note);
-        }
         auto *info=new QLabel(profile.summary());info->setTextFormat(Qt::PlainText);info->setWordWrap(true);
         layout.addWidget(info);
         if(calibration)layout.addWidget(new QLabel("Uncorrected 100 mm reference. Use a pen on scrap and measure centre to centre."));
@@ -843,7 +839,7 @@ struct Studio:QMainWindow {
                 .arg(area/1e6,0,'f',4).arg(used/1e6,0,'f',4).arg(qMax(0.,area-used)/1e6,0,'f',4)
                 .arg(qMax(0.,100*(1-used/area)),0,'f',1)));
         }
-        cutting::Preview sim(plan,width,test);
+        cutting::Preview sim(plan,width,test,profile.offset>0||profile.overcut>0);
         sim.passes.setValue(passes);layout.addWidget(&sim,1);
         auto output=[&]{return plan.output(sim.passes.value());};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
@@ -1014,7 +1010,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 3.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 3.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1119,7 +1115,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   3.3");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   3.4");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1387,6 +1383,7 @@ int main(int argc,char **argv){
             calibrated.list[calibrated.active].scaleX=1.05;
             if(!calibrated.save(profileTest)||!calibrated.load(profileTest)||calibrated.current().scaleX!=1.05)return 156;
         }
+        #include "smart_tests.inc"
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
         app.processEvents();
