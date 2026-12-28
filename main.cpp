@@ -97,6 +97,7 @@ struct Canvas:QGraphicsView {
 #include "rhinestones.h"
 #include "halftone.h"
 #include "code_dialog.h"
+#include "label_dialog.h"
 #include "workspace.h"
 #include "navigation.h"
 struct Studio:QMainWindow {
@@ -1014,7 +1015,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 3.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 3.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1119,7 +1120,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   3.8");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   3.9");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1720,6 +1721,7 @@ int main(int argc,char **argv){
         #include "rhinestone_tests.inc"
         #include "halftone_tests.inc"
         #include "code_tests.inc"
+        #include "label_tests.inc"
         #include "trace_tests.inc"
         #include "export_tests.inc"
         #include "layout_tests.inc"

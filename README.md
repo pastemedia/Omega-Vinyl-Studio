@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.8
+# Omega Vinyl Studio 3.9
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,25 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Label Designer in 3.9
+
+Open **Design → Label Designer** to make numbered or CSV-driven sheets. Pick QR, Code 128 B or EAN-13. Each label includes a heading, a symbol and its readable value. Twelve-digit EAN input gets a check digit automatically. Check any retail requirements separately.
+
+![Label Designer](docs/labels.png)
+
+1. Set label width and height, the sheet size (A4, A3 or custom), equal outer margins and a shared horizontal and vertical gap. Labels start at the top left and run across each row. Wheel to zoom, drag to pan, and use **Sheet** to review later pages.
+2. **Numbered** uses Count, First, Step and Digits. Use the **Field** menu beside either line to insert `{number}` or a CSV column. **Import CSV** accepts UTF-8 with unique headers, up to 2 MB, 64 columns and 500 records. One record creates one label. For example, use `{Product}` as the heading and `{SKU}-{number}` as the value for this file.
+
+```csv
+Product,SKU
+Jasmine Tea,TEA-01
+Earl Grey,TEA-02
+```
+
+3. **Save template** stores layout settings and field patterns locally. CSV rows are excluded. Reimport the matching CSV when reusing the template. Resolve errors before exporting. Label QR content is limited to 512 UTF-8 bytes. Keep visible text on one line.
+4. **Export PDF + SVG set** creates a new subfolder with a multipage vector PDF and separate print and cut SVGs for each sheet. Crop marks are optional and appear only in print artwork. Dashed preview outlines never print. Print at 100% on the specified paper and scan a sample.
+5. **Open cuts in new tab** sends just the current sheet’s rectangular outlines to the editor. Check the placement against the printed sheet before cutting. Crop marks are for manual alignment and do not register a cutter automatically.
 
 ## QR Code and Barcode Studio in 3.8
 
@@ -128,7 +147,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

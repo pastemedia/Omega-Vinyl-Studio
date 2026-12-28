@@ -1,4 +1,14 @@
 // Studio commands for vector design.
+void labelDesigner(){
+    labelsheet::Dialog dialog(this,desktop::folder()+"/label-sheets.ini");
+    if(dialog.exec()!=QDialog::Accepted||dialog.batch.sheets.isEmpty())return;
+    const auto &cut=dialog.batch.sheets[dialog.page.value()-1].cut;
+    material::Sheet sheet;
+    sheet.label=QString("Label outlines %1").arg(dialog.page.value());
+    sheet.length=cut.mm.height();
+    for(const auto &outline:cut.layers)sheet.art.append({outline.path,Qt::black,true});
+    openLayoutPage(sheet,cut.mm.width());
+}
 void codeStudio(){
     codes::Dialog dialog(this);
     if(dialog.exec()!=QDialog::Accepted||dialog.canvas.art.path.isEmpty())return;
@@ -114,6 +124,7 @@ void designTools(){
     menu->addAction("Text along path...",this,[this]{editText(true);});
     menu->addAction("Outline...",this,[this]{effects(0);});
     menu->addAction("Shadow...",this,[this]{effects(1);});
+    menu->addAction("Label Designer...",this,[this]{labelDesigner();});
     menu->addAction("QR Code and Barcode Studio...",this,[this]{codeStudio();});
     menu->addAction("Photo Halftone...",this,[this]{photoHalftone();});
     menu->addAction("Rhinestones...",this,[this]{effects(2);});
