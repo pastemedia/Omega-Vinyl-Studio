@@ -72,7 +72,7 @@ inline QPixmap splash(){
     };
     label("Omega Vinyl Studio",170,35,Qt::white,true);
     label("Design, print and cut",206,19,QColor("#a8c1d9"),false);
-    label("DESKTOP    /    VERSION 1.7",276,13,QColor("#61ebd0"),true);
+    label("DESKTOP    /    VERSION 1.8",276,13,QColor("#61ebd0"),true);
     return pix;
 }
 

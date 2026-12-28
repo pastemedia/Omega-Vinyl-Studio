@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.7
+# Omega Vinyl Studio 1.8
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,32 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Production layout in 1.8
+
+Set the media width and maximum page length in the editor. Open **Studio → Production layout** with **Ctrl+Alt+L**. Choose **Artwork** to repeat the selection as a single piece, including its vinyl colours. With no selection, the whole visible design repeats. For independent objects or tiling oversized artwork, use the existing material optimizer.
+
+![Twelve numbered CSV labels in a rectangular array](docs/production-layout.png)
+
+- **Automatic nesting** packs rectangular footprints into rows, trying quarter turns when enabled. It can reorder labels. It estimates savings against step and repeat. Figures cover one full pass across all pages. Multiply by the number of vinyl colours for separate full passes.
+- **Step and repeat** fills as many equal cells across as will fit. **Rectangular array** lets you choose columns and maximum rows per page. Both keep input order and start new pages as needed. The widest and tallest pieces set cell size. Gap controls horizontal spacing and Row gap controls vertical spacing.
+- **Circular array** places one ring on the media, starting at the top and moving clockwise. Set the radius to the centres of the pieces. Turn off rotation to keep all pieces upright. The ring must fit one page. Overlapping rectangular footprints, including the gap, are rejected even if the paths might fit more closely.
+
+### Names and serial numbers
+
+For numbered labels, set Pieces on the Layout tab. Under **Label data**, use a pattern like `OMEGA-{number}`. With first 7, increment 3 and three digits, the first two labels read OMEGA-007 and OMEGA-010. The current editor colour supplies the vinyl colour.
+
+For one label per record, import a UTF-8 CSV up to 2 MB with unique column headings. Use up to 500 records and 64 columns. The field `number` is reserved. For example, import this file and set the pattern to `{Name}  {Team}-{number}`.
+
+```csv
+Name,Team
+Avery,Blue
+"Lee, Sam",Gold
+```
+
+**Save as** stores a layout template locally with its pattern, font and arrangement settings. Import the matching CSV when reusing the template. The artwork, media size, CSV file path and rows stay out of the template.
+
+Check page and colour before **Preview cut**. **Export PLT set** writes a new folder with the selected pass and a panel manifest. **Open page in new tab** takes all colours on the current page into the editor as grouped outlines, leaving the original project intact. Copies and mirroring are already applied.
 
 ## Export artwork in 1.7
 

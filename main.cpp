@@ -31,6 +31,7 @@ static QString script(const QString &name){
 #include "design.h"
 #include "vector_edit.h"
 #include "export_dialog.h"
+#include "layout_dialog.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
@@ -591,13 +592,13 @@ struct Studio:QMainWindow {
         exporting::Dialog dlg(art,artworkForExport(true),scene.sceneRect(),title,this);
         dlg.exec();
     }
-    material::Art visibleArt(){
+    material::Art visibleArt(bool selected=false){
         material::Art art;
-        for(auto *i:items())if(i->isVisible()){
+        for(auto *i:items(selected))if(i->isVisible()){
             if(i->type.active()){
                 for(auto part:i->type.layers(i->brush().color()))
                     art.append(material::Part{i->mapToScene(part.path),part.colour});
-            }else art.append(material::Part{i->mapToScene(i->path()),i->brush().color()});
+            }else art.append(material::Part{i->mapToScene(i->path()),i->brush().color(),i->centreline});
         }
         return art;
     }
@@ -693,15 +694,7 @@ struct Studio:QMainWindow {
             manager.exec();
         }catch(const QString &e){warn(e);}
     }
-    void optimize(){
-        material::Settings settings;
-        settings.width=widthMM.value();settings.height=heightMM.value();
-        settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
-        double minimum=(weed.isChecked()?3.:0.)+jobProfile().offset+0.025;
-        material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this);
-        dialog.quote=[&](double feed,QString colour){
-            manageJobs(&dialog,settings.width,feed,"Optimized vinyl pass "+colour);
-        };
+    template<class PanelDialog> void panelActions(PanelDialog &dialog){
         dialog.output=[&](const material::Plan &plan,int panel,QString colour,bool batch){
             if(!batch){
                 auto &sheet=plan.sheets[panel];
@@ -714,6 +707,40 @@ struct Studio:QMainWindow {
             auto path=exportPanels(plan,colour,directory,&dialog);
             if(!path.isEmpty())QMessageBox::information(&dialog,"PLT set saved",QDir::toNativeSeparators(path));
         };
+    }
+    void openLayoutPage(const material::Sheet &sheet,double width){
+        newDocument();
+        widthMM.setValue(width);heightMM.setValue(std::ceil(sheet.length*100)/100);
+        copies.setValue(1);mirror.setChecked(false);
+        busy=true;
+        QUuid group=QUuid::createUuid();
+        for(auto &part:sheet.art){
+            auto *item=add(part.path,sheet.label,part.colour);
+            item->centreline=part.stroke;item->batch=group;
+        }
+        busy=false;commit();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
+    }
+    void productionLayout(){
+        material::Settings settings;
+        settings.width=widthMM.value();settings.height=heightMM.value();
+        settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
+        double minimum=material::roundUp((weed.isChecked()?3.:0.)+jobProfile().offset+0.025);
+        layoutjob::Dialog dialog(visibleArt(!items(true).isEmpty()),ink,settings,minimum,
+                                 desktop::folder()+"/layouts.ini",this);
+        panelActions(dialog);
+        if(dialog.exec()==QDialog::Accepted&&dialog.page.currentIndex()>=0)
+            openLayoutPage(dialog.plan.sheets.at(dialog.page.currentIndex()),settings.width);
+    }
+    void optimize(){
+        material::Settings settings;
+        settings.width=widthMM.value();settings.height=heightMM.value();
+        settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
+        double minimum=(weed.isChecked()?3.:0.)+jobProfile().offset+0.025;
+        material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this);
+        dialog.quote=[&](double feed,QString colour){
+            manageJobs(&dialog,settings.width,feed,"Optimized vinyl pass "+colour);
+        };
+        panelActions(dialog);
         dialog.exec();
     }
     void preview(bool test=false){
@@ -882,6 +909,7 @@ struct Studio:QMainWindow {
         };
         apply();
         auto *studio=menuBar()->addMenu("&Studio");
+        studio->addAction("Production layout...",this,[this]{productionLayout();},QKeySequence("Ctrl+Alt+L"));
         studio->addAction("Export artwork...",this,[this]{exportArtwork();},QKeySequence("Ctrl+E"));
         recent=studio->addMenu("Recent projects");
         connect(recent,&QMenu::aboutToShow,this,[this]{fillRecent();});
@@ -897,7 +925,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -999,7 +1027,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.7");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.8");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1537,6 +1565,7 @@ int main(int argc,char **argv){
         #include "vector_tests.inc"
         #include "trace_tests.inc"
         #include "export_tests.inc"
+        #include "layout_tests.inc"
         return 0;
     }
     desktop::Preferences startup;

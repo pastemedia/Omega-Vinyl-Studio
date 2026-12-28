@@ -4,7 +4,7 @@
 #include <cmath>
 
 namespace material {
-struct Part { QPainterPath path; QColor colour; };
+struct Part { QPainterPath path; QColor colour; bool stroke=false; };
 using Art=QVector<Part>;
 struct Sheet {
     Art art;
@@ -47,7 +47,7 @@ inline Art transformed(const Art &art,QRectF box,bool mirror,bool rotate,QPointF
     if(mirror){t.translate(box.width(),0);t.scale(-1,1);}
     t.translate(-box.x(),-box.y());
     Art result;
-    for(const auto &part:art)result.append(Part{t.map(part.path),part.colour});
+    for(const auto &part:art)result.append(Part{t.map(part.path),part.colour,part.stroke});
     return result;
 }
 
@@ -181,6 +181,31 @@ inline Pack pack(const QVector<Unit> &units,const Settings &s,int strategy){
     for(double &length:result.lengths){length=roundUp(length+2*s.margin);result.total+=length;}
     return result;
 }
+inline Plan nest(QVector<Unit> units,const Settings &s){
+    Plan plan;
+    std::stable_sort(units.begin(),units.end(),[](const Unit &a,const Unit &b){
+        return qMax(a.box.width(),a.box.height())>qMax(b.box.width(),b.box.height());
+    });
+    auto best=pack(units,s,0);
+    if(s.rotate)for(int strategy:{1,2}){
+        auto option=pack(units,s,strategy);
+        if(!option.placements.isEmpty()&&(best.placements.isEmpty()||option.total<best.total))best=option;
+    }
+    if(best.placements.isEmpty()){plan.error="A piece exceeds the usable area. Try rotation or panel tiling.";return plan;}
+    for(double length:best.lengths){
+        Sheet sheet;sheet.length=length;sheet.label=QString("Sheet %1").arg(plan.sheets.size()+1);
+        plan.sheets<<sheet;
+    }
+    for(const auto &place:best.placements){
+        auto &sheet=plan.sheets[place.sheet];
+        const auto &unit=units[place.unit];
+        auto placed=transformed(unit.art,unit.box,s.mirror,place.rotated,place.origin);
+        sheet.boxes<<bounds(placed);
+        sheet.art+=placed;
+        if(place.rotated)++plan.rotations;
+    }
+    return plan;
+}
 inline Plan make(const Art &art,Settings s){
     Plan plan;
     if(art.isEmpty()){plan.error="No visible artwork.";return plan;}
@@ -207,27 +232,6 @@ inline Plan make(const Art &art,Settings s){
     for(auto &unit:units)if(unit.box.isEmpty()){
         plan.error="A piece has zero width or height. Use grouped copies or tile the design.";return plan;
     }
-    std::stable_sort(units.begin(),units.end(),[](const Unit &a,const Unit &b){
-        return qMax(a.box.width(),a.box.height())>qMax(b.box.width(),b.box.height());
-    });
-    auto best=pack(units,s,0);
-    if(s.rotate)for(int strategy:{1,2}){
-        auto option=pack(units,s,strategy);
-        if(!option.placements.isEmpty()&&(best.placements.isEmpty()||option.total<best.total))best=option;
-    }
-    if(best.placements.isEmpty()){plan.error="A piece exceeds the usable area. Try rotation or panel tiling.";return plan;}
-    for(double length:best.lengths){
-        Sheet sheet;sheet.length=length;sheet.label=QString("Sheet %1").arg(plan.sheets.size()+1);
-        plan.sheets<<sheet;
-    }
-    for(const auto &place:best.placements){
-        auto &sheet=plan.sheets[place.sheet];
-        const auto &unit=units[place.unit];
-        auto placed=transformed(unit.art,unit.box,s.mirror,place.rotated,place.origin);
-        sheet.boxes<<bounds(placed);
-        sheet.art+=placed;
-        if(place.rotated)++plan.rotations;
-    }
-    return plan;
+    return nest(units,s);
 }
 } // namespace material

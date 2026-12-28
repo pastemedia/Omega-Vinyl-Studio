@@ -13,6 +13,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+O | Open a project |
 | Ctrl+S | Save as a project |
 | Ctrl+E | Export artwork |
+| Ctrl+Alt+L | Production layout |
 | Ctrl+I | Import or trace artwork |
 | Ctrl+J | Open Production |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
