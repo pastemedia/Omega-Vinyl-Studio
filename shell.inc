@@ -137,6 +137,7 @@ void installContext(){
     task(0,"Precision",[this]{precisionDrawing();});
     task(1,"Import",[this]{importArt();});
     task(1,"Paste image",[this]{pasteTrace();});
+    task(1,"Halftone",[this]{photoHalftone();});
     task(1,"Clean up",[this]{cleanupVectors();});
     task(2,"Separate colours",[this]{multiColour();});
     task(2,"Optimize",[this]{optimize();});
@@ -176,7 +177,7 @@ void saveWorkspaces(){
 }
 void installModes(QToolBar *bar){
     setDockOptions(AllowNestedDocks|AllowTabbedDocks|AnimatedDocks);
-    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   3.6");home->setToolTip("Welcome and recent projects");
+    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   3.7");home->setToolTip("Welcome and recent projects");
     bar->addWidget(home);connect(home,&QToolButton::clicked,this,[this]{welcome();});
     for(auto title:{"Design","Trace","Cut"}){
         int index=modes.size();auto *b=new QToolButton;

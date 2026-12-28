@@ -1,4 +1,11 @@
 // Studio commands for vector design.
+void photoHalftone(){
+    halftone::Dialog dialog(this,ink);
+    if(dialog.exec()!=QDialog::Accepted||dialog.result.dots.isEmpty())return;
+    scene.clearSelection();
+    auto *art=add(dialog.result.dots,"Photo halftone",dialog.ink);
+    art->setPos(10,10);commit();
+}
 void effects(int mode){
     auto selected=items(true);
     if(selected.size()!=1)return warn("Select one ungrouped path.");
@@ -100,6 +107,7 @@ void designTools(){
     menu->addAction("Text along path...",this,[this]{editText(true);});
     menu->addAction("Outline...",this,[this]{effects(0);});
     menu->addAction("Shadow...",this,[this]{effects(1);});
+    menu->addAction("Photo Halftone...",this,[this]{photoHalftone();});
     menu->addAction("Rhinestones...",this,[this]{effects(2);});
     menu->addSeparator();
     menu->addAction("Group",this,[this]{groupSelection(true);},QKeySequence("Ctrl+G"));

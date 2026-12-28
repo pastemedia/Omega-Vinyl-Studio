@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.6
+# Omega Vinyl Studio 3.7
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Photo Halftone Designer in 3.7
+
+Open **Design → Photo Halftone** or choose **Halftone** in the Trace workspace. Open a photograph or paste a bitmap with Ctrl+V. The image is processed locally. The project saves only the resulting vector artwork.
+
+![Halftone preview](docs/halftone.png)
+
+1. Set the image width in millimetres. Height follows the image proportions. **Dot pitch** is the distance between centres. Reduce it for more detail. Choose circles, squares or diamonds.
+2. Set the smallest cuttable dot and largest desired dot. The effective maximum is capped at pitch minus the minimum gap and a 0.025 mm plotter rounding allowance. Size means diameter for circles, side for squares and diagonal for diamonds. Smaller dots are omitted.
+3. Adjust brightness and contrast. Darker tones produce larger dots. Invert for a light pattern on dark vinyl. Fully transparent areas stay clear. Use **Show original** to compare, the wheel to zoom and drag to pan.
+4. **Insert dots** creates a single vector object with the image origin 10 mm from the top and left edges. Empty margins do not create a cut border. Check the material size and test small details on scrap. For a stencil or perforated panel, the dots mark openings. Choose a gap strong enough for the material.
+
+Limits are 1,800 pixels on the longer side for sampling, 50,000 grid cells, 10,000 dots and 500,000 flattened points. Copies and cutter compensation can increase the final point count. Review the actual job in cut preview.
 
 ## Rhinestone Designer in 3.6
 
@@ -102,7 +115,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
