@@ -18,6 +18,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+P | Project library |
 | Ctrl+Alt+C | Cutting Centre |
 | Ctrl+Alt+S | Sign designer |
+| Ctrl+Alt+B | Shape and symbol library |
 | Ctrl+Alt+M | Multi-colour production |
 | Ctrl+Alt+D | Precision drawing and dimensioned PDF |
 | Ctrl+Alt+V | Vector cleanup |

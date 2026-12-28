@@ -30,6 +30,7 @@ static QString script(const QString &name){
 }
 #include "type_dialog.h"
 #include "design.h"
+#include "symbol_library.h"
 #include "vector_edit.h"
 #include "cleanup_dialog.h"
 #include "export_dialog.h"
@@ -894,6 +895,7 @@ struct Studio:QMainWindow {
     QToolButton *currentColour=nullptr;
     void colour(QColor c){
         ink=c;
+        if(symbolsPanel)symbolsPanel->draw();
         currentColour->setStyleSheet("background:"+ink.name()+";border:2px solid #163249;border-radius:4px;");
         currentColour->setToolTip("Custom colour "+ink.name());
         for(auto *i:items(true))i->setBrush(c);
@@ -1028,7 +1030,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1131,7 +1133,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.8");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.9");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1371,6 +1373,7 @@ int main(int argc,char **argv){
         window.recovery=scratch.filePath("test.cutproj");
         app.processEvents();
         #include "type_tests.inc"
+        #include "symbol_tests.inc"
         {
             if(mayekId<0)return 86;
             lettering::Style s;

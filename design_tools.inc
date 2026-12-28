@@ -74,11 +74,13 @@ void lockSelection(bool on){
     for(auto *i:selected)i->lock(on);
     commit();
 }
+#include "symbol_tools.inc"
 void designTools(){
     auto *menu=menuBar()->addMenu("&Design");
     menu->addAction("Precision drawing...",this,[this]{precisionDrawing();},QKeySequence("Ctrl+Alt+D"));
     menu->addAction("Sign designer...",this,[this]{signDesigner();},QKeySequence("Ctrl+Alt+S"));
     menu->addAction("New sign...",this,[this]{signDesigner(true);});
+    menu->addAction("Shape and symbol library...",this,[this]{openSymbols();},QKeySequence("Ctrl+Alt+B"));
     auto *library=menu->addMenu("Shapes and symbols");
     QStringList names={"Heart","Arrow","Rounded rectangle","Triangle","Pentagon","Hexagon","Octagon","Star","Spark","Seal"};
     for(int k=0;k<names.size();k++){

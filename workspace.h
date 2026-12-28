@@ -3,6 +3,26 @@
 
 // The workspace paints helpers outside the scene item list. Only artwork is exported.
 struct Workspace : Canvas {
+    symbols::Tiles *symbolList=nullptr;
+    std::function<void(QPointF)> placeSymbol;
+    bool acceptsSymbol(const QDropEvent *event) const{
+        return symbolList&&symbolList->currentItem()&&event->mimeData()&&
+            (event->source()==symbolList||event->mimeData()==symbolList->payload.data())&&
+            event->mimeData()->data("application/x-omega-symbol")==symbolList->currentItem()->data(Qt::UserRole).toString().toUtf8();
+    }
+    void dragEnterEvent(QDragEnterEvent *event) override{
+        if(acceptsSymbol(event))event->acceptProposedAction();else Canvas::dragEnterEvent(event);
+    }
+    void dragMoveEvent(QDragMoveEvent *event) override{
+        if(!acceptsSymbol(event))return Canvas::dragMoveEvent(event);
+        if(sceneRect().contains(mapToScene(event->pos())))event->acceptProposedAction();else event->ignore();
+    }
+    void dropEvent(QDropEvent *event) override{
+        if(!acceptsSymbol(event))return Canvas::dropEvent(event);
+        auto point=mapToScene(event->pos());
+        if(placeSymbol&&sceneRect().contains(point)){placeSymbol(point);event->acceptProposedAction();}
+        else event->ignore();
+    }
     QVector<double> guides[2]; // index 0 = X coordinate, index 1 = Y coordinate
     precision::Notes notes;
     QLabel *corner=nullptr;

@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.8
+# Omega Vinyl Studio 2.9
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Shape and symbol library in 2.9
+
+Open **Design → Shape and symbol library** with **Ctrl+Alt+B**. The floating window stays open while you work. The ten quick shapes remain available under **Design → Shapes and symbols**.
+
+![Shape and symbol library](docs/symbols.png)
+
+- **Browse** — Search names and categories across 46 designs. Select **Favourite** to pin an item in **Favourites**. The signs and safety category contains general artwork. It has no regulatory certification.
+- **Customize** — Choose **Star** or **Polygon** to set 3–64 points or sides. For a star, adjust the inner radius as a percentage of the outer radius. **Long side** sets the size before rotation. The preview reports the final bounding dimensions. Built-in symbols use the current vinyl colour.
+- **Insert** — Drag a thumbnail onto the sheet to place its centre. Double-click or choose **Insert** to use the centre of the current view. Placement shifts inward at sheet edges. Oversized designs must be reduced first. Undo removes the whole insertion.
+- **My artwork** — Select visible objects on the canvas and choose **Save selection**. The library saves a vector copy with relative positions, colours and centreline flags. Editable text and signs become paths in the saved copy. Multiple paths return as one group. Deleting a saved copy leaves inserted artwork and source projects intact.
+- **Storage** — Back up symbols.ini in the local application data folder with the app closed. Each saved selection can contain up to 500 paths and 100,000 path elements. Check cut lines before sending personal artwork, especially open strokes and fine details.
 
 ## Text Studio in 2.8
 
