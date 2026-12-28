@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.5
+# Omega Vinyl Studio 4.6
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,15 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Workspace controls in 4.6
+
+![Compact Artwork toolbar and docked panels in dark mode](docs/workspace46.png)
+
+- Choose **View → Artwork toolbar** to switch to icons only, hide individual tools or restore the full labelled toolbar. Hidden tools keep their keyboard shortcuts.
+- Arrange panels using **Toolbars**, choose a theme and select **View → Workspace → Save workspace as**. Give the layout a name. Under **Saved workspaces**, choose a name to apply or delete it. Applying a preset restores its mode, panel layout, theme and Artwork toolbar choices. Theme and tool choices apply across modes. Projects and artwork stay open.
+- Click a vinyl swatch to recolour the selection and set the drawing colour. Right-click to change only the colour for new artwork. The tick marks the drawing colour when it matches a swatch.
+- Follow the teal cursor marks on both rulers. While moving artwork, pink marks show snap targets. The badge identifies the source for each axis as Guide, Sheet, Object or Grid. Hold **Alt** while dragging to bypass snapping.
 
 ## Batch Production Studio in 4.5
 
@@ -222,7 +231,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

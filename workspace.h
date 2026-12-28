@@ -53,6 +53,15 @@ struct Workspace : Canvas {
         Canvas::mouseDoubleClickEvent(e);
     }
     bool dragging=false;
+    QPoint cursorPixel{-1,-1};
+    QString snapSource[2];
+    bool viewportEvent(QEvent *event) override{
+        if(event->type()==QEvent::Leave){
+            cursorPixel=QPoint(-1,-1);
+            for(auto *r:ruler)if(r)r->update();
+        }
+        return Canvas::viewportEvent(event);
+    }
 
     explicit Workspace(QGraphicsScene *s):Canvas(s){
         setFrameShape(QFrame::NoFrame);
@@ -103,6 +112,15 @@ struct Workspace : Canvas {
                 p.setPen(QColor(dark?"#c3d9ed":"#30475e"));
                 p.drawText(pos+3,12,QString::number(k*step,'g',7));
             }
+        }
+        int pos=axis?cursorPixel.y():cursorPixel.x();
+        if(pos>=0){
+            p.setPen(QPen(QColor(dark?"#56ead5":"#00837e"),2));
+            p.drawLine(pos,0,pos,depth);
+        }
+        if(dragging&&aligned[axis]){
+            int target=qRound(origin+alignment[axis]*transform().m11());
+            p.fillRect(target-2,depth-12,5,12,QColor("#da3584"));
         }
     }
     bool eventFilter(QObject *obj,QEvent *event) override{
@@ -190,6 +208,8 @@ struct Workspace : Canvas {
         dragging=e->button()==Qt::LeftButton&&scene()->mouseGrabberItem();
     }
     void mouseMoveEvent(QMouseEvent *e) override{
+        cursorPixel=e->pos();
+        for(auto *r:ruler)r->update();
         if(grip>=0){dragGrip(mapToScene(e->pos()),e->modifiers()&Qt::ShiftModifier);return;}
         aligned[0]=aligned[1]=false;
         Canvas::mouseMoveEvent(e);
@@ -215,18 +235,18 @@ struct Workspace : Canvas {
         aligned[axis]=false;
         auto points=anchors(moving,axis);
         double best=6/transform().m11(),delta=0;
-        auto consider=[&](double target,double point){
+        snapSource[axis].clear();
+        auto consider=[&](double target,double point,const char *source){
             double d=target-point;
-            if(qAbs(d)<best){best=qAbs(d);delta=d;alignment[axis]=target;aligned[axis]=true;}
+            if(qAbs(d)<best){best=qAbs(d);delta=d;alignment[axis]=target;snapSource[axis]=source;aligned[axis]=true;}
         };
-        QVector<double> targets=guides[axis];
-        targets+=anchors(sceneRect(),axis);
-        for(auto b:others)targets+=anchors(b,axis);
-        for(double t:targets)for(double pt:points)consider(t,pt);
+        for(double t:guides[axis])for(double pt:points)consider(t,pt,"Guide");
+        for(double t:anchors(sceneRect(),axis))for(double pt:points)consider(t,pt,"Sheet");
+        for(auto b:others)for(double t:anchors(b,axis))for(double pt:points)consider(t,pt,"Object");
         // Prefer explicit guides and artwork when grid lines are dense.
         if(grid&&best>=6/transform().m11()){
             double edge=points.first();
-            consider(std::round(edge/spacing)*spacing,edge);
+            consider(std::round(edge/spacing)*spacing,edge,"Grid");
         }
         return delta;
     }
@@ -260,7 +280,22 @@ struct Workspace : Canvas {
         if(pending>=0){p->setPen(QPen(QColor("#ee7033"),0));line(pending,coordinate);}
         if(dragging){
             p->setPen(QPen(QColor("#cc368d"),0,Qt::DashLine));
-            for(int axis:{0,1})if(aligned[axis])line(axis,alignment[axis]);
+            QStringList hints;
+            for(int axis:{0,1})if(aligned[axis]){
+                line(axis,alignment[axis]);
+                hints<<(QString(axis?"Y  ":"X  ")+snapSource[axis]);
+            }
+            if(!hints.isEmpty()&&cursorPixel.x()>=0){
+                p->save();p->resetTransform();
+                QString label=hints.join("   /   ");
+                QRect badge=p->fontMetrics().boundingRect(label).adjusted(-9,-5,9,5);
+                badge.moveTopLeft(cursorPixel+QPoint(15,18));
+                if(badge.right()>=viewport()->width())badge.moveRight(viewport()->width()-1);
+                if(badge.bottom()>=viewport()->height())badge.moveBottom(cursorPixel.y()-14);
+                p->setPen(Qt::NoPen);p->setBrush(QColor("#872455"));p->drawRoundedRect(badge,4,4);
+                p->setPen(Qt::white);p->drawText(badge,Qt::AlignCenter,label);
+                p->restore();
+            }
         }
         for(auto &d:notes.list)d.draw(*p,notes.unit,14/transform().m11());
         if(!selectionBox)return;

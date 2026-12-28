@@ -42,6 +42,7 @@
         if(app.arguments().contains("--capture"))window.grab().save(name+".png");
     };
     capture("design30");
+    #include "appearance_tests.inc"
     window.switchWorkspace(1);
     if(window.traceDock->isHidden()||!window.cutDock->isHidden())return 206;
     window.traceDock->hide();window.switchWorkspace(2);

@@ -892,11 +892,16 @@ struct Studio:QMainWindow {
         }
     }
     QToolButton *currentColour=nullptr;
-    void colour(QColor c){
+    QList<QToolButton*> swatches;
+    void chooseInk(QColor c){
+        for(auto *button:swatches)button->setChecked(button->property("ink").value<QColor>()==c);
         ink=c;
         if(symbolsPanel)symbolsPanel->draw();
         currentColour->setStyleSheet("background:"+ink.name()+";border:2px solid #163249;border-radius:4px;");
         currentColour->setToolTip("Custom colour "+ink.name());
+    }
+    void colour(QColor c){
+        chooseInk(c);
         for(auto *i:items(true))i->setBrush(c);
         commit();
     }
@@ -1030,7 +1035,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 4.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1066,8 +1071,20 @@ struct Studio:QMainWindow {
                       "#182f75","#704bc6","#a552c3","#ef519e","#f6a7bf","#915737","#b79750","#c0c0c0"}){
             QColor c(hex);
             auto *button=new QToolButton;
-            button->setFixedSize(24,24);button->setToolTip(c.name());
-            button->setStyleSheet(QString("QToolButton{background:%1;border:1px solid #b4c1cc;border-radius:3px;}"
+            swatches<<button;button->setProperty("ink",c);
+            button->setCheckable(true);button->setChecked(c==ink);
+            button->setAccessibleName("Vinyl "+c.name());
+            button->setFixedSize(24,24);button->setToolTip(c.name()+"   Click to apply · Right-click for new artwork only");
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button,&QToolButton::customContextMenuRequested,this,[this,c]{chooseInk(c);});
+            QPixmap mark(16,16);mark.fill(Qt::transparent);
+            QPainter pen(&mark);pen.setRenderHint(QPainter::Antialiasing);
+            pen.setPen(QPen(qGray(c.rgb())<135?Qt::white:Qt::black,2.3,Qt::SolidLine,Qt::RoundCap));
+            pen.drawLine(3,8,7,12);pen.drawLine(7,12,13,4);pen.end();
+            QIcon tick;QPixmap blank(16,16);blank.fill(Qt::transparent);
+            tick.addPixmap(blank,QIcon::Normal,QIcon::Off);tick.addPixmap(mark,QIcon::Normal,QIcon::On);
+            button->setIcon(tick);button->setIconSize(QSize(16,16));
+            button->setStyleSheet(QString("QToolButton{padding:0;background:%1;border:1px solid #b4c1cc;border-radius:3px;}"
                                          "QToolButton:hover{border:2px solid #192b40;}").arg(c.name()));
             connect(button,&QToolButton::clicked,[this,c]{colour(c);});
             palette->addWidget(button);
@@ -1079,8 +1096,8 @@ struct Studio:QMainWindow {
     #include "welcome.inc"
     #include "interface.inc"
     #include "design_tools.inc"
-    void artIcons(QToolBar *bar,bool dark){
-        for(auto *a:bar->actions()){
+    void artIcons(bool dark){
+        for(auto *a:artCommands){
             QPixmap icon(40,40);icon.fill(Qt::transparent);
             QPainter p(&icon);p.setRenderHint(QPainter::Antialiasing);p.scale(2,2);
             p.setPen(QPen(QColor(dark?"#cee7ff":"#264663"),1.5));
@@ -1092,11 +1109,16 @@ struct Studio:QMainWindow {
                 p.drawRect(1,13,4,4);p.drawRect(8,2,4,4);p.drawRect(15,13,4,4);
             }else if(name=="Text"){
                 p.drawLine(3,3,17,3);p.drawLine(10,3,10,17);p.drawLine(6,17,14,17);
-            }else if(name=="Pen"||name=="Nodes"){
+            }else if(name=="Pen"){
+                QPainterPath nib;nib.moveTo(2,18);nib.lineTo(5,7);nib.lineTo(12,5);
+                nib.lineTo(15,8);nib.lineTo(13,15);nib.closeSubpath();p.drawPath(nib);
+                p.drawLine(2,18,8,12);p.drawEllipse(7,9,4,4);
+                p.setPen(QPen(QColor("#10a89b"),3));p.drawLine(13,2,18,7);
+            }else if(name=="Nodes"){
                 QPainterPath path;path.moveTo(3,16);path.cubicTo(3,3,17,17,17,4);p.drawPath(path);
                 p.setBrush(QColor("#16b3ab"));
                 p.drawRect(1,14,4,4);p.drawRect(15,2,4,4);
-                if(name=="Nodes")p.drawRect(8,8,4,4);
+                p.drawRect(8,8,4,4);
             }else if(name=="Colour"){
                 p.setPen(Qt::NoPen);
                 p.setBrush(QColor("#ed7145"));p.drawEllipse(5,1,10,10);
@@ -1135,7 +1157,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   4.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

@@ -30,8 +30,10 @@ void installNavigator(){
     };
 }
 
+#include "appearance.inc"
 void setDark(bool dark){
     view.dark=dark;
+    if(themeAction){QSignalBlocker block(themeAction);themeAction->setChecked(dark);}
     QString style=lightStyle;
     if(dark)style+=R"(
         QMainWindow, QDockWidget, QToolBar, QStatusBar, QMenuBar, QMenu,
@@ -83,7 +85,7 @@ void setDark(bool dark){
     style+="QMenuBar::item{background:transparent;} QMenuBar::item:selected{background:#087976;color:white;}";
     view.corner->setStyleSheet(dark?"background:#223247;color:#dceaf7;":"background:#f5f7fa;color:#30475e;");
     setStyleSheet(style);
-    for(auto *bar:findChildren<QToolBar*>())if(bar->windowTitle()=="Artwork")artIcons(bar,dark);
+    artIcons(dark);
     view.viewport()->update();
 }
 void keyEditor(){
@@ -135,6 +137,7 @@ void installInterface(){
     auto *spaces=menu->addMenu("Workspace");
     for(int i=0;i<3;++i)spaces->addAction(modes[i]->text(),this,[this,i]{switchWorkspace(i);},QKeySequence(QString("Ctrl+Alt+%1").arg(i+1)));
     auto *dark=menu->addAction("Dark theme");dark->setCheckable(true);
+    themeAction=dark;installAppearance(spaces,menu);
     QSettings settings(uiFile(),QSettings::IniFormat);
     dark->setChecked(!testingUI()&&settings.value("dark",false).toBool());
     connect(dark,&QAction::toggled,this,[this](bool on){
