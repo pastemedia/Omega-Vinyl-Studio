@@ -4,10 +4,10 @@ namespace lettering {
 // A preset is a style only. Never store the user's text, glyph outlines or guide.
 inline QByteArray presetData(const Style &s){
     QByteArray data;QDataStream out(&data,QIODevice::WriteOnly);out.setVersion(QDataStream::Qt_5_13);
-    out<<quint32(1)<<s.family<<s.bold<<s.italic<<s.mode<<s.alignment
+    out<<quint32(2)<<s.family<<s.bold<<s.italic<<s.mode<<s.alignment
        <<s.size<<s.tracking<<s.leading<<s.radius<<s.angle<<s.amount
        <<s.outline<<s.dx<<s.dy<<s.border<<s.shadow;
-    s.writeExtras(out);return data;
+    s.writeExtras(out);out<<s.weld<<s.outer<<s.rim;return data;
 }
 inline bool readPreset(const QByteArray &data,Style &style){
     if(data.isEmpty()||data.size()>8192)return false;
@@ -16,8 +16,11 @@ inline bool readPreset(const QByteArray &data,Style &style){
     in>>version>>s.family>>s.bold>>s.italic>>s.mode>>s.alignment
       >>s.size>>s.tracking>>s.leading>>s.radius>>s.angle>>s.amount
       >>s.outline>>s.dx>>s.dy>>s.border>>s.shadow;
-    if(version!=1||!s.readExtras(in)||s.family.isEmpty()||s.mode<0||s.mode>Taper||
+    if((version!=1&&version!=2)||!s.readExtras(in)||s.family.isEmpty()||s.mode<0||s.mode>Taper||
        s.alignment<0||s.alignment>2||!s.border.isValid()||!s.shadow.isValid())return false;
+    s.weld=false;s.outer=0;s.rim=Style().rim;
+    if(version==2)in>>s.weld>>s.outer>>s.rim;
+    if(in.status()!=QDataStream::Ok||!(s.outer>=0&&s.outer<=30)||!s.rim.isValid())return false;
     style=s;return true;
 }
 inline void rememberFont(QSettings &settings,QString name){

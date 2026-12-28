@@ -67,3 +67,52 @@
     if(window.state()!=data)return 204;
     window.scene.clear();window.history.clear();window.cursor=-1;window.commit();
 }
+{
+    using namespace lettering;
+    Style s;s.family=QFontInfo(QApplication::font()).family();s.text="H";s.bold=true;s.size=42;
+    auto single=render(s).object.face.boundingRect();
+    s.text="HH";
+    auto pair=render(s);
+    if(pair.glyphs.size()!=2)return 251;
+    s.edits[1]={single.width()-pair.object.face.boundingRect().width()+.4,0,0,100};
+    s.weld=true;
+    auto merged=render(s);
+    if(!merged.error.isEmpty()||merged.object.face.toSubpathPolygons().size()!=1||
+       qAbs(merged.object.face.boundingRect().width()-single.width()-.4)>.05)return 252;
+    s.text="O";s.edits.clear();
+    auto hole=render(s).object.face;
+    if(hole.contains(hole.boundingRect().center())||hole.toSubpathPolygons().size()!=2)return 253;
+    s.text="OMEGA";s.mode=Arch;s.radius=145;s.tracking=1.5;
+    s.outline=1.2;s.outer=1.4;s.dx=3;s.dy=4;s.border=QColor("#fff2cc");s.rim=QColor("#153b50");s.shadow=QColor("#e69b32");
+    auto path=scratch.filePath("text28.ini");
+    Dialog studio(s,QColor("#087a75"),nullptr,path);
+    studio.show();app.processEvents();
+    if(studio.strip.count()!=5)return 254;
+    studio.strip.setCurrentRow(2);
+    studio.shiftY.setValue(-3);studio.turn.setValue(-6);studio.scaleGlyph.setValue(112);
+    studio.refresh();app.processEvents();
+    auto obj=studio.result.object;
+    if(!studio.result.error.isEmpty()||obj.layers(Qt::black).size()!=4||
+       obj.style.edits.size()!=1||obj.style.edits[2].y!=-3||obj.style.edits[2].rotation!=-6)return 255;
+    if(app.arguments().contains("--capture"))studio.grab().save("text-studio.png");
+    studio.wire.setChecked(true);studio.resetGlyph.click();
+    if(!studio.value.edits.isEmpty()||studio.scene.items().size()!=4)return 180;
+    studio.close();
+    Style saved;saved.text="Different";
+    if(!readPreset(presetData(obj.style),saved)||!saved.weld||saved.outer!=1.4||saved.rim!=s.rim||
+       !saved.edits.isEmpty()||saved.text!="Different")return 181;
+    window.setTextObject(nullptr,obj,nullptr);
+    auto data=window.state();auto file=scratch.filePath("type28.cutproj");
+    if(data[3]!=char(9)||!window.save(file,data))return 182;
+    window.scene.clear();window.load(file);
+    if(window.state()!=data||window.items().size()!=1||window.visibleArt().size()!=4)return 183;
+    auto restored=window.items().first()->type;
+    if(restored.style.edits[2].scale!=112||!restored.style.weld||restored.outerBack.isEmpty())return 184;
+    for(auto &layer:window.visibleArt()){
+        auto job=window.prepareArt(window.visibleArt(),layer.colour.name(),420,true);
+        if(job.isError()||job.property("open").toInt()||job.property("paths").toVariant().toList().size()>24){
+            qWarning()<<"Lettering pass"<<layer.colour<<job.toString();return 185;
+        }
+    }
+    window.scene.clear();window.history.clear();window.cursor=-1;window.commit();
+}

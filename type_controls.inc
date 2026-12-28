@@ -38,6 +38,7 @@ void applyPreset(){
     mode.setCurrentIndex(s.mode);alignment.setCurrentIndex(s.alignment);
     angle.setValue(s.angle);radius.setValue(s.radius);amount.setValue(s.amount);
     baseline.setValue(s.baseline);position.setValue(qRound(s.position));reverse.setChecked(s.reverse);
+    weld.setChecked(s.weld);outer.setValue(s.outer);value.rim=s.rim;updateRim();
     outline.setValue(s.outline);dx.setValue(s.dx);dy.setValue(s.dy);
     value.border=s.border;value.shadow=s.shadow;updateEdge();updateShade();refresh();
 }

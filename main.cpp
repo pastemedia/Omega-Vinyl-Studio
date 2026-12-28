@@ -152,12 +152,15 @@ struct Studio:QMainWindow {
         });
         bool hasLines=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->centreline;});
         bool hasSigns=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->sign.active();});
-        bool measured=view.notes.active();
+        bool studioType=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){
+            return i->type.active()&&i->type.style.studio();
+        });
+        bool measured=view.notes.active()||studioType;
         hasSigns=hasSigns||measured;
         hasLines=hasLines||hasSigns;
         typography=typography||hasLines;
         extended=extended||typography;
-        s<<quint32(measured?0x43555408:hasSigns?0x43555407:hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        s<<quint32(studioType?0x43555409:measured?0x43555408:hasSigns?0x43555407:hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
@@ -167,6 +170,9 @@ struct Studio:QMainWindow {
         if(hasLines)for(auto *i:ordered)s<<i->centreline;
         if(hasSigns)for(auto *i:ordered)s<<i->sign;
         if(measured)view.notes.write(s);
+        if(studioType)for(auto *i:ordered)if(i->type.active()){
+            i->type.style.writeStudio(s);s<<i->type.outerBack;
+        }
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -187,7 +193,7 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic<0x43555401||magic>0x43555408)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
+        if((magic<0x43555401||magic>0x43555409)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
         struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;signs::Object sign;QUuid batch;bool locked=false,centreline=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
@@ -225,6 +231,12 @@ struct Studio:QMainWindow {
         }
         precision::Notes notes;
         if(magic>=0x43555408&&!notes.read(s))return warn("Damaged dimensions"),false;
+        if(magic>=0x43555409)for(auto &o:objects)if(o.type.active()){
+            if(!o.type.style.readStudio(s))return warn("Invalid Text Studio settings"),false;
+            s>>o.type.outerBack;
+            if(s.status()!=QDataStream::Ok||(o.type.style.outer>0)==o.type.outerBack.isEmpty())
+                return warn("Invalid outer outline"),false;
+        }
         view.setNotes(notes);
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
@@ -1016,7 +1028,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1119,7 +1131,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.7");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.8");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

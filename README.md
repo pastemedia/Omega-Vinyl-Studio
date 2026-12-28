@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.7
+# Omega Vinyl Studio 2.8
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Text Studio in 2.8
+
+Open **Text** with **Ctrl+T**. Double-click existing live lettering to edit it. Select a continuous path first to use it as a guide. Choose **Browse fonts** to compare your wording and manage favourites.
+
+![Text Studio with one raised and rotated glyph and four vinyl layers](docs/text-studio.png)
+
+1. Set the wording, font, direction, tracking and pair spacing first. Choose a baseline such as **Arch up**, **Full circle** or **Selected path**. Check the preview for missing or substituted glyphs.
+2. Select an outline in the glyph strip. **Across** and **Down** move that glyph in millimetres before horizontal stretching and bending. Negative Down raises it. Rotate and scale around its centre. The neighbouring advances stay fixed. An underline marks an edited glyph. Use **Reset selected** or **Reset all** to remove edits.
+3. The strip shows rendered glyphs in font engine order. A ligature can represent several letters and a combining mark can have its own entry. Spaces have no outline. Edits follow strip positions. Review them after changing the font or wording.
+4. Enable **Weld overlapping letters** to remove interior seams in the face automatically as you edit. **Cut lines** reveals contours without fills. Welding can flatten Bézier curves. Keep a copy before converting to paths.
+5. Scroll to **Vinyl layers**. Set an outline, an additional outer width and shadow offsets. Use different colours for separate vinyl passes. Generated backing loops smaller than one 0.025 mm device step are discarded. Preview each colour before sending. Use grouped copies for registered layers.
+6. **OK** retains the lettering as one editable object. Projects with glyph edits, welding or an outer outline require v2.8 or newer. Presets save welding and outline settings. Glyph edits belong to the artwork and are excluded from presets.
 
 ## Bitmap vectorization in 2.7
 

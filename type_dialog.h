@@ -25,9 +25,10 @@ struct Dialog:QDialog {
     QColor ink;
     Style value;
     Result result;
+    #include "glyph_controls.inc"
     Dialog(Style style,QColor paint,QWidget *parent=nullptr,QString path={}):QDialog(parent),ink(paint),value(style){
         settingsPath=path.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/typography.ini":path;
-        setWindowTitle("Lettering   /   Omega Vinyl Studio");resize(1030,735);
+        setWindowTitle("Text Studio   /   Omega Vinyl Studio");resize(1100,730);
         setStyleSheet(R"(
             QDialog {background:#eef3f8;}
             QLabel,QCheckBox {color:#213a52;}
@@ -40,7 +41,7 @@ struct Dialog:QDialog {
         )");
         buttons.button(QDialogButtonBox::Ok)->setObjectName("primaryType");
         auto *grid=new QGridLayout(this);grid->setColumnStretch(0,1);grid->setRowStretch(1,1);
-        text.setPlainText(value.text);text.setPlaceholderText("Enter your lettering");text.setMaximumHeight(110);
+        text.setPlainText(value.text);text.setPlaceholderText("Enter your lettering");text.setMaximumHeight(74);
         grid->addWidget(&text,0,0);
         view.setBackgroundBrush(Qt::white);view.setRenderHint(QPainter::Antialiasing);
         view.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);view.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -58,7 +59,7 @@ struct Dialog:QDialog {
         auto *panel=new QWidget;
         auto *form=new QFormLayout(panel);form->setVerticalSpacing(5);
         auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(panel);scroll->setMinimumWidth(370);scroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
-        grid->addWidget(scroll,0,1,4,1);grid->addWidget(&buttons,4,0,1,2);
+        grid->addWidget(scroll,0,1,7,1);grid->addWidget(&buttons,7,0,1,2);buildStrip(grid);
         auto title=[&](QString name){
             auto *label=new QLabel(name);label->setStyleSheet("color:white;background:#19334c;padding:6px;font-weight:bold;");
             form->addRow(label);
@@ -118,21 +119,23 @@ struct Dialog:QDialog {
         field("Distortion",amount,value.amount,-90,150,5," %");
         title("VINYL LAYERS");
         field("Outline width",outline,value.outline,0,30,.25);
+        field("Outer outline",outer,value.outer,0,30,.25);
         field("Shadow X",dx,value.dx,-100,100,.5);
         field("Shadow Y",dy,value.dy,-100,100,.5);
-        form->addRow(&edgeColour,&shadeColour);
+        form->addRow(&edgeColour,&rimColour);form->addRow(&shadeColour);
         auto swatch=[this](QPushButton *button,QColor *colour,QString label){
             auto update=[=]{
                 button->setText(label+" "+colour->name());
                 button->setStyleSheet(QString("background:%1;color:%2;padding:6px;").arg(colour->name(),colour->lightness()>140?"black":"white"));
             };
             update();
-            if(button==&edgeColour)updateEdge=update;else updateShade=update;
+            if(button==&edgeColour)updateEdge=update;else if(button==&rimColour)updateRim=update;else updateShade=update;
             connect(button,&QPushButton::clicked,this,[=]{
                 auto c=QColorDialog::getColor(*colour,this);if(!c.isValid())return;
                 *colour=c;update();schedule();
             });
         };
+        swatch(&rimColour,&value.rim,"Outer");
         swatch(&edgeColour,&value.border,"Outline");swatch(&shadeColour,&value.shadow,"Shadow");
         connect(&buttons,&QDialogButtonBox::accepted,this,[this]{
             refresh();if(!result.error.isEmpty())return;
@@ -168,6 +171,7 @@ struct Dialog:QDialog {
         positionLabel.setText(v.position<0?"Use alignment":QString("Position   %1%").arg(v.position));
         pathControls.setVisible(v.mode==Follow);baseline.setEnabled(v.mode==Follow);
         direction.setEnabled(v.mode!=Vertical);kerning.setEnabled(v.mode!=Vertical);
+        v.weld=weld.isChecked();v.outer=outer.value();
         v.outline=outline.value();v.dx=dx.value();v.dy=dy.value();
         radius.setEnabled(v.mode==Arch||v.mode==ReverseArch);
         angle.setEnabled(v.mode>=Arch&&v.mode<=Circle);
@@ -176,11 +180,20 @@ struct Dialog:QDialog {
         alignment.setEnabled((leading.isEnabled()&&v.mode!=Vertical)||(v.mode==Follow&&v.position<0));
         QFont display=family.currentFont();display.setPixelSize(22);if(text.font()!=display){QSignalBlocker block(text);text.setFont(display);}
         result=lettering::render(v);
+        if(result.error.isEmpty()){
+            auto end=v.edits.lowerBound(result.glyphs.size());
+            while(end!=v.edits.end())end=v.edits.erase(end);
+            result.object.style.edits=v.edits;
+        }
+        refreshStrip();
         scene.clear();
         if(v.mode==Follow&&!v.guide.isEmpty())scene.addPath(v.guide,QPen(QColor("#83aabc"),0,Qt::DashLine));
         buttons.button(QDialogButtonBox::Ok)->setEnabled(result.error.isEmpty());
         if(!result.error.isEmpty()){status.setText(result.error);fit();return;}
-        for(const auto &part:result.object.layers(ink))scene.addPath(part.path,QPen(Qt::NoPen),QBrush(part.colour));
+        for(const auto &part:result.object.layers(ink)){
+            if(wire.isChecked())scene.addPath(part.path,QPen(part.colour.lightness()>215?QColor("#687e90"):part.colour,0));
+            else scene.addPath(part.path,QPen(Qt::NoPen),QBrush(part.colour));
+        }
         auto box=result.object.footprint().boundingRect();
         QString note=QString("%1 x %2 mm   /   %3   /   Layers %4").arg(box.width(),0,'f',2)
             .arg(box.height(),0,'f',2).arg(v.family).arg(result.object.layers(ink).size());

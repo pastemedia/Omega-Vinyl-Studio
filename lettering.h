@@ -5,7 +5,36 @@
 
 namespace lettering {
 enum Mode { Straight, Arch, ReverseArch, Circle, Follow, Wave, Envelope, Vertical, Taper };
+struct GlyphEdit {
+    double x=0,y=0,rotation=0,scale=100;
+    bool identity() const{return !x&&!y&&!rotation&&scale==100;}
+    bool valid() const{return x>=-500&&x<=500&&y>=-500&&y<=500&&rotation>=-360&&rotation<=360&&scale>=10&&scale<=500;}
+};
 struct Style {
+    QMap<int,GlyphEdit> edits;
+    bool weld=false;
+    double outer=0;
+    QColor rim{"#102d48"};
+    bool studio() const{return weld||outer>0||!edits.isEmpty();}
+    void writeStudio(QDataStream &out) const{
+        out<<weld<<outer<<rim<<int(edits.size());
+        for(auto i=edits.cbegin();i!=edits.cend();++i){
+            const auto &e=i.value();
+            out<<i.key()<<e.x<<e.y<<e.rotation<<e.scale;
+        }
+    }
+    bool readStudio(QDataStream &in){
+        int count=0;in>>weld>>outer>>rim>>count;
+        if(count<0||count>4096||!(outer>=0&&outer<=30)||!rim.isValid())return false;
+        edits.clear();
+        for(int i=0;i<count;++i){
+            int index=-1;GlyphEdit e;
+            in>>index>>e.x>>e.y>>e.rotation>>e.scale;
+            if(index<0||index>=4096||edits.contains(index)||!e.valid())return false;
+            edits.insert(index,e);
+        }
+        return in.status()==QDataStream::Ok;
+    }
     QString text,family;
     bool bold=false,italic=false;
     int mode=Straight,alignment=1;
@@ -33,27 +62,29 @@ struct Style {
 };
 struct Object {
     Style style;
-    QPainterPath face,back,shade;
+    QPainterPath face,back,shade,outerBack;
     QTransform placement;
     bool active() const{return !style.text.isEmpty();}
     void transform(const QTransform &t){
-        face=t.map(face);back=t.map(back);shade=t.map(shade);
+        face=t.map(face);back=t.map(back);shade=t.map(shade);outerBack=t.map(outerBack);
         placement*=t;
     }
     void draw(QPainter *p,QColor ink) const{
         if(!shade.isEmpty())p->fillPath(shade,style.shadow);
+        if(!outerBack.isEmpty())p->fillPath(outerBack,style.rim);
         if(!back.isEmpty())p->fillPath(back,style.border);
         p->fillPath(face,ink);
     }
     material::Art layers(QColor ink) const{
         material::Art result;
         if(!shade.isEmpty())result.append({shade,style.shadow});
+        if(!outerBack.isEmpty())result.append({outerBack,style.rim});
         if(!back.isEmpty())result.append({back,style.border});
         result.append({face,ink});
         return result;
     }
     QPainterPath footprint() const{
-        QPainterPath p=back.isEmpty()?face:back;
+        QPainterPath p=outerBack.isEmpty()?(back.isEmpty()?face:back):outerBack;
         if(!shade.isEmpty())p=p.united(shade);
         return p;
     }
@@ -81,7 +112,7 @@ inline QDataStream &operator>>(QDataStream &in,Object &obj){
     return in;
 }
 
-struct Result {Object object;QString error;QStringList fonts;double guideStart=0,inkWidth=0;};
+struct Result {Object object;QVector<QPainterPath> glyphs;QString error;QStringList fonts;double guideStart=0,inkWidth=0;};
 
 inline QStringList clusters(const QString &text){
     QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme,text);
@@ -146,6 +177,20 @@ inline Result render(const Style &s){
             for(int i=0;i<indices.size();++i){
                 if(!indices[i])return fail("Missing glyph. Choose a font that supports this script.");
                 auto glyph=raw.pathForGlyph(indices[i]);
+                if(glyph.isEmpty())continue;
+                int index=result.glyphs.size();
+                if(index>=4096)return fail("Split the text into shorter runs.");
+                result.glyphs<<glyph;
+                // Apply edits to shaped outlines without changing line advances
+                // or re-shaping neighbouring letters and ligatures.
+                auto edit=s.edits.value(index);
+                if(!edit.identity()){
+                    auto c=glyph.boundingRect().center();
+                    QTransform t;
+                    t.translate(c.x()+edit.x/unit,c.y()+edit.y/unit);
+                    t.rotate(edit.rotation);t.scale(edit.scale/100,edit.scale/100);
+                    t.translate(-c.x(),-c.y());glyph=t.map(glyph);
+                }
                 row.addPath(glyph.translated(positions[i]-QPointF(0,line.ascent())));
             }
         }
@@ -229,13 +274,38 @@ inline Result render(const Style &s){
         }
     }
     if(obj.face.isEmpty())return fail("Lettering has no geometry.");
-    if(s.outline>0){
-        if(obj.face.elementCount()>25000)return fail("Split long lettering before outlining.");
-        QPainterPathStroker stroke;
-        stroke.setWidth(2*s.outline);stroke.setJoinStyle(Qt::RoundJoin);
-        obj.back=obj.face.united(stroke.createStroke(obj.face));
+    if(s.weld){
+        if(obj.face.elementCount()>25000)return fail("Split long lettering before welding.");
+        // Resolve winding on a finer grid so a Boolean merge does not leave
+        // interior cut lines or visibly polygonal small counters.
+        const auto detail=QTransform::fromScale(32,32);
+        obj.face=detail.inverted().map(detail.map(obj.face).simplified());
+        if(obj.face.isEmpty())return fail("No outlines remain after welding.");
     }
-    if(s.dx!=0||s.dy!=0)obj.shade=(obj.back.isEmpty()?obj.face:obj.back).translated(s.dx,s.dy);
+    if(s.outline>0||s.outer>0){
+        if(obj.face.elementCount()>25000)return fail("Split long lettering before outlining.");
+        auto backing=[&](double width){
+            QPainterPathStroker stroke;
+            stroke.setWidth(2*width);stroke.setJoinStyle(Qt::RoundJoin);
+            auto joined=obj.face.united(stroke.createStroke(obj.face));
+            // Round joins on subdivided curves can leave microscopic loops.
+            // Drop only generated contours smaller than one HP-GL grid step.
+            QPainterPath clean;clean.setFillRule(joined.fillRule());
+            for(auto poly:joined.toSubpathPolygons(QTransform::fromScale(20,20))){
+                auto box=poly.boundingRect();
+                if(qMax(box.width(),box.height())<20./40)continue;
+                for(auto &pt:poly)pt/=20;
+                clean.addPolygon(poly);clean.closeSubpath();
+            }
+            return clean;
+        };
+        if(s.outline>0)obj.back=backing(s.outline);
+        if(s.outer>0)obj.outerBack=backing(s.outline+s.outer);
+    }
+    if(s.dx!=0||s.dy!=0){
+        auto &support=obj.outerBack.isEmpty()?(obj.back.isEmpty()?obj.face:obj.back):obj.outerBack;
+        obj.shade=support.translated(s.dx,s.dy);
+    }
     return result;
 }
 } // namespace lettering
