@@ -41,12 +41,40 @@ function testPattern(w,h,options) {
                    w,h,1,0,false,false,40,null,options);
 }
 
+// Compare device-grid geometry without rewriting the actual tool path.
+// Ignore points on a straight run, but retain reversals and retraced edges.
+function comparisonVertices(p,closed){
+    function straight(a,b,c){
+        var x=b[0]-a[0],y=b[1]-a[1],u=c[0]-b[0],v=c[1]-b[1];
+        return x*v===y*u && x*u+y*v>0;
+    }
+    var result=[],n=p.length-(closed?1:0);
+    for(var j=0;j<n;j++){
+        if((closed||(j>0&&j<n-1))&&straight(p[(j+n-1)%n],p[j],p[(j+1)%n]))continue;
+        result.push(p[j]);
+    }
+    return result;
+}
+// Least cyclic shift, including contours that visit a vertex more than once.
+function contourKey(points,closed){
+    var a=points.map(String),n=a.length,i=0,j=1,k=0;
+    if(!closed)return "O"+a.join("/");
+    while(i<n&&j<n&&k<n){
+        var x=a[(i+k)%n],y=a[(j+k)%n];
+        if(x===y){k++;continue;}
+        if(x>y){i+=k+1;if(i===j)i++;}
+        else {j+=k+1;if(i===j)j++;}
+        k=0;
+    }
+    var start=Math.min(i,j);
+    return "C"+a.slice(start).concat(a.slice(0,start)).join("/");
+}
 function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     if (!input.length) throw Error("Nothing to cut");
     if (!(w>0 && h>0 && units>0 && n>=1 && n<=500 && n===Math.floor(n) && gap>=0))
         throw Error("Invalid job settings");
     var seen={}, paths=[], left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
-    var duplicates=0, open=0, count=0;
+    var duplicates=0, open=0, count=0, edges={},shared=0,examples=[];
     input.forEach(function(raw,index){
         var p=[];
         raw.forEach(function(a){
@@ -60,20 +88,25 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         if(enabled && !enabled[index])return;
         if(p.length<2) throw Error("Path too small for device resolution");
         var closed=String(p[0])===String(p[p.length-1]);
-        function key(a){
-            if(!closed)return a.join("/");
-            a=a.slice(0,-1);
-            var k=0;
-            for(var i=1;i<a.length;i++) if(String(a[i])<String(a[k]))k=i;
-            return a.slice(k).concat(a.slice(0,k)).join("/");
+        var vertices=comparisonVertices(p,closed);
+        var id=[contourKey(vertices,closed),contourKey(vertices.slice().reverse(),closed)].sort()[0];
+        if(seen[id]){
+            duplicates++;
+            if(examples.length<6)examples.push("#"+(index+1)+" = #"+seen[id]);
+            return;
         }
-        var id=[key(p),key(p.slice().reverse())].sort()[0];
-        if(seen[id]){duplicates++;return;}
-        seen[id]=1;
+        seen[id]=index+1;
+        count+=p.length;
+        if(count*n>500000)throw Error("Simplify the job or reduce copies");
+        for(var e=closed?0:1;e<vertices.length;e++){
+            var a=String(vertices[(e+vertices.length-1)%vertices.length]),b=String(vertices[e]);
+            var edge=a<b?a+"/"+b:b+"/"+a;
+            if(edges[edge])shared++;
+            edges[edge]=true;
+        }
         if(!closed)open++;
         var area=0;
         for(var i=1;i<p.length;i++)area+=p[i-1][0]*p[i][1]-p[i][0]*p[i-1][1];
-        count+=p.length;
         var box=[Infinity,Infinity,-Infinity,-Infinity];
         p.forEach(function(pt){
             for(var axis=0;axis<2;axis++){
@@ -84,7 +117,6 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         paths.push({points:p,box:box,area:closed?Math.abs(area):0});
     });
     if(!paths.length)throw Error("Nothing to cut");
-    if(count*n>500000)throw Error("Simplify the job or reduce copies");
     paths.sort(function(a,b){return a.area-b.area;});
     var pad=border?3*units:0, step=right-left+2*pad+Math.round(gap*units);
     var W=Math.floor(w*units),H=Math.floor(h*units+1e-7);
@@ -118,6 +150,8 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         });
         bounds.push(box);kinds.push(kind||"Art");
         p=toolPath(p,offset,extra,budget);
+        if(p.length<2||!p.some(function(pt){return pt[0]!==p[0][0]||pt[1]!==p[0][1];}))
+            throw Error("A path collapses at this calibration. Enlarge the artwork.");
         budget-=p.length;
         if(budget<0)throw Error("Too many plotter points.");
         for(var k=0;k<p.length;k++)
@@ -157,7 +191,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
             add([[l,t],[r,t],[r,b],[l,b],[l,t]],"Box");
         }
     }
-    return {paths:out,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates};
+    return {paths:out,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
 }
 
 // Outline foreground pixels with clockwise edges. Keep holes as independent contours.

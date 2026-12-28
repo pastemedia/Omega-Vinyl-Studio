@@ -8,8 +8,13 @@ int main(int argc,char **argv){
     int master=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK);
     if(master<0||grantpt(master)||unlockpt(master))return 1;
     QSerialPort port;
-    port.setPortName(QString::fromLocal8Bit(ptsname(master)));
-    if(!port.open(QIODevice::WriteOnly)){qWarning()<<port.errorString();return 2;}
+    auto name=QString::fromLocal8Bit(ptsname(master));
+    cutter::Profile profile;
+    if(!cutter::openPort(port,name,profile).isEmpty())return 2;
+    char probe;
+    if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;
+    port.close();
+    if(!cutter::openPort(port,name,profile).isEmpty())return 9;
     QByteArray job("IN;PA;PU200,200;PD600,600;PU;");
     job=job.repeated(150);
     auto error=cutter::transfer(port,job,2,nullptr);

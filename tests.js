@@ -51,4 +51,14 @@ check(scaled.hpgl==="IN;PA;PU42,304;PD126,228;PU;");
 var blocked=false;
 try{prepare([[[1,2],[10,4]]],10,10,1,0,false,false,40,null,{scaleX:1.05});}catch(e){blocked=true;}
 check(blocked);
+
+var preflight=prepare([[[1,1],[5,1],[5,5],[1,5],[1,1]],[[3,1],[1,1],[1,5],[5,5],[5,1],[3,1]],
+                       [[1,1],[5,1],[4,2]]],10,10,1,0,false,false,40);
+check(preflight.duplicates===1&&preflight.examples[0]==="#2 = #1"&&preflight.shared===1&&preflight.open===1);
+var backtrack=prepare([[[1,1],[4,1],[2,1]],[[1,1],[2,1]]],10,10,1,0,false,false,40);
+check(backtrack.paths.length===2&&backtrack.duplicates===0);
+check(contourKey([[1,1],[2,1],[1,1],[1,3]],true)===contourKey([[1,1],[1,3],[1,1],[2,1]],true));
+var tiny=false;
+try{prepare([[[.125,1],[.15,1]]],10,10,1,0,false,false,40,null,{scaleX:.9});}catch(e){tiny=true;}
+check(tiny);
 true;

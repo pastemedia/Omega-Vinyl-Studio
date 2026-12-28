@@ -93,7 +93,8 @@ struct Preview:QWidget {
     QListWidget list;
     QSpinBox passes;
     QComboBox speed;
-    QLabel stats,status;
+    QLabel stats,status,position;
+    QVector<int> starts;
     QSlider slider{Qt::Horizontal};
     QTimer clock;
     QPushButton play{"Play"};
@@ -108,11 +109,22 @@ struct Preview:QWidget {
         if(focusPath)focusPath->setPath(p);
     }
     void pause(){clock.stop();play.setText("Play");}
+    void seek(int tick){
+        double at=distances.last()*tick/10000;
+        int i=int(std::upper_bound(distances.cbegin(),distances.cend(),at)-distances.cbegin());
+        if(i>=route.size())head->setPos(route.last());
+        else head->setPos(QLineF(route[i-1],route[i]).pointAt((at-distances[i-1])/(distances[i]-distances[i-1])));
+        int step=int(std::upper_bound(starts.cbegin(),starts.cend(),i)-starts.cbegin())-1;
+        auto action=i>=route.size()?"Complete":i==starts[step]?"Travel":"Cut";
+        position.setText(QString("%1%    /    %2    /    Path %3 of %4    /    Pass %5 of %6    /    X %7   Y %8 mm")
+            .arg(tick/100.,0,'f',1).arg(action).arg(1+step/passes.value()).arg(plan.order.size())
+            .arg(1+step%passes.value()).arg(passes.value()).arg(head->pos().x(),0,'f',2).arg(plan.height-head->pos().y(),0,'f',2));
+    }
     void rebuild(int row=-1){
-        pause();slider.setValue(0);
+        pause();QSignalBlocker blockSlider(slider);slider.setValue(0);
         QSignalBlocker block(list);
         list.clear();scene.clear();scene.addRect(scene.sceneRect(),QPen(Qt::gray,0));
-        route.clear();distances.clear();
+        route.clear();distances.clear();starts.clear();
         route<<QPointF(0,plan.height);distances<<0;
         QPainterPath travel,cut,weed;
         double up=0,down=0;
@@ -121,6 +133,7 @@ struct Preview:QWidget {
             list.addItem(QString("%1   %2  #%3").arg(list.count()+1).arg(path.kind).arg(i+1));
             (path.kind=="Art"?cut:weed).addPolygon(path.points);
             for(int pass=0;pass<passes.value();++pass){
+                starts<<route.size();
                 travel.moveTo(route.last());travel.lineTo(path.points.first());
                 for(int j=0;j<path.points.size();++j){
                     auto pt=path.points[j];
@@ -137,7 +150,7 @@ struct Preview:QWidget {
         auto pen=focusPath->pen();pen.setCosmetic(true);focusPath->setPen(pen);
         list.setCurrentRow(row);highlight();
         head=scene.addEllipse(-5,-5,10,10,QPen(Qt::white,0),QBrush(QColor("#e04036")));
-        head->setFlag(QGraphicsItem::ItemIgnoresTransformations);head->setPos(route.first());
+        head->setFlag(QGraphicsItem::ItemIgnoresTransformations);seek(0);
         stats.setText(QString("Cut %1 mm     /     Travel %2 mm     /     %3 knife lifts")
             .arg(down,0,'f',1).arg(up,0,'f',1).arg(plan.order.size()*passes.value()));
     }
@@ -187,16 +200,14 @@ struct Preview:QWidget {
         summary->addWidget(&stats);summary->addStretch();
         summary->addWidget(new QLabel("<font color='#007975'>Art</font> &nbsp; <font color='#8556ba'>Weeding</font> &nbsp; <font color='#af652b'>Travel</font> &nbsp; <font color='#196cee'>Selected</font>"));
         layout->addLayout(summary);layout->addWidget(&status);
+        position.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:7px;");
+        layout->addWidget(&position);
         auto *controls=new QHBoxLayout;layout->addLayout(controls);
         controls->addWidget(&play);controls->addWidget(&slider,1);controls->addWidget(&speed);
         speed.addItems({"0.5x","1x","2x","4x"});speed.setCurrentIndex(1);
         slider.setRange(0,10000);
-        connect(&slider,&QSlider::valueChanged,this,[this](int t){
-            double at=distances.last()*t/10000;
-            auto i=std::upper_bound(distances.cbegin(),distances.cend(),at)-distances.cbegin();
-            if(i>=route.size())head->setPos(route.last());
-            else head->setPos(QLineF(route[i-1],route[i]).pointAt((at-distances[i-1])/(distances[i]-distances[i-1])));
-        });
+        connect(&slider,&QSlider::valueChanged,this,[this](int t){seek(t);});
+        connect(&slider,&QSlider::sliderPressed,this,[this]{pause();});
         connect(&clock,&QTimer::timeout,this,[this]{
             slider.setValue(slider.value()+(10<<speed.currentIndex()));
             if(slider.value()==slider.maximum())pause();

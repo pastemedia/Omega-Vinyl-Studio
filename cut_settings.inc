@@ -20,6 +20,10 @@ void materials(){
     QComboBox names;names.setEditable(true);names.addItems(store.childGroups());
     names.setCurrentText(materialName);
     form.addRow("Material name",&names);
+    QComboBox starter;starter.setObjectName("materialStarter");
+    starter.addItems({"Choose starting settings...","Adhesive vinyl","Heat transfer film","Stencil film","Cardstock"});
+    form.addRow("Start from",&starter);
+    QLabel tips;tips.setWordWrap(true);tips.setMaximumWidth(390);form.addRow(&tips);
     QSpinBox speed,force,passes;
     for(auto *box:{&speed,&force}){box->setRange(0,100);box->setSpecialValueText("Device default");}
     passes.setRange(1,8);
@@ -38,13 +42,25 @@ void materials(){
         overcut.setValue(store.value(key+"overcut",p.overcut).toDouble());
         passes.setValue(store.value(key+"passes",defaultPasses).toInt());
     };
+    connect(&starter,QOverload<int>::of(&QComboBox::activated),&dialog,[&](int i){
+        if(!i)return;
+        auto p=profiles.current();
+        names.setCurrentText(starter.currentText());
+        speed.setValue(0);force.setValue(0);offset.setValue(p.offset);overcut.setValue(0);
+        passes.setValue(i==4?2:1);
+        const QStringList notes={"","Kiss cut the face film. Check that the liner stays intact.",
+            "Check the carrier side and mirror setting before cutting.",
+            "Test small bridges and corners before weeding.",
+            "Two passes. Use a cutting mat and test on scrap first."};
+        tips.setText(notes.at(i)+" Speed and force use device defaults. Save under a new name to keep earlier settings.");
+    });
     if(!materialName.isEmpty())load(materialName);
     else{
         auto p=profiles.current();
         speed.setValue(p.speed);force.setValue(p.force);
         offset.setValue(p.offset);overcut.setValue(p.overcut);passes.setValue(1);
     }
-    connect(&names,QOverload<int>::of(&QComboBox::activated),&dialog,[&](int){load(names.currentText());});
+    connect(&names,QOverload<int>::of(&QComboBox::activated),&dialog,[&](int){starter.setCurrentIndex(0);tips.clear();load(names.currentText());});
     form.addRow(new QLabel("Check VS and FS support on your cutter before enabling them."));
     QDialogButtonBox buttons(QDialogButtonBox::Cancel);
     auto *apply=buttons.addButton("Save and apply",QDialogButtonBox::AcceptRole);
@@ -106,6 +122,9 @@ void calibrate(){
 }
 void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
+    menu->addAction("Cutting Centre...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
+    menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
+    menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
     menu->addAction("Preview and cut...",this,[this]{preview();});
     menu->addAction("Material presets...",this,[this]{materials();});
     menu->addAction("Calibrate cutter...",this,[this]{calibrate();});

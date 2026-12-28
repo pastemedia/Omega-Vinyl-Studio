@@ -1,5 +1,5 @@
 #include <QtWidgets>
-#include "cutter.h"
+#include "connection_wizard.h"
 #include "material_dialog.h"
 #include "material_tests.h"
 #include "production_dialog.h"
@@ -534,6 +534,7 @@ struct Studio:QMainWindow {
     QString profileFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/cutters.json";
     QPushButton *profileButton=nullptr;
     #include "cut_settings.inc"
+    #include "cutting_centre.inc"
     void editProfiles(){
         cutter::Editor dialog(profiles,this);
         if(dialog.exec()!=QDialog::Accepted)return;
@@ -564,12 +565,8 @@ struct Studio:QMainWindow {
         prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
         if(prompt.exec()!=QMessageBox::Yes)return;
         QSerialPort device;
-        device.setPortName(port);
-        const QSerialPort::FlowControl flow[]={QSerialPort::NoFlowControl,QSerialPort::HardwareControl,QSerialPort::SoftwareControl};
-        if(!device.setBaudRate(profile.baud)||!device.setDataBits(QSerialPort::Data8)||
-           !device.setStopBits(QSerialPort::OneStop)||!device.setParity(QSerialPort::NoParity)||
-           !device.setFlowControl(flow[profile.flow])||!device.open(QIODevice::WriteOnly))
-            return warn("Cannot open "+port+": "+device.errorString());
+        auto failure=cutter::openPort(device,port,profile);
+        if(!failure.isEmpty())return warn(failure);
         auto error=cutter::transfer(device,bytes,profile.timeout,this);
         device.close();
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
@@ -768,8 +765,8 @@ struct Studio:QMainWindow {
         }
         showJob(result,test,chosen,heightMM.value(),"job.plt");
     }
-    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false){
-        auto profile=jobProfile();
+    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false,const cutter::Profile *trial=nullptr){
+        auto profile=trial?*trial:jobProfile();
         if(calibration){profile=profiles.current();profile.scaleX=profile.scaleY=1;profile.offset=profile.overcut=0;profile.speed=profile.force=0;}
         if(result.isError())return warn(result.toString());
         cutting::Plan plan(result,jobHeight);
@@ -780,6 +777,10 @@ struct Studio:QMainWindow {
 
         layout.addWidget(new QLabel(QString("%1 paths   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
             .arg(plan.paths.size()).arg(result.property("open").toInt()).arg(result.property("duplicates").toInt())));
+        if(result.property("shared").toInt()>0){
+            auto *note=new QLabel(QString("Review %1 repeated artwork segments. These edges will be cut more than once.").arg(result.property("shared").toInt()));
+            note->setStyleSheet("background:#fff0ca;color:#75451d;padding:5px;");layout.addWidget(note);
+        }
         auto *info=new QLabel(profile.summary());info->setTextFormat(Qt::PlainText);info->setWordWrap(true);
         layout.addWidget(info);
         if(calibration)layout.addWidget(new QLabel("Uncorrected 100 mm reference. Use a pen on scrap and measure centre to centre."));
@@ -927,7 +928,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1030,7 +1031,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.9");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1131,6 +1132,8 @@ struct Studio:QMainWindow {
         auto *stickers=new QPushButton("Print + contour...");
         connect(stickers,&QPushButton::clicked,this,[this]{printCut();});
         sheetButtons->addWidget(layoutButton);sheetButtons->addWidget(stickers);stack->addLayout(sheetButtons);
+        auto *centre=new QPushButton("Cutting Centre...");
+        stack->addWidget(centre);connect(centre,&QPushButton::clicked,this,[this]{cuttingCentre();});
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
@@ -1570,6 +1573,7 @@ int main(int argc,char **argv){
         #include "export_tests.inc"
         #include "layout_tests.inc"
         #include "project_tests.inc"
+        #include "centre_tests.inc"
         return 0;
     }
     desktop::Preferences startup;

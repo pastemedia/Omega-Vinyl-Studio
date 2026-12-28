@@ -1,0 +1,160 @@
+void connectionWizard(){
+    cutter::ConnectionWizard wizard(profiles.current(),this);
+    if(wizard.exec()!=QDialog::Accepted||!wizard.passed)return;
+    auto next=profiles;
+    next.list[next.active]=wizard.draft;
+    if(!next.save(profileFile))return warn("Could not save the connection.");
+    profiles=next;displayProfile();
+}
+bool storeBladeOffset(double value){
+    if(!std::isfinite(value)||value<0||value>2)return false;
+    if(materialName.isEmpty()){
+        auto next=profiles;
+        next.list[next.active].offset=value;
+        if(!next.save(profileFile))return false;
+        profiles=next;
+    }else{
+        QSettings store(QFileInfo(recovery).absolutePath()+"/materials.ini",QSettings::IniFormat);
+        store.setValue(materialName+"/offset",value);store.sync();
+        if(store.status()!=QSettings::NoError)return false;
+        materialSettings.offset=value;
+    }
+    displayProfile();return true;
+}
+void bladeCalibration(){
+    QDialog dialog(this);dialog.setWindowTitle("Blade offset calibration");
+    auto *form=new QFormLayout(&dialog);
+    auto note=[&](QString text){
+        auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
+        label->setFixedWidth(440);form->addRow(label);
+    };
+    const auto base=jobProfile();
+    note("Target   /   "+(materialName.isEmpty()?"Cutter profile   "+base.name:"Material preset   "+materialName));
+    note("Use scrap and check blade depth first. Set software offset to zero if the cutter already compensates. Move the origin to fresh material before each trial.");
+    QDoubleSpinBox offset;offset.setRange(0,2);offset.setSingleStep(.05);offset.setSuffix(" mm");offset.setValue(base.offset);
+    form->addRow("Trial offset",&offset);
+    auto *test=new QPushButton("Preview square and triangle...");
+    form->addRow(test);
+    note("Rounded corners usually need more offset. Hooks or spurs usually need less. Adjust in 0.05 mm steps. Each trial uses one pass and zero overcut.");
+    QDialogButtonBox buttons(QDialogButtonBox::Cancel);
+    auto *apply=buttons.addButton("Save offset",QDialogButtonBox::AcceptRole);form->addRow(&buttons);
+    connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    connect(test,&QPushButton::clicked,&dialog,[&]{
+        auto p=base;p.offset=offset.value();p.overcut=0;
+        auto job=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(p.options())});
+        showJob(job,true,{},heightMM.value(),"offset-test.plt",0,false,&p);
+    });
+    connect(apply,&QPushButton::clicked,&dialog,[&]{
+        if(storeBladeOffset(offset.value()))dialog.accept();
+        else warn("Offset could not be saved.");
+    });
+    dialog.exec();
+}
+void cuttingCentre(){
+    QDialog dialog(this);
+    dialog.setWindowTitle("Cutting Centre   /   Omega Vinyl Studio");
+    dialog.resize(950,575);
+    QGridLayout layout(&dialog);layout.setColumnStretch(0,1);layout.setRowStretch(1,1);
+    auto *controls=new QVBoxLayout;
+    layout.addLayout(controls,0,1,3,1);
+    auto heading=[&](QString text){
+        auto *label=new QLabel(text);
+        label->setStyleSheet("background:#19334c;color:white;padding:9px;font-weight:bold;");
+        controls->addWidget(label);
+    };
+    auto detail=[&]{
+        auto *label=new QLabel;label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setFixedWidth(295);
+        label->setStyleSheet("padding:4px;");controls->addWidget(label);return label;
+    };
+    heading("01    CUTTER");
+    auto *device=detail();
+    auto *connectPort=new QPushButton("Connection wizard...");
+    auto *edit=new QPushButton("Cutter profiles...");
+    controls->addWidget(connectPort);controls->addWidget(edit);
+    heading("02    MATERIAL");
+    auto *settings=detail();
+    auto *presets=new QPushButton("Material presets...");
+    auto *blade=new QPushButton("Blade offset calibration...");
+    auto *trial=new QPushButton("Preview test cut...");
+    for(auto *button:{presets,blade,trial})controls->addWidget(button);
+    controls->addStretch();
+    auto *run=new QPushButton("Simulate and review...");
+    run->setStyleSheet("background:#087870;color:white;padding:10px;font-weight:bold;");
+    controls->addWidget(run);
+    auto *close=new QPushButton("Close");controls->addWidget(close);
+    auto art=visibleArt();
+    QComboBox colour;
+    QStringList colours;
+    for(auto &part:art){
+        QString name=part.colour.name();
+        if(colours.contains(name))continue;
+        colours<<name;
+        QPixmap chip(16,16);chip.fill(part.colour);
+        colour.addItem(QIcon(chip),"Vinyl   "+name,name);
+    }
+    if(colours.size()!=1)colour.addItem("All visible colours",QString());
+    auto *bar=new QHBoxLayout;
+    bar->addWidget(new QLabel("OUTPUT"));bar->addWidget(&colour);
+    bar->addStretch();
+    bar->addWidget(new QLabel(QString("%1 × %2 mm   /   Copies %3%4").arg(widthMM.value()).arg(heightMM.value())
+        .arg(copies.value()).arg(mirror.isChecked()?"   /   Mirrored":"")));
+    layout.addLayout(bar,0,0);
+    struct SheetView:QGraphicsView {
+        using QGraphicsView::QGraphicsView;
+        void resizeEvent(QResizeEvent *event) override{
+            QGraphicsView::resizeEvent(event);
+            fitInView(sceneRect(),Qt::KeepAspectRatio);
+        }
+    };
+    QGraphicsScene canvas;SheetView screen(&canvas);
+    screen.setRenderHint(QPainter::Antialiasing);screen.setBackgroundBrush(QColor("#dce5ed"));
+    screen.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);screen.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    layout.addWidget(&screen,1,0);
+    QLabel report;report.setWordWrap(true);report.setTextFormat(Qt::PlainText);
+    layout.addWidget(&report,2,0);
+    QJSValue job;
+    auto refresh=[&]{
+        auto p=jobProfile();
+        bool found=false;
+        for(auto port:QSerialPortInfo::availablePorts())if(port.portName()==p.port)found=true;
+        device->setText(profiles.current().name+"\n"+(p.port.isEmpty()?QString("Choose port when sending"):p.port+(found?"   /   Listed":"   /   Offline"))+
+            QString("\n%1 baud   /   8N1   /   Flow %2").arg(p.baud).arg(cutter::flows().at(p.flow)));
+        settings->setText((materialName.isEmpty()?"Cutter defaults":materialName)+
+            QString("\nOffset %1 mm   /   Overcut %2 mm\nSpeed %3   /   Force %4   /   Passes %5").arg(p.offset).arg(p.overcut)
+            .arg(p.speed?QString::number(p.speed):"device").arg(p.force?QString::number(p.force):"device").arg(defaultPasses));
+        job=prepareArt(art,colour.currentData().toString(),heightMM.value(),false);
+        canvas.clear();canvas.setSceneRect(0,0,widthMM.value(),heightMM.value());
+        canvas.addRect(canvas.sceneRect(),QPen(Qt::gray,0),QBrush(Qt::white));
+        QString error=job.isError()?job.toString():QString();
+        QStringList results;
+        bool review=false;
+        if(error.isEmpty()){
+            cutting::Plan plan(job,heightMM.value());
+            if(plan.order.isEmpty()||plan.points*defaultPasses>500000)error="Reduce passes or simplify the artwork.";
+            int duplicates=job.property("duplicates").toInt(),open=job.property("open").toInt(),shared=job.property("shared").toInt();
+            review=duplicates||open||shared;
+            results<<QString("Paths %1   /   Open contours %2   /   Duplicates removed %3").arg(plan.paths.size()).arg(open).arg(duplicates);
+            if(duplicates)results<<"Source contours   "+job.property("examples").toVariant().toStringList().join(", ");
+            if(shared)results<<QString("Repeated segments retained   %1. Check overlapping edges.").arg(shared);
+            if(open)results<<"Open paths may be intentional for plotting. Check before weeding.";
+            QPainterPath cuts,weeds;
+            for(auto &path:plan.paths)(path.kind=="Art"?cuts:weeds).addPolygon(path.points);
+            canvas.addPath(cuts,QPen(QColor("#087870"),0));
+            canvas.addPath(weeds,QPen(QColor("#8556ba"),0));
+        }
+        run->setEnabled(error.isEmpty());
+        report.setStyleSheet(QString("padding:11px;color:white;background:%1;").arg(!error.isEmpty()?"#9c3636":review?"#80521c":"#12625e"));
+        report.setText(error.isEmpty()?QString(review?"PREFLIGHT    /    Review artwork\n":"PREFLIGHT    /    Geometry checked\n")+results.join("\n"):
+            "PREFLIGHT    /    Output blocked\n"+error);
+        QTimer::singleShot(0,&dialog,[&]{screen.fitInView(canvas.sceneRect(),Qt::KeepAspectRatio);});
+    };
+    connect(&colour,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,[&]{refresh();});
+    connect(connectPort,&QPushButton::clicked,&dialog,[&]{connectionWizard();refresh();});
+    connect(edit,&QPushButton::clicked,&dialog,[&]{editProfiles();refresh();});
+    connect(presets,&QPushButton::clicked,&dialog,[&]{materials();refresh();});
+    connect(blade,&QPushButton::clicked,&dialog,[&]{bladeCalibration();refresh();});
+    connect(trial,&QPushButton::clicked,&dialog,[&]{preview(true);});
+    connect(run,&QPushButton::clicked,&dialog,[&]{showJob(job,false,colour.currentData().toString(),heightMM.value(),"job.plt");});
+    connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
+    refresh();dialog.exec();
+}

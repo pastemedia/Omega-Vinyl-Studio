@@ -167,6 +167,17 @@ struct Editor:QDialog {
         refresh();
     }
 };
+inline QString openPort(QSerialPort &device,QString port,const Profile &p){
+    if(port.isEmpty()||p.flow<0||p.flow>=flows().size()||!rates().contains(QString::number(p.baud)))
+        return "Choose a port, supported baud rate and flow control.";
+    device.setPortName(port);
+    const QSerialPort::FlowControl flow[]={QSerialPort::NoFlowControl,QSerialPort::HardwareControl,QSerialPort::SoftwareControl};
+    if(!device.setBaudRate(p.baud)||!device.setDataBits(QSerialPort::Data8)||
+       !device.setStopBits(QSerialPort::OneStop)||!device.setParity(QSerialPort::NoParity)||
+       !device.setFlowControl(flow[p.flow])||!device.open(QIODevice::WriteOnly))
+        return "Cannot open "+port+": "+device.errorString();
+    return {};
+}
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
 inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent){
@@ -175,6 +186,10 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     progress.setWindowModality(Qt::ApplicationModal);
     progress.setMinimumDuration(0);
     progress.setAutoClose(false);progress.setAutoReset(false);
+    progress.setWindowTitle("Cutting Centre   /   "+device.portName());
+    progress.setMinimumWidth(470);
+    QElapsedTimer elapsed;elapsed.start();
+    qint64 lastUpdate=-250;
     QEventLoop loop;
     QTimer stall;
     stall.setSingleShot(true);stall.setInterval(seconds*1000);
@@ -200,6 +215,12 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QObject::connect(&device,&QSerialPort::bytesWritten,&loop,[&](qint64 n){
         if(done||n<=0)return;
         written+=n;stall.start();
+        auto ms=elapsed.elapsed();
+        if(ms-lastUpdate>=250||written==bytes.size()){
+            lastUpdate=ms;
+            progress.setLabelText(QString("Sending HP-GL   /   %1 of %2 bytes   /   %3 s elapsed\n%4 bytes/s average. Use the cutter stop button for buffered motion.")
+                .arg(written).arg(bytes.size()).arg(ms/1000.,0,'f',1).arg(written*1000/qMax<qint64>(1,ms)));
+        }
         progress.setValue(int(written));
         QTimer::singleShot(0,&loop,pump);
     });

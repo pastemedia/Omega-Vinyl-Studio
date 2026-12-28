@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.9
+# Omega Vinyl Studio 2.0
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,27 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutting Centre in 2.0
+
+Open **Cutting → Cutting Centre** with **Ctrl+Alt+C**. Select a vinyl colour or all visible colours. You can check artwork, simulate motion and export HP-GL with the cutter disconnected.
+
+![Cutting Centre and artwork preflight](docs/cutting-centre.png)
+
+### Connect and check the cutter
+
+Use **Connection wizard** to select the COM port and match the baud rate and flow control on the cutter. The wizard uses 8N1. Refresh scans for serial devices. Install the Windows driver if a USB serial adapter is missing. Put the cutter in a safe state before checking access. Opening the port can toggle control lines. **Check port access** opens and closes the port without sending commands. Finish saves the verified port settings to the current cutter profile. A successful check does not establish the cutter language, baud agreement or mechanical readiness. Test on scrap before running artwork.
+
+### Prepare the blade and material
+
+- **Material presets** offers starting settings for adhesive vinyl, heat transfer film, stencil film and cardstock. They use device speed and force, the active cutter's offset and zero overcut. Cardstock starts at two passes and the films at one. Review all settings and choose a name before saving. Check the mirror option separately for heat transfer work.
+- **Blade offset calibration** previews a square and triangle at a trial offset. Each test uses one pass with zero overcut. Use fresh scrap for each trial. Increase offset in 0.05 mm steps for rounded corners or decrease it for hooks. Use zero if the device already compensates. Save offset updates the active material preset, or the active cutter profile when no material override is selected. Travel calibration remains separate.
+
+### Review before sending
+
+Preflight checks the selected artwork with the current copies, compensation and sheet limits. Blocked jobs must be corrected before simulation. Open contours and repeated segments deserve inspection. The engine removes matching contours on the 0.025 mm grid even with reversed direction, changed start vertices on closed loops or extra points along straight sections. Source numbers refer to input contours before copies. Repeated full segments with matching endpoints are reported and retained. Partial overlaps and intersections are outside this check.
+
+**Simulate and review** shows travel, cutting, path and pass numbers, and holder coordinates measured from the lower left. Playback percentage measures route distance. During a serial transfer the monitor shows elapsed time, bytes and average transfer rate. Finishing a transfer only confirms host-side transmission. Check the cutter for physical completion. Stop sending cannot stop buffered motion. Use the machine's stop control.
 
 ## Project library in 1.9
 
