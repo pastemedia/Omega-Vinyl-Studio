@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.5
+# Omega Vinyl Studio 1.6
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,28 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Advanced image tracing in 1.6
+
+Press **Ctrl+I** and select a bitmap. Choose **Outline** for vinyl silhouettes or **Centreline** for pen plots and line drawings. Both modes use the source image on the left and a live vector preview on the right. Use the mouse wheel to zoom both panes, **Fit both** to reset and **Overlay on source** to inspect registration. **Cut lines** shows the paths without fills.
+
+![Two-colour centreline preview](docs/centreline.png)
+
+### Selecting the background and vinyl colours
+
+- **Keep** leaves opaque pixels available for tracing. In Separate colours mode, uncheck **Remove near-white** if you need white vinyl.
+- **Auto from edges** finds the dominant colour on the image border and removes connected pixels of similar colour. It preserves isolated patches such as a white highlight inside a logo.
+- **Auto whole image** removes the detected colour everywhere. Use this to clear paper inside letters. Automatic detection skips predominantly transparent borders.
+- **Remove sample** lets you click the source to choose a colour to remove everywhere. Otherwise, clicking the source switches to **Sampled colour** and traces that colour alone. The swatch opens a colour picker. **RGB distance** is the allowed difference from the target in RGB space. Zero means exact matches.
+- **Single colour** applies a brightness threshold after background removal. **Separate colours** groups the remaining pixels into up to eight vinyl colours. Use the overlay to check small details before accepting.
+
+### Cleaning up a trace
+
+**Remove islands** discards connected colour patches smaller than the pixel count you enter. **Min. area** filters outline contours and holes. For centrelines, **Min. stroke** filters short runs by the number of skeleton pixels before simplification. Junctions split into separate strokes. Very small marks can disappear during thinning. Inspect open paths before cutting vinyl.
+
+Increase **Smoothing** to soften stair steps and **Node tolerance** to simplify the result. Set **Protect turns** to a smaller angle to preserve more corners through smoothing and simplification. Automatic uses the original long-edge smoothing rule. Use zero smoothing and node tolerance to retain raw trace geometry.
+
+Save frequently used settings with **Save...** and reload them from **Trace presets**. Presets include the sampled colour and processing controls. Image width and the current single-colour ink stay independent. Back up **tracing.ini** with your other settings. Centreline projects require v1.6 or later. Ordinary outline traces retain the earlier project format.
 
 ## Typography in 1.5
 

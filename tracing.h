@@ -8,7 +8,9 @@ struct Settings {
     int colours=1, threshold=128, minimumArea=2, smoothing=0;
     double tolerance=0.6;
     bool ignoreWhite=true, invert=false;
-    QColor ink=Qt::black;
+    QColor ink=Qt::black,sample=Qt::black;
+    bool isolate=false,centreline=false;
+    int background=0,range=35,corner=0,noise=1;
 };
 struct Layer {
     QColor colour;
@@ -18,6 +20,9 @@ struct Result {
     QVector<Layer> layers;
     int inputNodes=0, nodes=0, contours=0;
     QString error;
+    QColor removed;
+    int backgroundPixels=0,open=0;
+    bool centreline=false;
 };
 
 // A 5-bit histogram bounds the cost of clustering photographs. Keep full RGB
@@ -33,6 +38,8 @@ inline int distance(QRgb a, QRgb b){
     int r=qRed(a)-qRed(b),g=qGreen(a)-qGreen(b),u=qBlue(a)-qBlue(b);
     return r*r+g*g+u*u;
 }
+#include "trace_mask.inc"
+#include "trace_lines.inc"
 inline int nearest(QRgb c,const QVector<QRgb> &palette){
     int best=0;
     for(int i=1;i<palette.size();++i)
@@ -48,7 +55,9 @@ inline QVector<QRgb> classify(const QImage &img,const Settings &s,QVector<int> &
             QRgb c=row[x];
             if(qAlpha(c)<128)continue;
             int &label=labels[y*img.width()+x];
-            if(s.colours==1){
+            if(s.isolate){
+                if(distance(c,s.sample.rgb())<=s.range*s.range)label=0;
+            }else if(s.colours==1){
                 if((qGray(c)<s.threshold)!=s.invert)label=0;
             }else{
                 if(s.ignoreWhite&&qMin(qRed(c),qMin(qGreen(c),qBlue(c)))>=245)continue;
@@ -56,6 +65,7 @@ inline QVector<QRgb> classify(const QImage &img,const Settings &s,QVector<int> &
             }
         }
     }
+    if(s.isolate)return {s.sample.rgb()};
     if(s.colours==1)return {s.ink.rgb()};
     QVector<int> active;
     for(int k=0;k<histogram.size();++k)if(histogram[k].n)active<<k;
@@ -126,29 +136,79 @@ inline QPolygonF reduce(const QPolygonF &p,double tolerance,bool closed=true){
     return out.size()>=4&&area(out)*area(p)>0?out:p;
 }
 
-inline QPolygonF smooth(QPolygonF p,int passes){
-    int n=p.size()-1;
-    for(int k=0;k<passes;k++){
-        QPolygonF next=p;
-        for(int i=0;i<n;i++){
-            QPointF a=p[(i+n-1)%n]-p[i],b=p[(i+1)%n]-p[i];
-            // Keep deliberate corners between long straight runs.
-            if(a.manhattanLength()>=4&&b.manhattanLength()>=4)continue;
-            next[i]+=(a+b)*0.2;
+// Measure direction change over several pixels to ignore single stair steps.
+inline QPolygonF finish(QPolygonF p,const Settings &s){
+    const bool loop=p.isClosed();
+    const int n=p.size()-int(loop);
+    if(n<3)return p;
+    QVector<int> fixed;
+    if(s.corner>0){
+        const double cutoff=std::cos(s.corner*std::acos(-1.)/180);
+        int step=qMin(4,qMax(1,n/6));
+        QVector<double> cosine(n,1.);
+        for(int i=loop?0:step;i<(loop?n:n-step);++i){
+            QPointF u=p[i]-p[(i-step+n)%n],v=p[(i+step)%n]-p[i];
+            double lengths=std::sqrt(QPointF::dotProduct(u,u)*QPointF::dotProduct(v,v));
+            if(lengths>0)cosine[i]=QPointF::dotProduct(u,v)/lengths;
         }
-        next[n]=next[0];
-        if(area(p)*area(next)<=0)break;
+        for(int i=0;i<n;++i){
+            if(cosine[i]>cutoff)continue;
+            bool peak=true;
+            for(int j=1;j<step;++j)if(cosine[(i+j)%n]<cosine[i]||cosine[(i+n-j)%n]<cosine[i])peak=false;
+            if(peak&&(fixed.isEmpty()||i-fixed.last()>=step))fixed<<i;
+        }
+    }
+    QBitArray keep(n);for(int i:fixed)keep.setBit(i);
+    for(int k=0;k<s.smoothing;++k){
+        QPolygonF next=p;
+        for(int i=loop?0:1;i<(loop?n:n-1);++i){
+            if(keep.testBit(i))continue;
+            QPointF a=p[(i+n-1)%n]-p[i],b=p[(i+1)%n]-p[i];
+            if(!s.corner&&a.manhattanLength()>=4&&b.manhattanLength()>=4)continue;
+            next[i]+=(a+b)*.2;
+        }
+        if(loop){next[n]=next[0];if(area(p)*area(next)<=0)break;}
         p=next;
     }
-    return p;
+    if(fixed.isEmpty()||s.tolerance<=0)return reduce(p,s.tolerance,loop);
+    if(fixed.first()!=0)fixed.prepend(0);
+    if(fixed.last()!=p.size()-1)fixed<<p.size()-1;
+    QPolygonF result;result<<p.first();
+    for(int i=1;i<fixed.size();++i){
+        auto segment=reduce(QPolygonF(p.mid(fixed[i-1],fixed[i]-fixed[i-1]+1)),s.tolerance,false);
+        for(int j=1;j<segment.size();++j)result<<segment[j];
+    }
+    if(loop&&(result.size()<4||area(result)*area(p)<=0))return p;
+    return result;
 }
 
 inline Result run(QJSEngine &js,const QImage &image,const Settings &s){
     Result result;
     QVector<int> labels;
-    auto palette=classify(image.convertToFormat(QImage::Format_ARGB32),s,labels);
+    result.centreline=s.centreline;
+    if(image.isNull()){result.error="Empty image.";return result;}
+    auto masked=maskImage(image.convertToFormat(QImage::Format_ARGB32),s,result);
+    auto palette=classify(masked,s,labels);
+    despeckle(labels,image.width(),s.noise);
     auto trace=js.globalObject().property("trace");
     for(int k=0;k<palette.size();k++){
+        if(s.centreline){
+            QVector<QPolygonF> strokes;
+            if(!centrePaths(labels,image.width(),k,strokes)){
+                result.error="Too many centreline edges. Reduce noise or resolution.";return result;
+            }
+            Layer layer{QColor::fromRgb(palette[k]),QPainterPath()};
+            for(auto &line:strokes){
+                if(line.size()<s.minimumArea)continue;
+                result.inputNodes+=line.size();
+                line=finish(line,s);
+                if(!line.isClosed())++result.open;
+                ++result.contours;result.nodes+=line.size();
+                layer.path.addPolygon(line);
+            }
+            if(!layer.path.isEmpty())result.layers<<layer;
+            continue;
+        }
         QVariantList rows;
         for(int y=0;y<image.height();y++){
             QString row(image.width(),'0');
@@ -167,7 +227,7 @@ inline Result run(QJSEngine &js,const QImage &image,const Settings &s){
             }
             if(ring.size()<4||qAbs(area(ring))<s.minimumArea)continue;
             result.inputNodes+=ring.size()-1;
-            ring=reduce(smooth(ring,s.smoothing),s.tolerance);
+            ring=finish(ring,s);
             result.nodes+=ring.size()-1;
             ++result.contours;
             layer.path.addPolygon(ring);layer.path.closeSubpath();

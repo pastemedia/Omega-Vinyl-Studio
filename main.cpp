@@ -34,7 +34,7 @@ struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
     QUuid batch;
-    bool locked=false;
+    bool locked=false,centreline=false;
     void lock(bool on){
         locked=on;
         if(on)setSelected(false);
@@ -42,6 +42,9 @@ struct Shape:QGraphicsPathItem {
         setAcceptedMouseButtons(on?Qt::NoButton:Qt::AllButtons);
     }
     void paint(QPainter *p,const QStyleOptionGraphicsItem *option,QWidget *widget) override{
+        if(centreline){
+            p->save();p->setPen(QPen(brush().color(),0));p->setBrush(Qt::NoBrush);p->drawPath(path());p->restore();return;
+        }
         if(!type.active())return QGraphicsPathItem::paint(p,option,widget);
         p->save();
         type.draw(p,brush().color());
@@ -135,14 +138,17 @@ struct Studio:QMainWindow {
         bool typography=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){
             return i->type.active()&&i->type.style.advanced();
         });
+        bool hasLines=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->centreline;});
+        typography=typography||hasLines;
         extended=extended||typography;
-        s<<quint32(typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        s<<quint32(hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
         if(live||extended)for(auto *i:ordered)s<<i->type;
         if(extended)for(auto *i:ordered)s<<i->batch<<i->locked;
         if(typography)for(auto *i:ordered)if(i->type.active())i->type.style.writeExtras(s);
+        if(hasLines)for(auto *i:ordered)s<<i->centreline;
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -163,8 +169,8 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403&&magic!=0x43555404&&magic!=0x43555405)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
-        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;QUuid batch;bool locked=false;};
+        if((magic<0x43555401||magic>0x43555406)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
+        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;QUuid batch;bool locked=false,centreline=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
             Object o;s>>o.p>>o.pos>>o.c>>o.name>>o.show;
@@ -189,14 +195,18 @@ struct Studio:QMainWindow {
             s>>o.batch>>o.locked;
             if(s.status()!=QDataStream::Ok)return warn("Damaged group data"),false;
         }
-        if(magic==0x43555405)for(auto &o:objects)
+        if(magic>=0x43555405)for(auto &o:objects)
             if(o.type.active()&&!o.type.style.readExtras(s))return warn("Damaged type settings"),false;
+        if(magic>=0x43555406)for(auto &o:objects){
+            s>>o.centreline;
+            if(s.status()!=QDataStream::Ok||(o.centreline&&o.type.active()))return warn("Damaged centreline data"),false;
+        }
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
         mirror.setChecked(m);weed.setChecked(v);
         for(auto &o:objects){
-            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);i->batch=o.batch;i->lock(o.locked);
+            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);i->batch=o.batch;i->lock(o.locked);i->centreline=o.centreline;
         }
         busy=false;refresh();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
         return true;
@@ -510,7 +520,8 @@ struct Studio:QMainWindow {
         QTransform transform=QTransform::fromScale(scale,scale);
         // Keep a single image origin, including transparent margins between colours.
         for(const auto &layer:result.layers){
-            auto *item=add(transform.map(layer.path),"Trace "+layer.colour.name(),layer.colour);
+            auto *item=add(transform.map(layer.path),(result.centreline?"Centreline ":"Trace ")+layer.colour.name(),layer.colour);
+            item->centreline=result.centreline;
             item->setPos(10,10);
         }
         commit();
@@ -866,7 +877,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -968,7 +979,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1098,7 +1109,7 @@ struct Studio:QMainWindow {
                     if(!ids.contains(i->batch))ids.insert(i->batch,QUuid::createUuid());
                     copy->batch=ids.value(i->batch);
                 }
-                copy->type=i->type;copy->setPos(i->pos()+QPointF(5,5));
+                copy->centreline=i->centreline;copy->type=i->type;copy->setPos(i->pos()+QPointF(5,5));
             }
             commit();
         },"Ctrl+D");
@@ -1504,6 +1515,7 @@ int main(int argc,char **argv){
             window.setDark(false);
         }
         #include "vector_tests.inc"
+        #include "trace_tests.inc"
         return 0;
     }
     desktop::Preferences startup;
