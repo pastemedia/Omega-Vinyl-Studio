@@ -114,7 +114,8 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
                 box[axis+2]=Math.max(box[axis+2],pt[axis]);
             }
         });
-        paths.push({points:p,box:box,area:closed?Math.abs(area):0});
+        var boxLast=options&&options.lastBox&&index===input.length-1;
+        paths.push({points:p,box:box,area:boxLast?Infinity:(closed?Math.abs(area):0),kind:boxLast?"Box":"Art"});
     });
     if(!paths.length)throw Error("Nothing to cut");
     paths.sort(function(a,b){return a.area-b.area;});
@@ -179,7 +180,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         paths.forEach(function(path){
             add(path.points.map(function(a){
                 return [(mirror?left+right-a[0]:a[0])+j*step,H-a[1]];
-            }));
+            }),path.kind);
         });
         if(border){
             var l=left+j*step-pad,r=right+j*step+pad,t=H-top+pad,b=H-bottom-pad;

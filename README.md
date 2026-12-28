@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.1
+# Omega Vinyl Studio 2.2
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,20 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Multi-colour production in 2.2
+
+Use **Cutting → Multi-colour production** or **Ctrl+Alt+M** to prepare aligned vinyl passes from visible, closed artwork. Hide open or centreline paths first. The dialog uses the current sheet dimensions, copies, gap, mirror and cutter settings. It positions the job from a common lower-left origin and leaves the editor artwork unchanged.
+
+![Multi-colour production and application order](docs/multi-colour.png)
+
+1. Read the **application order** from top to bottom, starting with the base vinyl. Matching colours are combined where the stacking order permits. One colour can appear in separate steps when it crosses other layers. Use **Earlier** and **Later** to change the order. Review the assembled design after making changes.
+2. Switch the preview between all layers, the result through the selected step, the selected pass alone and a view with other colours faded. The purple dashed rectangle shows the selected weed box. Set its margin separately for each pass. Each box surrounds all copies in that pass.
+3. **Full backing** keeps the material under upper colours. **Knockout** removes covered areas. Set overlap to zero for flush edges or increase it to keep a narrow strip beneath the upper vinyl. Inspect fine detail and test on scrap. Fully covered passes with no remaining geometry are skipped. The preview and CSV report contours that collapse on the 0.025 mm device grid. If every contour of a remaining pass collapses, export is blocked.
+4. Choose three squares or diamonds for manual alignment. They cut outside the weed boxes in the same positions on every roll. Keep the marks when weeding and transfer them with the artwork. Align the marks on each layer, then remove them after assembly. Choose **None** to omit marks.
+5. **Preview pass** opens the cutting simulator for the selected step. **Export PLT set** writes numbered HP-GL files and **application-order.csv** in a new folder. Process them in order with the same cutter origin. Batch export never sends a job to the cutter.
+
+Feed is measured from the common origin. Area estimates use full roll width times feed, including margins and marks. Shared marks normally require equal feed on each roll. The estimates exclude loading waste. Production settings in this dialog last until it closes.
 
 ## Sign designer in 2.1
 

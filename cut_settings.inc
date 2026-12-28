@@ -123,6 +123,7 @@ void calibrate(){
 void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
     menu->addAction("Cutting Centre...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
+    menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
     menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
     menu->addAction("Preview and cut...",this,[this]{preview();});
