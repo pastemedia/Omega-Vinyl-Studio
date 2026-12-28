@@ -22,7 +22,7 @@ struct Report {
 struct Result {
     Items items;
     Report after;
-    int duplicates=0,closed=0,joined=0,small=0,stray=0,ambiguous=0;
+    int duplicates=0,closed=0,joined=0,smallRemoved=0,stray=0,ambiguous=0;
     QVector<QPointF> repairs;
     QString error;
 };
@@ -218,7 +218,7 @@ inline Result clean(Items items,Options o){
         if(item.path.isEmpty()||(item.stroke&&o.protect))continue;
         auto box=item.path.boundingRect();
         if(o.dust&&qMax(box.width(),box.height())<o.minimum){
-            r.repairs<<box.center();++r.small;item.path=Path();continue;
+            r.repairs<<box.center();++r.smallRemoved;item.path=Path();continue;
         }
         Path output;output.setFillRule(item.path.fillRule());
         for(auto path:split(item.path)){

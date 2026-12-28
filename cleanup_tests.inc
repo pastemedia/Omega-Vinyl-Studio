@@ -25,7 +25,7 @@
     auto tiny=poly({{40,40},{40.1,40.1}});
     Options options;options.dust=true;
     auto intact=clean({{ring,teal},{tiny,teal}},options);
-    if(!check(intact.items.first().path==ring&&intact.small==1&&!intact.items.first().path.contains({12.05,12.05}),"Retain counter"))return 207;
+    if(!check(intact.items.first().path==ring&&intact.smallRemoved==1&&!intact.items.first().path.contains({12.05,12.05}),"Retain counter"))return 207;
     Path stray=square;stray.moveTo(40,40);
     if(!check(clean({{stray,teal}},{}).stray==1,"Remove stray move"))return 208;
     auto extra=poly({{0,0},{5,.01},{10,0},{15,0},{20,2},{25,6}});

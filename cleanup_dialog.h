@@ -141,7 +141,7 @@ struct Dialog:QDialog {
                              smooth.isChecked(),protect.isChecked(),gap.value(),minimum.value(),tolerance.value()});
         auto &r=result;after.setText(stats(r.after));
         QString text=QString("Duplicates removed %1    Small objects removed %2    Stray points removed %3    Gaps closed %4    Joins %5")
-            .arg(r.duplicates).arg(r.small).arg(r.stray).arg(r.closed).arg(r.joined);
+            .arg(r.duplicates).arg(r.smallRemoved).arg(r.stray).arg(r.closed).arg(r.joined);
         if(r.ambiguous)text+=QString("\nAmbiguous endpoints skipped %1").arg(r.ambiguous);
         if(r.after.limited||before.limited)text+="\nCrossing scan incomplete. Inspect a smaller selection.";
         if(r.after.crossings)text+="\nReview red markers before cutting.";
