@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.9
+# Omega Vinyl Studio 3.0
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,27 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Workspaces in 3.0
+
+Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Workspace** menu. Switching workspaces keeps the current document, selection and undo history. It never sends a job.
+
+![Design workspace](docs/design30.png)
+
+| Workspace | Shortcut | Main controls |
+|---|---|---|
+| Design | Ctrl+Alt+1 | Edit dimensions and transforms, insert symbols, open Text Studio or draw precise geometry. |
+| Trace | Ctrl+Alt+2 | Import artwork, trace a clipboard bitmap, clean vectors, edit nodes and export. |
+| Cut | Ctrl+Alt+3 | Set copies and spacing, separate colours, optimize vinyl, preview jobs and open Cutting Manager. |
+
+- **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
+- **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
+- **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
+- **Welcome** — Select **OMEGA / 3.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+
+![Cut workspace in dark mode](docs/cut30.png)
+
+[Trace workspace](docs/trace30.png) · [Welcome screen](docs/welcome30.png)
 
 ## Shape and symbol library in 2.9
 
@@ -284,7 +305,7 @@ Convert editable lettering with **To paths** before editing individual contours.
 - **New**, the plus button and **Open** create tabs. Ctrl+Tab moves to the next project and Ctrl+W closes the current one. Opening a file that is already loaded selects its tab. A star indicates unsaved changes. Ctrl+S opens Save As. Each tab keeps its own artwork, guides, zoom, selection and undo history. Cutter and material settings are shared.
 - Save each project to its own file. Each modified tab has its own recovery copy until saved or discarded. You will be prompted about unsaved changes when closing.
 - **Studio → Recent projects** lists the last eight opened or saved files with thumbnails. **Clear recent list** removes paths and thumbnails from interface.ini without changing your project files.
-- Drag **Properties**, **Layers** or **Navigator** by their title bars to reposition or float them. Use **Toolbars** to reopen a panel or reset the layout. Click or drag in Navigator to centre the canvas. Use the zoom buttons or **Fit**. At 100%, one design millimetre corresponds to one screen pixel.
+- Drag **Design properties**, **Layers** or **Navigator** by their title bars to reposition or float them. Use **Toolbars** to reopen a panel or reset the layout. Click or drag in Navigator to centre the canvas. Use the zoom buttons or **Fit**. At 100%, one design millimetre corresponds to one screen pixel.
 - **View → Dark theme** changes the editor surround while keeping the design sheet white. Press F11 to enter or leave full screen.
 - **View → Customise shortcuts** lists assigned commands. Select the key field and enter a new shortcut. Backspace clears it. Resolve conflicts before saving, or choose **Restore Defaults**. The Help reference lists factory bindings.
 

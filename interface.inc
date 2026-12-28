@@ -54,6 +54,34 @@ void setDark(bool dark){
         }
         QMenu QToolButton {color:#edf4ff;}
     )";
+    style+=R"(
+        QToolBar#primary {background:#12283f;padding:5px;spacing:3px;border:0;}
+        QToolBar#primary QToolButton#mode {padding:7px 12px;font-weight:bold;color:#dfebf7;}
+        QToolBar#primary QToolButton#mode:checked {background:#087b78;color:white;}
+        QToolBar#primary QToolButton#home {color:#72efdc;font-weight:bold;padding:5px 12px;}
+        QToolBar#selectionBar {padding:2px;spacing:1px;}
+        QToolBar#selectionBar QToolButton {padding:5px 7px;}
+        QToolBar#selectionBar QLabel#selectionInfo {font-weight:bold;color:#0b7377;}
+        QDockWidget QLineEdit {padding:4px;}
+        QDockWidget QAbstractSpinBox QLineEdit {padding:0;border:none;}
+        QDockWidget QListWidget::item:selected {background:#087976;color:white;}
+        QDockWidget QPushButton {font-weight:normal;}
+        QMainWindow::separator {width:4px;height:4px;background:#d6e0ea;}
+        QDockWidget::title {padding:7px;font-weight:bold;}
+    )";
+    if(dark)style+=R"(
+        QMainWindow::separator {background:#0d1825;}
+        QToolBar#selectionBar QLabel#selectionInfo {color:#77e1ce;}
+        QDockWidget QLineEdit {background:#293c53;color:#f1f6fa;border:1px solid #435974;}
+        QDockWidget QAbstractSpinBox QLineEdit {padding:0;border:none;}
+        QToolBar {border-color:#34495e;}
+        QMenuBar::item {background:transparent;}
+        QMenuBar::item:selected {background:#33536e;}
+        QToolBar QComboBox QAbstractItemView {background:#293c53;color:white;}
+        QStatusBar::item {border:none;}
+    )";
+    style+="QMenuBar::item{background:transparent;} QMenuBar::item:selected{background:#087976;color:white;}";
+    view.corner->setStyleSheet(dark?"background:#223247;color:#dceaf7;":"background:#f5f7fa;color:#30475e;");
     setStyleSheet(style);
     for(auto *bar:findChildren<QToolBar*>())if(bar->windowTitle()=="Artwork")artIcons(bar,dark);
     view.viewport()->update();
@@ -103,6 +131,9 @@ void keyEditor(){
 }
 void installInterface(){
     auto *menu=menuBar()->addMenu("&View");
+    menu->addAction("Welcome...",this,[this]{welcome();});
+    auto *spaces=menu->addMenu("Workspace");
+    for(int i=0;i<3;++i)spaces->addAction(modes[i]->text(),this,[this,i]{switchWorkspace(i);},QKeySequence(QString("Ctrl+Alt+%1").arg(i+1)));
     auto *dark=menu->addAction("Dark theme");dark->setCheckable(true);
     QSettings settings(uiFile(),QSettings::IniFormat);
     dark->setChecked(!testingUI()&&settings.value("dark",false).toBool());
@@ -123,5 +154,10 @@ void installInterface(){
             action->setShortcut(QKeySequence::fromString(settings.value("keys/"+name).toString(),QKeySequence::PortableText));
     }
     setDark(dark->isChecked());
+    if(!testingUI())for(int i=0;i<3;++i){
+        auto key="workspaceLayout/"+QString::number(i);
+        if(settings.contains(key))layouts[i]=settings.value(key).toByteArray();
+    }
+    switchWorkspace(testingUI()?0:qBound(0,settings.value("workspace",0).toInt(),2));
 }
 Qt::WindowStates normalState;

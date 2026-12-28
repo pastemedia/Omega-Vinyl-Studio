@@ -116,12 +116,12 @@ void designTools(){
     }
     bars->addSeparator();
     for(auto *dock:findChildren<QDockWidget*>())bars->addAction(dock->toggleViewAction());
-    auto initial=saveState(11);
+    factoryLayout=saveState(30);
     bars->addSeparator();
-    bars->addAction("Reset layout",this,[this,initial]{restoreState(initial,11);});
+    bars->addAction("Reset layout",this,[this]{switchWorkspace(workspaceIndex,true);});
     if(!testing){
         QSettings settings(desktop::folder()+"/preferences.ini",QSettings::IniFormat);
-        restoreState(settings.value("layout").toByteArray(),11);
+        if(restoreState(settings.value("layout").toByteArray(),11))layouts[0]=saveState(30);
     }
 }
 void closeEvent(QCloseEvent *event) override{
@@ -136,8 +136,7 @@ void closeEvent(QCloseEvent *event) override{
         finishSession();
     }
     if(!qApp->arguments().contains("--test")){
-        QSettings settings(desktop::folder()+"/preferences.ini",QSettings::IniFormat);
-        settings.setValue("layout",saveState(11));
+        saveWorkspaces();
     }
     QMainWindow::closeEvent(event);
 }

@@ -126,6 +126,7 @@ struct Studio:QMainWindow {
         return box;
     }
     void properties(){
+        context();
         auto b=bounds();
         x.setValue(b.x());y.setValue(b.y());w.setValue(b.width());h.setValue(b.height());
     }
@@ -134,9 +135,11 @@ struct Studio:QMainWindow {
         layers.clear();
         for(auto *i:items()){
             auto *row=new QListWidgetItem((i->locked?QString("[Locked] "):QString())+(i->batch.isNull()?"":"[Group] ")+i->data(0).toString(),&layers);
+            row->setToolTip(i->data(0).toString()+"   "+i->brush().color().name());
             row->setCheckState(i->isVisible()?Qt::Checked:Qt::Unchecked);
             QPixmap chip(14,14);chip.fill(i->brush().color());row->setIcon(QIcon(chip));
         }
+        filterLayers();
         scene.setSceneRect(0,0,widthMM.value(),heightMM.value());
         properties();
         view.viewport()->update();
@@ -1030,7 +1033,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 3.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1075,6 +1078,8 @@ struct Studio:QMainWindow {
     }
     #include "documents.inc"
     #include "project_tools.inc"
+    #include "shell.inc"
+    #include "welcome.inc"
     #include "interface.inc"
     #include "design_tools.inc"
     void artIcons(QToolBar *bar,bool dark){
@@ -1133,7 +1138,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.9");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   3.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1156,14 +1161,14 @@ struct Studio:QMainWindow {
         }});
         auto *dock=new QDockWidget("  PRODUCTION",this);
         dock->setObjectName("production");
-        dock->setWindowTitle("Properties");
+        propertiesDock=dock;dock->setWindowTitle("Design properties");
         auto *scroll=new QScrollArea;
         scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
         dock->setMinimumWidth(275);
         auto *panel=new QWidget;
         panel->setObjectName("inspector");
         auto *form=new QFormLayout(panel);
-        form->setVerticalSpacing(4);
+        form->setVerticalSpacing(4);form->setContentsMargins(7,5,7,5);
         auto section=[form](QString text){
             auto *label=new QLabel(text);label->setObjectName("section");form->addRow(label);
         };
@@ -1182,7 +1187,17 @@ struct Studio:QMainWindow {
         section("MATERIAL");
         form->addRow("Media width",&widthMM);form->addRow("Length",&heightMM);
         section("TRANSFORM");
-        form->addRow("X",&x);form->addRow("Y",&y);form->addRow("Width",&w);form->addRow("Height",&h);
+        auto dimensions=[&](QString left,QDoubleSpinBox &a,QString right,QDoubleSpinBox &b){
+            auto *row=new QHBoxLayout;row->setSpacing(5);
+            for(auto *field:{&a,&b}){
+                field->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+                field->setMinimumWidth(78);
+            }
+            row->addWidget(new QLabel(left));row->addWidget(&a,1);
+            row->addWidget(new QLabel(right));row->addWidget(&b,1);
+            form->addRow(row);
+        };
+        dimensions("X",x,"Y",y);dimensions("W",w,"H",h);
         form->addRow("Rotate by",&angle);
         auto *apply=new QPushButton("Apply to selection");form->addRow(apply);
         connect(apply,&QPushButton::clicked,[this]{
@@ -1205,8 +1220,9 @@ struct Studio:QMainWindow {
             commit();
         };
         auto *layerDock=new QDockWidget("Layers  /  Cut visibility",this);
-        layerDock->setObjectName("layers");layerDock->setWidget(&layers);
-        layers.setMinimumHeight(82);
+        layerDock->setWindowTitle("Layers");
+        layerDock->setObjectName("layers");layerPanel(layerDock);
+        layers.setMinimumHeight(48);
         addDockWidget(Qt::RightDockWidgetArea,layerDock);
         installNavigator();
         resizeDocks({dock,layerDock,findChild<QDockWidget*>("navigator")},{435,120,150},Qt::Vertical);
@@ -1217,10 +1233,23 @@ struct Studio:QMainWindow {
             QTimer::singleShot(0,this,[this]{commit();});
         });
         connect(&layers,&QListWidget::itemClicked,[this](QListWidgetItem *row){
-            scene.clearSelection();items().at(layers.row(row))->setSelected(true);
+            auto *i=items().at(layers.row(row));
+            bool extend=QApplication::keyboardModifiers()&Qt::ControlModifier;
+            bool was=i->isSelected();
+            if(!extend)scene.clearSelection();
+            if(!i->locked&&i->isVisible()){
+                QSignalBlocker guard(scene);
+                for(auto *part:items())if(part==i||(!i->batch.isNull()&&i->batch==part->batch))
+                    part->setSelected(!extend||!was);
+            }
+            properties();
         });
-        section("CUT SETTINGS");
-        form->addRow("Copies across",&copies);form->addRow("Spacing",&gap);form->addRow(&mirror);form->addRow(&weed);
+        cutDock=new QDockWidget("Cut settings",this);cutDock->setObjectName("cutPanel");
+        auto *cutPanel=new QWidget;stack=new QVBoxLayout(cutPanel);
+        auto *cutForm=new QFormLayout;stack->addLayout(cutForm);
+        cutForm->addRow("Copies across",&copies);cutForm->addRow("Spacing",&gap);cutForm->addRow(&mirror);cutForm->addRow(&weed);
+        cutDock->setWidget(cutPanel);addDockWidget(Qt::RightDockWidgetArea,cutDock);cutDock->hide();
+        installTraceDock();
         for(auto *box:{&widthMM,&heightMM,&gap})connect(box,&QDoubleSpinBox::editingFinished,[this]{commit();});
         connect(&copies,&QSpinBox::editingFinished,[this]{commit();});
         for(auto *box:{&mirror,&weed})connect(box,&QCheckBox::clicked,[this]{commit();});
@@ -1248,8 +1277,7 @@ struct Studio:QMainWindow {
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
         bar->setObjectName("primary");bar->setMovable(false);
-        auto *brand=new QLabel("  OMEGA   /   VINYL    ");
-        brand->setStyleSheet("color:#63dec9;font-weight:bold;");bar->addWidget(brand);
+        installModes(bar);
         auto action=[&](QString title,auto fn,QString key=QString()){
             auto *a=bar->addAction(title);connect(a,&QAction::triggered,this,fn);
             if(!key.isEmpty())a->setShortcut(QKeySequence(key));
@@ -1279,8 +1307,14 @@ struct Studio:QMainWindow {
         },"Ctrl+D");
         action("Delete",[this]{qDeleteAll(items(true));commit();},"Delete");
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        bar->setIconSize(QSize(17,17));
-        for(auto *item:bar->actions())if(!item->text().isEmpty())item->setIcon(commandIcon(item->text()));
+        bar->setIconSize(QSize(19,19));
+        for(auto *item:bar->actions())if(!item->text().isEmpty()){
+            item->setIcon(commandIcon(item->text()));
+            if(QStringList{"Undo","Redo","Fit","Duplicate","Delete"}.contains(item->text())){
+                if(auto *tool=qobject_cast<QToolButton*>(bar->widgetForAction(item)))
+                    tool->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            }
+        }
         bar=new QToolBar("Artwork");addToolBar(Qt::LeftToolBarArea,bar);bar->setMovable(false);
         action("Pen",[this]{editPath(true);});
         action("Nodes",[this]{editPath(false);});
@@ -1294,6 +1328,8 @@ struct Studio:QMainWindow {
         });
         action("Weld",[this]{combine(0);});action("Subtract",[this]{combine(1);});action("Intersect",[this]{combine(2);});
         action("Offset",[this]{vectorTool(Tool::Offset);});
+        drawingTools=bar;
+        for(auto *a:bar->actions())addAction(a);
         pathTools();
         addToolBarBreak();
         workspaceTools();
@@ -1301,7 +1337,7 @@ struct Studio:QMainWindow {
         cuttingTools();
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         bar->setIconSize(QSize(20,20));
-        installInterface();
+        installContext();installInterface();
         Document first;first.title=QString("Untitled %1").arg(++untitled);first.saved=state();
         documents<<first;activeTab=0;tabs.addTab(first.title);
         statusBar()->showMessage("Drag guides from rulers   |   Right-click guide to remove   |   Alt bypasses snap");
@@ -1310,6 +1346,7 @@ struct Studio:QMainWindow {
             view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
             if(!testingUI())recoverSessions();
             if(cursor<0)commit();
+            if(!testingUI()&&documents.size()==1&&items().isEmpty()&&QSettings(uiFile(),QSettings::IniFormat).value("welcome",true).toBool())welcome(true);
         });
     }
     ~Studio(){view.onPaint={};disconnect(&tabs,nullptr,this,nullptr);busy=true;disconnect(&scene,nullptr,this,nullptr);view.setScene(nullptr);}
@@ -1699,6 +1736,7 @@ int main(int argc,char **argv){
         #include "vinyl_tests.inc"
         #include "precision_tests.inc"
         #include "cleanup_tests.inc"
+        #include "shell_tests.inc"
         return 0;
     }
     desktop::Preferences startup;

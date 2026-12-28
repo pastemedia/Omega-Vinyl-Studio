@@ -34,7 +34,16 @@ inline QIcon commandIcon(QString name){
     QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);p.scale(2,2);
     p.setPen(QPen(QColor("#ecf5ff"),1.7,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
     auto line=[&](int x,int y,int u,int v){p.drawLine(x,y,u,v);};
-    if(name=="New"){
+    if(name=="Design"){
+        p.drawPolygon(QPolygon()<<QPoint(3,21)<<QPoint(6,11)<<QPoint(16,3)<<QPoint(21,8)<<QPoint(13,18));
+        line(4,20,10,14);line(13,6,18,11);p.drawEllipse(QPoint(11,13),2,2);
+    }else if(name=="Trace"){
+        QPainterPath curve;curve.moveTo(4,18);curve.cubicTo(6,3,18,21,20,6);p.drawPath(curve);
+        p.drawRect(2,16,4,4);p.drawRect(18,4,4,4);p.drawRect(10,10,4,4);
+    }else if(name=="Cut"){
+        p.drawRoundedRect(2,6,20,10,2,2);p.drawRect(6,2,12,4);p.drawRect(6,13,12,9);
+        line(9,17,15,17);line(17,9,19,9);
+    }else if(name=="New"){
         p.drawRoundedRect(5,3,14,18,2,2);line(8,12,16,12);line(12,8,12,16);
     }else if(name=="Open"){
         line(3,18,3,5);line(3,5,9,5);line(9,5,12,8);line(12,8,20,8);
