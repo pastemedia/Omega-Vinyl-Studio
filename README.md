@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.0
+# Omega Vinyl Studio 4.1
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -10,17 +10,30 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
 
-## Print & Cut Studio in 4.0
+## Print & Cut Studio in 4.1
 
-Open **Design → Print & Cut Studio** for a sheet of identical labels. For variable CSV records, use **Label Designer** below.
+Open **Design → Print & Cut Studio** to build a layered label and repeat it or merge a CSV. **Label Designer** below remains available for simpler grids and paired SVG exports.
 
 ![Print and Cut Studio](docs/print-studio.png)
 
 1. Set the trim size, safe inset and background bleed in millimetres. The default 82 × 42 mm label with 2 mm bleed fits ten copies on A4. Pink shows the cut, teal marks the safe area and blue indicates the selected element. Guides stay off the print.
-2. Choose **Image** for a PNG, JPEG or BMP up to 24 megapixels or **Use canvas** for visible closed vector artwork. A transparent PNG is best for silhouette cutting. Opaque white counts as artwork. Set a heading and optional QR, Code 128 B or EAN-13 value. Drag the artwork, heading or symbol, or set its X, Y and width in **Position**. Coordinates start at the top left of the label.
+2. Choose **+ Image** for a PNG, JPEG or BMP up to 24 megapixels or **+ Canvas** for visible closed vector artwork. A transparent PNG is best for silhouette cutting. Opaque white counts as artwork. Set a heading and optional QR, Code 128 B or EAN-13 value. Drag the artwork, heading or symbol, or set its X, Y and width under **Selected layer**. Coordinates start at the top left of the label.
 3. **Artwork contours** follows the logo silhouette and wraps the heading and symbol in protective rectangles. The safe inset becomes the outer offset. Separated elements can produce multiple cuts. Use rectangle or rounded rectangle for a single label. Bleed extends the background colour beyond trim. Inspect narrow gaps and small features before cutting.
-4. Choose **Arrange sheet** to position copies, set spacing between bleed edges and adjust the three registration crosses with **Mark inset**. Check the cut overlay and export the PDF. Keep the dialog open and leave the layout unchanged. The composition is session-only.
+4. Choose **Arrange sheet** to position copies, set spacing between bleed edges and adjust the three registration crosses with **Mark inset**. Check the cut overlay and export the PDF. Keep the dialog open and leave the layout unchanged. Save the design separately with **Save as**. Sheet and calibration settings belong to the current job.
 5. Print at actual size, scan a sample and load the sheet. Choose **Calibrate from printed marks**. Set the cutter origin at the bottom left. Measure A (top left beside the dot), B (top right) and C (bottom left) in cutter coordinates, X right and Y up. Review the correction, confirm and preview the contour job. Re-measure after changing paper or reloading. This is manual registration. The correction adjusts cutter paths only. Test with a pen or scrap before production.
+
+### Layers and editable projects
+
+- Use **+ Text**, **+ Code**, **+ Image** or **+ Canvas** for up to 32 independent layers. Keep the combined artwork within 24 megapixels and 40,000 vector points. Raster images are embedded as PNG. Closed vector art remains vector.
+- Select a layer in the list or on the label. Drag the square to change width, the circle to rotate, or enter precise values. X and Y locate the top left of the rotated bounding box. Text fits the specified maximum width and a 12 mm height limit. Visible bounding boxes must stay inside the safe area without overlap.
+- Ctrl-click multiple layers to align their edges or centres. **Space X** and **Space Y** distribute at least three elements with equal gaps across their current span. Hidden and locked layers are skipped. Hidden layers stay out of both print and cut output. Use **Undo** and **Redo** to restore edits.
+- **Save as** writes an editable `.ovlabel` file up to 32 MB. **Open** restores artwork, layer settings, field patterns and trim. Save before closing. CSV contents are separate and must be reimported.
+
+### Personalised sheets
+
+Import a UTF-8 CSV up to 2 MB with unique headers and up to 500 records. Use **Field** in text or code layers to insert a column or the four-digit serial `{number}`. For example, load a CSV with headers `Tea,SKU`, use `{Tea}` for the name and `{SKU}` for the symbol. Select **Record** to preview rows. **Clear CSV** returns to repeated copies.
+
+Choose rectangle or rounded trim for a consistent cut across records. **Arrange sheet** checks every row before output. Correct the reported record and layer if a value is missing, a symbol is too dense or an element no longer fits. **Export all pages PDF** prints the whole batch. The last page centres only the remaining labels. **Cut sheet** selects one page at a time. Load the matching print and measure the marks again for each sheet.
 
 ## Label Designer in 3.9
 
@@ -159,7 +172,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

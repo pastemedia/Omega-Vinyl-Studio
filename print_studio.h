@@ -1,22 +1,15 @@
 #pragma once
-#include "sticker_dialog.h"
-#include "label_sheet.h"
+#include "composition.h"
 
 namespace printstudio {
-inline QPainterPath expanded(QPainterPath path,double distance){
-    if(distance<=0)return path;
-    QPainterPathStroker pen;
-    pen.setJoinStyle(Qt::RoundJoin);pen.setWidth(distance*2);
-    return path.united(pen.createStroke(path));
-}
 struct Canvas:QGraphicsView {
     QGraphicsScene board;
-    sticker::Source label;
-    QPainterPath safe;
-    QRectF boxes[3];
-    int current=1,drag=-1;
-    QPointF delta;
-    std::function<void(int,QPointF)> moveLayer;
+    Proof proof;
+    QSet<int> selected,locked;
+    int current=0,drag=-1,mode=0;
+    QPointF start;
+    std::function<void(int,bool)> pick;
+    std::function<void(int,int,QPointF,bool)> change;
     Canvas(){
         setScene(&board);setBackgroundBrush(QColor("#dae4ec"));
         setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
@@ -26,194 +19,314 @@ struct Canvas:QGraphicsView {
     }
     void fit(){fitInView(sceneRect(),Qt::KeepAspectRatio);}
     void resizeEvent(QResizeEvent *e)override{QGraphicsView::resizeEvent(e);fit();}
+    double unit()const{return 1/qMax(.001,transform().m11());}
+    QPointF knob(QRectF box)const{return {box.center().x(),box.top()-18*unit()};}
     void drawForeground(QPainter *p,const QRectF &)override{
         p->save();p->setPen(Qt::NoPen);
-        sticker::paintSource(*p,label);
+        sticker::paintSource(*p,proof.label);
         p->setBrush(Qt::NoBrush);
-        p->setPen(QPen(QColor("#d2206b"),0));p->drawPath(label.silhouette);
-        p->setPen(QPen(QColor("#007b76"),0,Qt::DashLine));p->drawPath(safe);
-        p->setPen(QPen(QColor("#2864cd"),0,Qt::DotLine));
-        if(!boxes[current].isEmpty())p->drawRect(boxes[current]);
+        p->setPen(QPen(QColor("#d2206b"),0));p->drawPath(proof.label.silhouette);
+        p->setPen(QPen(QColor("#007b76"),0,Qt::DashLine));p->drawPath(proof.safe);
+        for(int i:selected){
+            auto box=proof.boxes.value(i);if(box.isEmpty())continue;
+            p->setBrush(Qt::NoBrush);p->setPen(QPen(QColor("#2864cd"),0));p->drawRect(box);
+            if(i==current&&!locked.contains(i)){
+                double r=4*unit();p->setBrush(Qt::white);
+                p->drawLine(QPointF(box.center().x(),box.top()),knob(box));
+                p->drawEllipse(knob(box),r,r);
+                p->drawRect(QRectF(box.bottomRight()-QPointF(r,r),QSizeF(2*r,2*r)));
+            }
+        }
         p->restore();
     }
     void mousePressEvent(QMouseEvent *e)override{
         if(e->button()!=Qt::LeftButton)return;
-        auto at=mapToScene(e->pos());
-        for(int i=2;i>=0;--i)if(boxes[i].contains(at)){
-            drag=i;delta=at-boxes[i].topLeft();moveLayer(i,boxes[i].topLeft());
-            setCursor(Qt::ClosedHandCursor);return;
+        start=mapToScene(e->pos());mode=0;
+        auto box=proof.boxes.value(current);
+        if(!box.isEmpty()&&!locked.contains(current)){
+            if(QLineF(start,knob(box)).length()<8*unit())mode=2;
+            else if(QLineF(start,box.bottomRight()).length()<8*unit())mode=1;
         }
+        int i=current;
+        if(!mode){
+            for(i=proof.boxes.size()-1;i>=0;--i)if(proof.boxes[i].contains(start))break;
+            if(i<0)return;
+            bool multi=e->modifiers()&Qt::ControlModifier;
+            pick(i,multi);if(multi||locked.contains(i))return;
+        }
+        drag=i;change(i,mode,{},true);setCursor(Qt::ClosedHandCursor);
     }
     void mouseMoveEvent(QMouseEvent *e)override{
-        if(drag>=0)moveLayer(drag,mapToScene(e->pos())-delta);
+        if(drag>=0)change(drag,mode,mapToScene(e->pos())-start,false);
     }
     void mouseReleaseEvent(QMouseEvent *)override{drag=-1;unsetCursor();}
 };
+
 struct Dialog:QDialog {
+    QJSEngine &js;
     Canvas view;
-    sticker::Source logo;
-    QComboBox layer,kind,shape;
-    QDoubleSpinBox width,height,bleed,padding,x,y,size;
-    QLineEdit title{"OMEGA"},data{"OVS-0001"};
-    QPointF at[3]={{6,6},{6,18},{49,6}};
-    double widths[3]={18,40,30};
-    QColor colour{"#fff2cf"};
+    Design d,initial;
+    QVector<Design> past,future;
+    layoutjob::Table csv;
+    QListWidget layers;
+    QComboBox type,shape;
+    QDoubleSpinBox width,height,bleed,padding,x,y,size,angle;
+    QCheckBox visible{"Visible"},locked{"Locked"};
+    QLineEdit value;
+    QSpinBox record;
+    QPushButton undo{"Undo"},redo{"Redo"},next{"Arrange sheet..."},fields{"Field"},detach{"Clear CSV"};
     QLabel status;
-    QPushButton next{"Arrange sheet..."};
+    bool updating=false,pending=false,dirty=false;
+    void reject()override{
+        if(dirty&&QMessageBox::question(this,"Close composition","Discard unsaved label edits?",QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Discard)return;
+        QDialog::reject();
+    }
+    QRectF originalBox;
     std::function<void(const sticker::Source&)> arrange;
-    bool updating=false;
-    void select(int i){
-        updating=true;view.current=i;
-        x.setValue(at[i].x());y.setValue(at[i].y());size.setValue(widths[i]);
-        updating=false;view.viewport()->update();
+    int index()const{return qMax(0,layers.currentRow());}
+    Layer &active(){return d.layers[index()];}
+    void remember(){
+        if(past.size()>=60)past.removeFirst();
+        past.append(d);future.clear();dirty=true;
+    }
+    void history(bool forward){
+        auto &from=forward?future:past;auto &to=forward?past:future;
+        if(from.isEmpty())return;
+        dirty=true;to.append(d);d=from.takeLast();sync(qMin(index(),d.layers.size()-1));
     }
     void render(){
-        if(updating)return;
-        auto &out=view.label;out=sticker::Source{};
-        double b=bleed.value(),s=padding.value();
-        QRectF trim(0,0,width.value(),height.value());
-        auto inner=trim.adjusted(s,s,-s,-s);
-        view.safe={};view.safe.addRect(inner);
-        out.bounds=trim.adjusted(-b,-b,b,b);
-        view.setSceneRect(out.bounds.adjusted(-6,-6,6,6));view.fit();
-        for(auto &box:view.boxes)box={};
-        QString error;
-        QPainterPath envelope;
-        if(!logo.bounds.isEmpty()){
-            double k=widths[0]/logo.bounds.width();
-            QTransform t;t.translate(at[0].x(),at[0].y());t.scale(k,k);
-            t.translate(-logo.bounds.x(),-logo.bounds.y());
-            out.image=logo.image;out.imageBox=view.boxes[0]=t.mapRect(logo.bounds);
-            for(const auto &part:logo.art)out.art.append({t.map(part.path),part.colour});
-            envelope=t.map(logo.silhouette);
+        view.proof=compose(d,csv,record.value()-1);
+        auto &out=view.proof.label;
+        view.current=index();view.selected.clear();view.locked.clear();
+        for(int i=0;i<d.layers.size();i++){
+            auto &l=d.layers[i];
+            if(l.locked)view.locked.insert(i);
+            auto *item=layers.item(i);
+            if(item->isSelected())view.selected.insert(i);
+            QString name=l.type==Artwork?"Artwork":l.value;
+            item->setText(QString("%1    %2%3%4").arg(i+1).arg(name.left(24)).arg(l.locked?"   [locked]":"").arg(l.visible?"":"   [hidden]"));
         }
-        if(!title.text().trimmed().isEmpty()){
-            try{
-                exporting::Page letters;
-                labelsheet::lettering(letters,title.text(),QRectF(at[1],QSizeF(widths[1],12)),true,false);
-                auto path=letters.layers.first().path;
-                path.translate(at[1]-path.boundingRect().topLeft());
-                out.art.append({path,QColor("#102c43")});
-                view.boxes[1]=path.boundingRect();
-            }catch(const QString &msg){error=msg;}
-        }
-        if(kind.currentIndex()){
-            codes::Settings opts;
-            opts.kind=kind.currentIndex()==1?codes::Text:kind.currentIndex()==2?codes::Code128:codes::Ean13;
-            opts.width=widths[2];opts.height=16;opts.data=data.text();
-            auto code=codes::generate(opts);
-            if(!code.error.isEmpty())error=code.error;
-            else{
-                if(code.pitch<.2)error="Enlarge the code to at least 0.2 mm per module.";
-                view.boxes[2]=QRectF(at[2],code.mm);
-                QPainterPath white;white.addRect(view.boxes[2]);
-                out.art.append({white,Qt::white});out.art.append({code.path.translated(at[2]),Qt::black});
-            }
-        }
-        if(out.art.isEmpty()&&out.image.isNull()&&error.isEmpty())error="Add text, artwork or a code.";
-        for(int i=0;i<3;i++){
-            auto box=view.boxes[i];if(box.isEmpty())continue;
-            if(i){QPainterPath frame;frame.addRect(box);envelope=envelope.united(frame);}
-            if(!inner.contains(box))error="Move or resize the artwork inside the safe area.";
-            for(int j=0;j<i;j++)if(view.boxes[j].intersects(box))error="Separate overlapping elements to protect the print.";
-        }
-        if(shape.currentIndex()==2&&!envelope.isEmpty()){
-            out.silhouette=sticker::outlines(expanded(envelope,s),false);
-            view.safe=envelope;
-        }else if(shape.currentIndex()==1)out.silhouette.addRect(trim);
-        else out.silhouette.addRoundedRect(trim,qMin(5.,s*2),qMin(5.,s*2));
-        out.background.append({expanded(out.silhouette,b),colour});
-        out.error=error;next.setEnabled(error.isEmpty());
-        status.setStyleSheet(error.isEmpty()?"color:#00695f;background:#dcf5ef;padding:8px;":"color:#903812;background:#ffe9d7;padding:8px;");
-        status.setText(error.isEmpty()?"Ready for sheet layout. Guides are hidden in the PDF.":error);
+        auto rect=out.bounds.adjusted(-7,-7,7,7);
+        if(view.sceneRect()!=rect){view.setSceneRect(rect);view.fit();}
+        undo.setEnabled(!past.isEmpty());redo.setEnabled(!future.isEmpty());
+        next.setEnabled(out.error.isEmpty());
+        status.setStyleSheet(out.error.isEmpty()?"color:#00695f;background:#dcf5ef;padding:7px;":"color:#903812;background:#ffe9d7;padding:7px;");
+        status.setText(out.error.isEmpty()?"Ready   /   Pink trim     •     Teal safe area":out.error);
         view.viewport()->update();
     }
-    Dialog(QJSEngine &js,const material::Art &art,QWidget *parent):QDialog(parent){
-        setWindowTitle("Print & Cut Studio");resize(1040,660);
-        auto *grid=new QGridLayout(this);grid->setColumnStretch(1,1);grid->setRowStretch(0,1);
-        auto *panel=new QWidget;panel->setFixedWidth(306);
+    void sync(int i=-1){
+        updating=true;
+        if(i>=0){
+            layers.clear();
+            for(int j=0;j<d.layers.size();j++)layers.addItem(" ");
+            layers.setCurrentRow(i);
+        }
+        auto &l=active();
+        width.setValue(d.w);height.setValue(d.h);padding.setValue(d.inset);bleed.setValue(d.bleed);shape.setCurrentIndex(d.shape);
+        x.setValue(l.at.x());y.setValue(l.at.y());size.setValue(l.width);angle.setValue(l.angle);
+        visible.setChecked(l.visible);locked.setChecked(l.locked);value.setText(l.value);
+        type.setCurrentIndex(l.type==Artwork?-1:l.type);
+        for(auto *spin:{&x,&y,&angle,&size})spin->setEnabled(!l.locked);
+        for(QWidget *widget:QList<QWidget*>{&type,&value,&fields})widget->setEnabled(!l.locked&&l.type!=Artwork);
+        record.setRange(1,qMax(1,csv.rows.size()));record.setSuffix(QString(" of %1").arg(qMax(1,csv.rows.size())));
+        detach.setEnabled(!csv.rows.isEmpty());record.setEnabled(!csv.rows.isEmpty());
+        updating=false;render();
+    }
+    void edit(){
+        if(updating)return;
+        remember();
+        d.w=width.value();d.h=height.value();d.bleed=bleed.value();d.inset=padding.value();d.shape=shape.currentIndex();
+        auto &l=active();
+        if(!l.locked&&!locked.isChecked()){
+            l.at={x.value(),y.value()};l.width=size.value();l.angle=angle.value();
+            if(l.type!=Artwork){l.value=value.text();l.type=type.currentIndex();}
+        }
+        bool toggle=l.locked!=locked.isChecked();
+        l.locked=locked.isChecked();l.visible=visible.isChecked();
+        if(toggle)sync();else render();
+    }
+    void append(Layer l){
+        if(d.layers.size()>=32)throw QString("Use up to 32 layers.");
+        if(l.type==Artwork){
+            if(!l.asset.error.isEmpty())throw l.asset.error;
+            qint64 pixels=0;int nodes=0;
+            auto count=[&](const Layer &a){
+                pixels+=qint64(a.asset.image.width())*a.asset.image.height();
+                for(auto &p:a.asset.art)nodes+=p.path.elementCount();
+            };
+            count(l);for(auto &a:d.layers)count(a);
+            if(pixels>24000000||nodes>40000)throw QString("Use up to 24 megapixels and 40,000 vector points in total.");
+        }
+        remember();d.layers.append(l);sync(d.layers.size()-1);
+    }
+    void drag(int i,int mode,QPointF delta,bool begin){
+        if(d.layers[i].locked)return;
+        if(begin){initial=d;originalBox=view.proof.boxes[i];pending=true;return;}
+        if(pending){remember();pending=false;}
+        auto &l=d.layers[i];auto &base=initial.layers[i];
+        if(mode==1){
+            double diagonal=QLineF(originalBox.topLeft(),originalBox.bottomRight()).length();
+            l.width=qBound(1.,base.width*QLineF(originalBox.topLeft(),originalBox.bottomRight()+delta).length()/diagonal,1000.);
+        }else if(mode==2){
+            auto centre=originalBox.center();
+            auto end=view.knob(originalBox)+delta;
+            l.angle=std::remainder(base.angle+std::atan2(end.x()-centre.x(),centre.y()-end.y())*180/std::acos(-1.),360.);
+            auto box=compose(d,csv,record.value()-1).boxes[i];
+            l.at+=centre-box.center();
+        }else l.at=base.at+delta;
+        l.at={qBound(-1000.,l.at.x(),1000.),qBound(-1000.,l.at.y(),1000.)};
+        sync();
+    }
+    void alignLayers(int command){
+        auto ids=view.selected.values();auto boxes=view.proof.boxes;
+        for(int i:view.selected)if(d.layers[i].locked||boxes[i].isEmpty())ids.removeAll(i);
+        bool spread=command>=6,horizontal=spread?command==6:command<3;
+        if(ids.size()<(spread?3:2))throw QString("Ctrl-select more visible, unlocked layers.");
+        auto start=[&](int i){return horizontal?boxes[i].left():boxes[i].top();};
+        auto length=[&](int i){return horizontal?boxes[i].width():boxes[i].height();};
+        std::sort(ids.begin(),ids.end(),[&](int a,int b){return start(a)<start(b);});
+        double lo=start(ids.first()),hi=lo,total=0;
+        for(int i:ids){hi=qMax(hi,start(i)+length(i));total+=length(i);}
+        if(spread&&hi-lo<total-.001)throw QString("Move the outer layers apart to make room.");
+        remember();
+        double cursor=lo;
+        for(int i:ids){
+            double target=spread?cursor:lo+(hi-lo-length(i))*(command%3)/2.;
+            d.layers[i].at+=horizontal?QPointF(target-start(i),0):QPointF(0,target-start(i));
+            cursor+=length(i)+(hi-lo-total)/(ids.size()-1);
+        }
+        sync();
+    }
+    void saveProject(QString path){
+        auto bytes=encode(d);
+        QSaveFile file(path);
+        if(!file.open(QIODevice::WriteOnly)||file.write(bytes)!=bytes.size()||!file.commit())throw file.errorString();
+        dirty=false;
+    }
+    void loadProject(QString path){
+        QFile file(path);if(!file.open(QIODevice::ReadOnly))throw file.errorString();
+        auto incoming=decode(js,file.read(32000001));
+        remember();d=incoming;csv={};sync(0);dirty=false;
+    }
+    void setCsv(QByteArray bytes){
+        if(bytes.size()>2097152)throw QString("Choose a CSV up to 2 MB.");
+        auto table=layoutjob::parseCsv(bytes);if(!table.error.isEmpty())throw table.error;
+        csv=table;record.setValue(1);sync();
+    }
+    void run(std::function<void()> action){
+        try{action();}catch(const QString &message){QMessageBox::warning(this,"Print & Cut Studio",message);}
+    }
+    Dialog(QJSEngine &engine,const material::Art &art,QWidget *parent):QDialog(parent),js(engine){
+        setWindowTitle("Print & Cut Studio   /   Advanced Design");resize(1160,710);
+        auto *layout=new QVBoxLayout(this);auto *top=new QHBoxLayout;layout->addLayout(top);
+        auto button=[this](QHBoxLayout *row,QString name,std::function<void()> action){
+            auto *b=new QPushButton(name);row->addWidget(b);
+            connect(b,&QPushButton::clicked,this,[this,action]{run(action);});return b;
+        };
+        button(top,"Open...",[this]{
+            auto file=QFileDialog::getOpenFileName(this,"Open composition",{},"Omega labels (*.ovlabel)");
+            if(file.isEmpty())return;
+            if(dirty&&QMessageBox::question(this,"Open composition","Replace unsaved label edits?",QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)return;
+            loadProject(file);
+        })->setShortcut(QKeySequence::Open);
+        button(top,"Save as...",[this]{
+            auto file=QFileDialog::getSaveFileName(this,"Save composition","Label.ovlabel","Omega labels (*.ovlabel)");
+            if(file.isEmpty())return;
+            if(!file.endsWith(".ovlabel",Qt::CaseInsensitive))file+=".ovlabel";
+            saveProject(file);
+        })->setShortcut(QKeySequence::Save);
+        top->addWidget(&undo);top->addWidget(&redo);
+        undo.setShortcut(QKeySequence::Undo);redo.setShortcut(QKeySequence::Redo);
+        connect(&undo,&QPushButton::clicked,this,[this]{history(false);});
+        connect(&redo,&QPushButton::clicked,this,[this]{history(true);});
+        top->addStretch();
+        button(top,"Import CSV...",[this]{
+            QFile file(QFileDialog::getOpenFileName(this,"UTF-8 records",{},"CSV (*.csv)"));
+            if(file.fileName().isEmpty())return;
+            if(!file.open(QIODevice::ReadOnly))throw file.errorString();
+            setCsv(file.read(2097153));
+        });
+        top->addWidget(&detach);top->addWidget(new QLabel("Record"));top->addWidget(&record);
+        connect(&detach,&QPushButton::clicked,this,[this]{csv={};sync();});
+        connect(&record,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{if(!updating)render();});
+        auto *body=new QHBoxLayout;layout->addLayout(body,1);
+        auto *panel=new QWidget;panel->setFixedWidth(324);
         auto *form=new QFormLayout(panel);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         auto *scroll=new QScrollArea;scroll->setWidget(panel);scroll->setWidgetResizable(true);
-        scroll->setMinimumWidth(332);grid->addWidget(scroll,0,0,2,1);
+        scroll->setFixedWidth(350);body->addWidget(scroll);
         auto section=[form](QString name){
-            auto *label=new QLabel(name);
-            label->setStyleSheet("background:#193955;color:white;font-weight:bold;padding:7px;");
+            auto *label=new QLabel(name);label->setStyleSheet("background:#193955;color:white;font-weight:bold;padding:7px;");
             form->addRow(label);
         };
-        auto mm=[form](QString name,QDoubleSpinBox &box,double lo,double hi,double initial){
-            box.setRange(lo,hi);box.setValue(initial);box.setSuffix(" mm");box.setKeyboardTracking(false);
-            form->addRow(name,&box);
+        auto pair=[this,form](QString name,QDoubleSpinBox &a,QDoubleSpinBox &b,double lo,double hi,double low,double high){
+            auto *row=new QHBoxLayout;
+            a.setRange(lo,hi);b.setRange(low,high);
+            for(auto *spin:{&a,&b}){
+                spin->setSuffix(spin==&angle?"°":" mm");spin->setKeyboardTracking(false);row->addWidget(spin);
+                connect(spin,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{edit();});
+            }
+            form->addRow(name,row);
         };
         section("01    LABEL");
         shape.addItems({"Rounded rectangle","Rectangle","Artwork contours"});form->addRow("Trim",&shape);
-        mm("Width",width,20,1000,82);mm("Height",height,20,1000,42);
-        mm("Bleed",bleed,0,10,2);mm("Safe inset",padding,.5,9,3);
-        auto *swatch=new QPushButton("Background colour...");
-        form->addRow(swatch);
-        connect(swatch,&QPushButton::clicked,this,[this]{
-            auto chosen=QColorDialog::getColor(colour,this);
-            if(chosen.isValid()){colour=chosen;render();}
+        pair("W / H",width,height,20,1000,20,1000);pair("Bleed / safe",bleed,padding,0,10,.5,9);
+        auto *bg=new QHBoxLayout;form->addRow(bg);
+        button(bg,"Background colour...",[this]{
+            auto c=QColorDialog::getColor(d.colour,this);
+            if(c.isValid()){remember();d.colour=c;render();}
         });
-        section("02    CONTENT");
-        auto *image=new QPushButton("Image...");
-        auto *canvas=new QPushButton("Use canvas");
-        auto *remove=new QPushButton("Clear");
-        auto *buttons=new QHBoxLayout;buttons->addWidget(image);buttons->addWidget(canvas);buttons->addWidget(remove);
-        form->addRow(buttons);
-        form->addRow("Heading",&title);title.setMaxLength(200);
-        kind.addItems({"No code","QR code","Code 128 B","EAN-13"});kind.setCurrentIndex(1);
-        form->addRow("Symbol",&kind);form->addRow("Value",&data);data.setMaxLength(512);
-        section("03    POSITION");
-        layer.addItems({"Logo / image","Heading","Symbol"});layer.setCurrentIndex(1);
-        form->addRow("Element",&layer);
-        mm("X",x,0,1000,0);mm("Y",y,0,1000,0);mm("Max width",size,1,1000,40);
-        auto *area=new QVBoxLayout;
-        auto *help=new QLabel("Drag an element to position it or enter its coordinates in millimetres.");
-        help->setStyleSheet("padding:8px;font-weight:bold;color:#193955;");
-        area->addWidget(help);area->addWidget(&view,1);
-        auto *legend=new QLabel("<b style='color:#c61e63'>Trim line</b> &nbsp; / &nbsp; <b style='color:#007b76'>Safe area</b> &nbsp; / &nbsp; <b style='color:#2864cd'>Selected element</b>");
-        legend->setAlignment(Qt::AlignCenter);area->addWidget(legend);
-        grid->addLayout(area,0,1);
-        auto *footer=new QHBoxLayout;grid->addLayout(footer,1,1);
-        auto *close=new QPushButton("Close");
-        status.setWordWrap(true);status.setTextFormat(Qt::PlainText);footer->addWidget(&status,1);
-        footer->addWidget(close);footer->addWidget(&next);
+        section("02    LAYERS");
+        auto *add=new QHBoxLayout;form->addRow(add);
+        button(add,"+ Text",[this]{append({Text,"Text",{6,6},20});});
+        button(add,"+ Code",[this]{append({QR,"Code",{6,6},20});});
+        button(add,"+ Image",[this]{
+            auto path=QFileDialog::getOpenFileName(this,"Image",{},"Images (*.png *.jpg *.jpeg *.bmp)");
+            if(path.isEmpty())return;
+            QImageReader reader(path);reader.setAutoTransform(true);auto dims=reader.size();
+            if(dims.isEmpty()||qint64(dims.width())*dims.height()>24000000)throw QString("Choose a readable image up to 24 megapixels.");
+            Layer l{Artwork,"",{6,6},18};l.asset=sticker::bitmap(js,reader.read(),false);append(l);
+        });
+        auto *tools=new QHBoxLayout;form->addRow(tools);
+        button(tools,"+ Canvas",[this,art]{Layer l{Artwork,"",{6,6},18};l.asset=sticker::vectors(art);append(l);});
+        button(tools,"Duplicate",[this]{auto l=active();l.at+=QPointF(3,3);l.locked=false;append(l);});
+        button(tools,"Delete",[this]{
+            if(active().locked||d.layers.size()==1)throw QString("Keep one layer and unlock before deleting.");
+            remember();int i=index();d.layers.removeAt(i);sync(qMin(i,d.layers.size()-1));
+        });
+        layers.setSelectionMode(QAbstractItemView::ExtendedSelection);layers.setMinimumHeight(96);layers.setMaximumHeight(132);
+        form->addRow(&layers);form->addRow(&visible,&locked);
+        section("03    SELECTED LAYER");
+        type.addItems({"Text","QR code","Code 128 B","EAN-13"});form->addRow("Type",&type);
+        auto *line=new QHBoxLayout;line->addWidget(&value,1);line->addWidget(&fields);value.setMaxLength(512);form->addRow(line);
+        auto *menu=new QMenu(this);fields.setMenu(menu);
+        connect(menu,&QMenu::aboutToShow,this,[this,menu]{
+            menu->clear();QStringList keys{"number"};keys+=csv.fields;
+            for(auto key:keys)menu->addAction(QString(key).replace("&","&&"),this,[this,key]{value.insert("{"+key+"}");value.setFocus();});
+        });
+        pair("X / Y",x,y,-1000,1000,-1000,1000);pair("Width / °",size,angle,1,1000,-180,180);
+        auto *right=new QVBoxLayout;body->addLayout(right,1);
+        auto *align=new QHBoxLayout;right->addLayout(align);
+        QStringList names{"Left","Centre X","Right","Top","Centre Y","Bottom","Space X","Space Y"};
+        for(int i=0;i<names.size();i++)button(align,names[i],[this,i]{alignLayers(i);});
+        right->addWidget(&view,1);
+        auto *hint=new QLabel("Ctrl-click to select layers    /    Drag the square to resize or the circle to rotate");
+        hint->setAlignment(Qt::AlignCenter);right->addWidget(hint);
+        auto *bottom=new QHBoxLayout;right->addLayout(bottom);bottom->addWidget(&status,1);
+        status.setWordWrap(true);status.setTextFormat(Qt::PlainText);
+        button(bottom,"Close",[this]{reject();});bottom->addWidget(&next);
         next.setStyleSheet("QPushButton:enabled{background:#007973;color:white;font-weight:bold;padding:9px;}");
-        connect(close,&QPushButton::clicked,this,&QDialog::reject);
-        connect(&next,&QPushButton::clicked,this,[this]{if(arrange&&view.label.error.isEmpty())arrange(view.label);});
-        connect(&layer,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int i){select(i);});
-        view.moveLayer=[this](int i,QPointF p){
-            layer.setCurrentIndex(i);
-            at[i]={qBound(0.,qRound(p.x()*100)/100.,width.value()),qBound(0.,qRound(p.y()*100)/100.,height.value())};
-            select(i);render();
+        connect(&next,&QPushButton::clicked,this,[this]{run([this]{if(arrange)arrange(batch(d,csv));});});
+        connect(&layers,&QListWidget::itemSelectionChanged,this,[this]{if(!updating)sync();});
+        connect(&layers,&QListWidget::currentRowChanged,this,[this](int i){if(!updating&&i>=0)sync();});
+        for(auto *combo:{&shape,&type})connect(combo,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{edit();});
+        for(auto *box:{&visible,&locked})connect(box,&QCheckBox::toggled,this,[this]{edit();});
+        connect(&value,&QLineEdit::textChanged,this,[this]{edit();});
+        view.pick=[this](int i,bool multi){
+            layers.setCurrentRow(i,multi?QItemSelectionModel::Toggle:QItemSelectionModel::ClearAndSelect);
         };
-        for(auto *spin:{&width,&height,&bleed,&padding,&x,&y,&size})
-            connect(spin,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
-                if(updating)return;
-                int i=layer.currentIndex();at[i]={x.value(),y.value()};widths[i]=size.value();render();
-            });
-        for(auto *line:{&data,&title})connect(line,&QLineEdit::textChanged,this,[this]{render();});
-        for(auto *combo:{&kind,&shape})connect(combo,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{render();});
-        auto install=[this](const sticker::Source &asset){
-            if(!asset.error.isEmpty()){QMessageBox::warning(this,"Artwork",asset.error);return;}
-            if(logo.bounds.isEmpty()&&at[1]==QPointF(6,18))at[1]={6,26};
-            logo=asset;layer.setCurrentIndex(0);select(0);render();
-        };
-        connect(canvas,&QPushButton::clicked,this,[install,art]{install(sticker::vectors(art));});
-        connect(remove,&QPushButton::clicked,this,[this]{logo={};render();});
-        connect(image,&QPushButton::clicked,this,[this,install,&js]{
-            auto file=QFileDialog::getOpenFileName(this,"Logo or image",{},"Images (*.png *.jpg *.jpeg *.bmp)");
-            if(file.isEmpty())return;
-            QImageReader reader(file);reader.setAutoTransform(true);
-            auto dims=reader.size();
-            if(dims.isEmpty()||qint64(dims.width())*dims.height()>24000000){
-                QMessageBox::warning(this,"Image","Choose a readable image up to 24 megapixels.");return;
-            }
-            auto photo=reader.read();
-            if(photo.isNull()){QMessageBox::warning(this,"Image",reader.errorString());return;}
-            install(sticker::bitmap(js,photo,false));
-        });
-        select(1);render();
+        view.change=[this](int i,int mode,QPointF delta,bool begin){drag(i,mode,delta,begin);};
+        for(auto *b:findChildren<QPushButton*>())b->setAutoDefault(false);
+        sync(0);
     }
 };
 }

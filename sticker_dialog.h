@@ -41,7 +41,7 @@ struct Dialog:QDialog {
     QComboBox page,shape;
     QCheckBox fill{"Fill sheet"},holes{"Cut holes"},white{"Ignore white for outline"},overlay{"Show pink cut lines"},manual{"Use measured marks"};
     QDoubleSpinBox width,gap,offset,inset,coords[6];
-    QSpinBox copies;
+    QSpinBox copies,batchPage;
     QPushButton save{"Export print PDF"},preview{"Preview contour cut"},reset{"Reset marks"};
     QLabel status,summary;
     PaperView view;
@@ -92,6 +92,14 @@ struct Dialog:QDialog {
         copies.setRange(1,500);
         auto *row=new QHBoxLayout;row->addWidget(&copies);row->addWidget(&fill);
         form->addRow("Copies",row);
+        if(!source.records.isEmpty()){
+            copies.setEnabled(false);fill.setEnabled(false);
+            form->addRow("Cut sheet",&batchPage);
+            save.setText("Export all pages PDF");
+            connect(&batchPage,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
+                manual.setChecked(false);refresh(true);
+            });
+        }
         form->addRow(&holes,&white);
         section("02    MANUAL REGISTRATION");
         auto *help=new QLabel("Print at 100%. Set origin at the bottom left of the sheet. Enter cross centres in mm, X right and Y up. A is beside the dot.");
@@ -230,7 +238,12 @@ struct Dialog:QDialog {
         o.offset=offset.value();o.inset=inset.value();o.copies=fill.isChecked()?0:copies.value();
         o.rectangle=shape.currentIndex()==1;o.holes=holes.isChecked();
         holes.setEnabled(!o.rectangle);white.setEnabled(!photo.isNull()&&!o.rectangle);
-        sheet=arrange(source,o);
+        sheet=recordPage(source,o,batchPage.value()-1);
+        if(!source.records.isEmpty()){
+            QSignalBlocker lock(batchPage);
+            batchPage.setRange(1,sheet.pages);batchPage.setSuffix(QString(" of %1").arg(sheet.pages));
+            copies.setValue(sheet.copies.size());timer.stop();
+        }
         view.setSceneRect(QRectF(QPointF(),o.paper));
         view.fit();
         save.setEnabled(sheet.error.isEmpty());

@@ -5,7 +5,10 @@
 #include <array>
 
 namespace sticker {
+struct Picture {QImage image; QTransform transform;};
 struct Source {
+    QVector<Picture> pictures;
+    QVector<Source> records;
     material::Art art;
     QImage image;
     QRectF imageBox;
@@ -79,7 +82,7 @@ struct Sheet {
     QPainterPath contour;
     Marks marks;
     QString error;
-    int columns=0,rows=0,capacity=0;
+    int columns=0,rows=0,capacity=0,first=0,pages=1;
 };
 
 // Discard contours inside another ring unless the operator wants inner cuts.
@@ -145,6 +148,21 @@ inline Sheet arrange(const Source &src,const Options &o){
     return s;
 }
 
+// Each page uses its own centred grid, including the partial final page.
+inline Sheet recordPage(const Source &src,Options o,int page){
+    if(src.records.isEmpty())return arrange(src,o);
+    o.copies=1;
+    auto test=arrange(src,o);
+    if(!test.error.isEmpty())return test;
+    int n=src.records.size(),capacity=test.capacity;
+    int pages=(n+capacity-1)/capacity;
+    int first=qBound(0,page,pages-1)*capacity;
+    o.copies=qMin(capacity,n-first);
+    auto result=arrange(src,o);
+    result.first=first;result.pages=pages;
+    return result;
+}
+
 inline QPainterPath crosses(const Sheet &s){
     QPainterPath marks;
     for(auto p:s.marks){
@@ -158,16 +176,21 @@ inline QPainterPath crosses(const Sheet &s){
 inline void paintSource(QPainter &p,const Source &source){
     for(const auto &part:source.background)p.fillPath(part.path,part.colour);
     if(!source.image.isNull())p.drawImage(source.imageBox.isEmpty()?source.bounds:source.imageBox,source.image);
+    for(const auto &pic:source.pictures){
+        p.save();p.setWorldTransform(pic.transform,true);
+        p.drawImage(QRectF(QPointF(),pic.image.size()),pic.image);p.restore();
+    }
     for(const auto &part:source.art)p.fillPath(part.path,part.colour);
 }
 inline void printLayer(QPainter &p,const Source &source,const Sheet &sheet){
     p.save();
     p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
     p.setPen(Qt::NoPen);
+    int record=sheet.first;
     for(auto t:sheet.copies){
         p.save();
         p.setWorldTransform(t,true);
-        paintSource(p,source);
+        paintSource(p,source.records.isEmpty()?source:source.records.at(record++));
         p.restore();
     }
     p.setPen(QPen(Qt::black,.35));p.setBrush(Qt::NoBrush);p.drawPath(crosses(sheet));
@@ -186,7 +209,11 @@ inline bool pdf(QString filename,const Source &source,const Sheet &sheet){
         QPainter p(&writer);
         if(!p.isActive())return false;
         p.scale(writer.resolution()/25.4,writer.resolution()/25.4);
-        printLayer(p,source,sheet);
+        for(int page=0;page<sheet.pages;++page){
+            auto current=source.records.isEmpty()?sheet:recordPage(source,sheet.settings,page);
+            if(!current.error.isEmpty()||(page&&!writer.newPage()))return false;
+            printLayer(p,source,current);
+        }
         if(!p.end())return false;
     }
     return file.commit();
