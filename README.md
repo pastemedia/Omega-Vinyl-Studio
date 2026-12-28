@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.6
+# Omega Vinyl Studio 2.7
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Bitmap vectorization in 2.7
+
+Open **Import / Trace** with **Ctrl+I** and select a bitmap. Choose **Auto logo** for flat-colour artwork. It starts with five colours, removes similar background pixels connected to the image edges, keeps enclosed white details and filters islands smaller than six pixels. Review fine details at the final image width before cutting.
+
+![Tracing a five-colour sailboat for vinyl separation](docs/separations.png)
+
+1. In **Separate colours**, choose a detected **Source** swatch below the preview. The pixel count measures the classified image before island filtering. **Vinyl** assigns an output colour. Choose **Custom** to match a roll or **Exclude** to omit the source. A star marks a changed colour.
+2. Assign touching source colours to the same vinyl to eliminate the dividing cut. The tracer combines pixels before generating contours. **Reset inks** restores all original assignments. Assignments match exact detected RGB values, so review them after changing the background or colour count. They stay local to this image and are excluded from saved presets.
+3. Switch **All vinyl passes** to one colour to inspect it. **Insert vectors** keeps every assigned pass. Use **Exclude** to leave a colour out of the artwork. Each inserted colour keeps its original position. Undo removes the entire insertion.
+4. Use **Cut lines** and **Overlay on source** to check holes, islands and alignment. **Node tolerance** shows a millimetre equivalent at the selected width. **Round gentle turns** optionally adds Bézier curves to softened bends. The tolerance applies to individual simplification and rounding steps. Smoothing and successive operations can shift an edge further. For exact matching seams, set smoothing and tolerance to zero and leave rounding off.
+5. Inspect **Preview and cut** for each vinyl colour. Separate passes may share a boundary. Cutting all colours together can trace those edges twice.
 
 ## Cutting Manager in 2.6
 

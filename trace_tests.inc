@@ -85,3 +85,76 @@
     if(dialog.after.items().size()!=3)return 226;
     dialog.close();
 }
+{
+    using namespace tracing;
+    QImage tile(100,60,QImage::Format_ARGB32);tile.fill(Qt::white);
+    QColor red("#d94839"),blue("#204360"),orange("#f59630");
+    {
+        QPainter p(&tile);
+        p.fillRect(10,10,40,40,red);p.fillRect(50,10,40,40,blue);
+        p.fillRect(20,20,10,10,Qt::white);p.fillRect(5,5,1,1,blue);
+    }
+    Settings s;s.colours=4;s.background=3;s.noise=3;s.tolerance=0;
+    s.assignments.insert(red.rgb(),orange);s.assignments.insert(blue.rgb(),orange);
+    auto joined=run(js,tile,s);
+    if(joined.layers.size()!=1||joined.contours!=2||joined.layers[0].colour!=orange||
+       joined.layers[0].path.contains({25,25})||!joined.layers[0].path.contains({50,30}))return 239;
+    auto plot=window.prepareArt({{joined.layers[0].path,orange}},orange.name(),100,true,100);
+    if(plot.isError()||plot.property("open").toInt()||plot.property("paths").toVariant().toList().size()!=2)return 240;
+    s.assignments.insert(blue.rgb(),QColor());
+    auto partial=run(js,tile,s);
+    if(partial.layers.size()!=1||partial.layers.first().path.boundingRect().right()!=50)return 241;
+    s.assignments.insert(red.rgb(),QColor());
+    auto empty=run(js,tile,s);
+    if(empty.error.isEmpty()||empty.detected.size()!=2||!empty.layers.isEmpty())return 242;
+    QPolygonF line;line<<QPointF(0,0)<<QPointF(10,0)<<QPointF(20,5)<<QPointF(20,20);
+    s.curves=true;s.tolerance=.6;
+    QPainterPath curve;appendContour(curve,line,s);
+    if(curve.currentPosition()!=line.last()||curve.elementCount()<=line.size()||!curve.elementAt(2).isCurveTo())return 243;
+    QImage logo(400,370,QImage::Format_ARGB32);logo.fill(QColor("#faf5e9"));
+    {
+        QPainter p(&logo);p.setPen(Qt::NoPen);
+        p.setBrush(orange);p.drawEllipse(231,50,100,100);
+        auto fill=[&](QColor colour,std::initializer_list<QPointF> points){
+            QPolygonF poly;for(auto point:points)poly<<point;
+            p.setBrush(colour);p.drawPolygon(poly);
+        };
+        fill(blue,{{197,31},{197,230},{59,230}});
+        fill(red,{{209,110},{308,230},{209,230}});
+        fill(blue,{{43,242},{358,242},{311,288},{88,288}});
+        for(int x:{133,200,267}){p.setBrush(Qt::white);p.drawEllipse(x-10,255,20,20);}
+        p.setPen(QPen(QColor("#07817c"),13,Qt::SolidLine,Qt::RoundCap));
+        QPainterPath wave;wave.moveTo(52,316);
+        for(int i=0;i<4;++i)wave.cubicTo(74+i*74,287,104+i*74,345,126+i*74,316);
+        p.drawPath(wave);p.fillRect(20,55,2,2,red);
+    }
+    tracing::Dialog editor(logo,Qt::black,script(":/engine.js"),&window,scratch.filePath("logo.ini"));
+    editor.show();editor.automatic.click();
+    auto settle=[&]{
+        QElapsedTimer timer;timer.start();
+        while((editor.working||editor.dirty)&&timer.elapsed()<12000){app.processEvents();QThread::msleep(5);}
+        app.processEvents();return !editor.working&&!editor.dirty;
+    };
+    if(!settle()||editor.output.layers.size()!=5||editor.output.open||editor.detected.count()!=5)return 244;
+    for(auto &layer:editor.output.layers){
+        if(layer.colour==blue&&!layer.path.contains(QPointF(194,227)))return 249;
+        if(layer.colour==red&&!layer.path.contains(QPointF(212,227)))return 250;
+    }
+    if(app.arguments().contains("--capture"))editor.grab().save("separations.png");
+    editor.passView.setCurrentIndex(1);
+    if(editor.after.items().size()!=1||editor.output.layers.size()!=5)return 247;
+    editor.passView.setCurrentIndex(0);
+    editor.assign(QColor());
+    if(editor.actions.button(QDialogButtonBox::Ok)->isEnabled()||!settle()||editor.output.layers.size()!=4)return 245;
+    editor.resetInks.click();
+    if(!settle()||editor.output.layers.size()!=5)return 246;
+    editor.close();
+    QFuture<tracing::Result> pending;
+    {
+        tracing::Dialog closing(logo,Qt::black,script(":/engine.js"),&window,scratch.filePath("close.ini"));
+        closing.automatic.click();closing.start();pending=closing.worker.future();
+        closing.close();
+    }
+    pending.waitForFinished();
+    if(pending.result().layers.size()!=5)return 248;
+}

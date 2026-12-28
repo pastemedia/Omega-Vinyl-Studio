@@ -1,6 +1,6 @@
 // Width belongs to the imported image, not to the tracing style.
 QVariantMap preset() const{
-    return {{"geometry",geometry.currentIndex()},{"mode",mode.currentIndex()},
+    return {{"curves",curves.isChecked()},{"geometry",geometry.currentIndex()},{"mode",mode.currentIndex()},
         {"background",background.currentIndex()},{"sample",sample.name()},{"range",range.value()},
         {"threshold",threshold.value()},{"invert",invert.isChecked()},{"colours",colours.value()},
         {"white",white.isChecked()},{"noise",noise.value()},{"minimum",areaLimit.value()},
@@ -31,9 +31,11 @@ void loadPreset(){
     QSettings settings(settingsFile,QSettings::IniFormat);
     auto map=settings.value("styles/"+presets.currentText()).toMap();
     QColor colour(map.value("sample").toString());
+    if(!map.contains("curves"))map.insert("curves",false);
     if(!colour.isValid()||map.size()!=preset().size()){
         QMessageBox::warning(this,"Preset","Invalid tracing preset.");return;
     }
+    assignments.clear();curves.setChecked(map["curves"].toBool());
     mode.setCurrentIndex(0);
     geometry.setCurrentIndex(qBound(0,map["geometry"].toInt(),1));
     background.setCurrentIndex(qBound(0,map["background"].toInt(),3));

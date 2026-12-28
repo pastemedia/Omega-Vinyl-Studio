@@ -42,10 +42,11 @@ struct Dialog : QDialog {
     bool working=false,dirty=false;
     Result output;
     QString engine,settingsFile;
+    #include "trace_palette.inc"
     Dialog(QImage image,QColor selected,QString code,QWidget *parent=nullptr,QString settings={})
       :QDialog(parent),source(image),ink(selected),engine(code),settingsFile(settings){
         if(settingsFile.isEmpty())settingsFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/tracing.ini";
-        setWindowTitle("Trace artwork   /   Omega Vinyl Studio");resize(1140,675);
+        setWindowTitle("Trace artwork   /   Omega Vinyl Studio");resize(1160,715);
         setStyleSheet("QDialog {background:#eef3f8;} QLabel,QCheckBox {color:#224260;}"
             "QGraphicsView,QScrollArea {border:1px solid #c7d3e0;}"
             "QPushButton {border:1px solid #bbcbd7;background:white;color:#17324b;border-radius:3px;padding:5px 8px;}"
@@ -63,12 +64,13 @@ struct Dialog : QDialog {
         layout->addWidget(title("TRACE SETTINGS"),0,2);
         layout->addWidget(&original,1,0);layout->addWidget(&preview,1,1);
         layout->setColumnStretch(0,1);layout->setColumnStretch(1,1);layout->setRowStretch(1,1);
-        layout->addWidget(scroll,1,2,2,1);
-        layout->addWidget(&summary,3,0,1,2);layout->addWidget(&actions,3,2);
+        layout->addWidget(scroll,1,2,3,1);
+        layout->addWidget(&separationBar,2,0,1,2);buildPalette();
+        layout->addWidget(&summary,4,0,1,2);layout->addWidget(&actions,4,2);
         summary.setWordWrap(true);summary.setMinimumHeight(40);
-        auto *controls=new QHBoxLayout;layout->addLayout(controls,2,0,1,2);
+        auto *controls=new QHBoxLayout;layout->addLayout(controls,3,0,1,2);
         auto *fit=new QPushButton("Fit both");
-        controls->addWidget(fit);controls->addWidget(new QLabel("Wheel to zoom"));controls->addStretch();
+        controls->addWidget(fit);controls->addWidget(new QLabel("Wheel to zoom"));controls->addStretch();controls->addWidget(&passView);
         controls->addWidget(&overlay);controls->addWidget(&outlines);
         connect(fit,&QPushButton::clicked,this,[this]{original.fit();preview.fit();});
         for(auto *view:{&original,&preview}){
@@ -95,6 +97,8 @@ struct Dialog : QDialog {
             if(background.currentIndex()!=2)mode.setCurrentIndex(2);
             schedule();
         };
+        automatic.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:7px;");
+        form->addRow(&automatic);
         auto *saved=new QHBoxLayout;
         presets.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);presets.setMinimumContentsLength(9);
         saved->addWidget(&presets,1);auto *save=new QPushButton("Save..."),*remove=new QPushButton("Delete");
@@ -126,6 +130,7 @@ struct Dialog : QDialog {
         form->addRow("Remove islands <",&noise);form->addRow(&minimum,&areaLimit);
         form->addRow("Protect turns ≥",&corner);form->addRow("Smoothing",&smoothing);
         form->addRow("Node tolerance",&tolerance);form->addRow("Image width",&widthMM);
+        form->addRow(&curves);form->addRow(&accuracy);
         help.setWordWrap(true);help.setMaximumWidth(290);form->addRow(&help);
         scroll->setMinimumWidth(qMax(328,panel->minimumSizeHint().width()+26));
         auto *ok=actions.button(QDialogButtonBox::Ok);ok->setText("Insert vectors");
@@ -141,7 +146,7 @@ struct Dialog : QDialog {
         connect(&worker,&QFutureWatcher<Result>::finished,this,[this]{
             working=false;
             if(dirty){if(!delay.isActive())start();return;}
-            output=worker.result();
+            output=worker.result();refreshPalette();
             actions.button(QDialogButtonBox::Ok)->setEnabled(output.error.isEmpty()&&!output.layers.isEmpty());
             redraw();
         });
@@ -155,17 +160,19 @@ struct Dialog : QDialog {
                 }
                 schedule();
             });
-        for(auto *check:{&invert,&white})connect(check,&QCheckBox::toggled,this,[this]{schedule();});
+        for(auto *check:{&invert,&white,&curves})connect(check,&QCheckBox::toggled,this,[this]{schedule();});
         for(auto *check:{&outlines,&overlay})connect(check,&QCheckBox::toggled,this,[this]{if(!dirty&&!working)redraw();});
         schedule();
     }
     void schedule(){
         bool multi=mode.currentIndex()==1,mono=mode.currentIndex()==0,lines=geometry.currentIndex()==1;
+        passView.setVisible(multi);passView.setEnabled(false);separationBar.setVisible(multi);separationBar.setEnabled(false);showAccuracy();
         threshold.setEnabled(mono);invert.setEnabled(mono);range.setEnabled(mode.currentIndex()==2||background.currentIndex()!=0);
         colours.setEnabled(multi);white.setEnabled(multi);
         swatch.setText(sample.name());swatch.setStyleSheet(QString("background:%1;color:%2;").arg(sample.name(),sample.lightness()>140?"black":"white"));
         minimum.setText(lines?"Min. stroke":"Min. area");areaLimit.setSuffix(lines?" px":" px²");
-        help.setText(background.currentIndex()==3?"Remove the dominant border colour even inside enclosed areas.":
+        help.setText(multi&&background.currentIndex()==1?"Choose a source and assign its vinyl. Matching assignments merge touching regions. Exclude unwanted inks.":
+            background.currentIndex()==3?"Remove the dominant border colour even inside enclosed areas.":
             background.currentIndex()==2?"Click a background colour on the left to remove matching pixels everywhere.":
             lines?"For pen plots and line art. Junctions can produce several open strokes.":"Click the source to isolate a colour. Use zero smoothing and tolerance for exact pixel edges.");
         dirty=true;delay.start(160);
@@ -174,6 +181,7 @@ struct Dialog : QDialog {
     }
     Settings options() const{
         Settings s;
+        s.assignments=assignments;s.curves=curves.isChecked();
         s.colours=mode.currentIndex()==1?colours.value():1;
         s.isolate=mode.currentIndex()==2;s.centreline=geometry.currentIndex()==1;
         s.threshold=threshold.value();s.minimumArea=areaLimit.value();
@@ -196,6 +204,7 @@ struct Dialog : QDialog {
         if(!output.error.isEmpty()){summary.setText(output.error);return;}
         if(overlay.isChecked())after.addPixmap(QPixmap::fromImage(source))->setOpacity(.48);
         for(const auto &layer:output.layers){
+            if(passView.currentIndex()>0&&passView.currentData().value<QColor>()!=layer.colour)continue;
             if(outlines.isChecked()||overlay.isChecked())after.addPath(layer.path,QPen(QColor("#183153"),0));
             else if(output.centreline){
                 QPen pen(layer.colour,1.6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin);
@@ -208,6 +217,7 @@ struct Dialog : QDialog {
         if(output.removed.isValid())info+=QString("    /    Removed %1 px near %2").arg(output.backgroundPixels).arg(output.removed.name());
         if((background.currentIndex()==1||background.currentIndex()==3)&&!output.removed.isValid())
             info+="    /    No opaque background detected";
+        if(passView.currentIndex()>0)info+="    /    Previewing one pass. Insert keeps all assigned colours.";
         summary.setText(info);
     }
     #include "trace_presets.inc"

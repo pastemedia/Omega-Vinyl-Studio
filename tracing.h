@@ -10,6 +10,8 @@ struct Settings {
     bool ignoreWhite=true, invert=false;
     QColor ink=Qt::black,sample=Qt::black;
     bool isolate=false,centreline=false;
+    QHash<QRgb,QColor> assignments;
+    bool curves=false;
     int background=0,range=35,corner=0,noise=1;
 };
 struct Layer {
@@ -18,6 +20,8 @@ struct Layer {
 };
 struct Result {
     QVector<Layer> layers;
+    QVector<QRgb> detected;
+    QVector<int> coverage;
     int inputNodes=0, nodes=0, contours=0;
     QString error;
     QColor removed;
@@ -164,8 +168,12 @@ inline QPolygonF finish(QPolygonF p,const Settings &s){
         for(int i=loop?0:1;i<(loop?n:n-1);++i){
             if(keep.testBit(i))continue;
             QPointF a=p[(i+n-1)%n]-p[i],b=p[(i+1)%n]-p[i];
-            if(!s.corner&&a.manhattanLength()>=4&&b.manhattanLength()>=4)continue;
-            next[i]+=(a+b)*.2;
+            // The bitmap tracer collapses straight runs. A long edge must
+            // not pull a neighbouring point across the interior of the shape.
+            double left=std::hypot(a.x(),a.y()),right=std::hypot(b.x(),b.y());
+            if(left>=4&&right>=4&&(!s.corner||QPointF::dotProduct(a,b)>=0))continue;
+            double reach=qMin(1.25,qMin(left,right));
+            if(reach>0)next[i]+=(a/left+b/right)*(.2*reach);
         }
         if(loop){next[n]=next[0];if(area(p)*area(next)<=0)break;}
         p=next;
@@ -182,6 +190,7 @@ inline QPolygonF finish(QPolygonF p,const Settings &s){
     return result;
 }
 
+#include "trace_separations.inc"
 inline Result run(QJSEngine &js,const QImage &image,const Settings &s){
     Result result;
     QVector<int> labels;
@@ -189,6 +198,7 @@ inline Result run(QJSEngine &js,const QImage &image,const Settings &s){
     if(image.isNull()){result.error="Empty image.";return result;}
     auto masked=maskImage(image.convertToFormat(QImage::Format_ARGB32),s,result);
     auto palette=classify(masked,s,labels);
+    if(s.colours>1&&!s.isolate)palette=separate(palette,labels,s,result);
     despeckle(labels,image.width(),s.noise);
     auto trace=js.globalObject().property("trace");
     for(int k=0;k<palette.size();k++){
@@ -204,7 +214,7 @@ inline Result run(QJSEngine &js,const QImage &image,const Settings &s){
                 line=finish(line,s);
                 if(!line.isClosed())++result.open;
                 ++result.contours;result.nodes+=line.size();
-                layer.path.addPolygon(line);
+                appendContour(layer.path,line,s);
             }
             if(!layer.path.isEmpty())result.layers<<layer;
             continue;
@@ -230,11 +240,23 @@ inline Result run(QJSEngine &js,const QImage &image,const Settings &s){
             ring=finish(ring,s);
             result.nodes+=ring.size()-1;
             ++result.contours;
-            layer.path.addPolygon(ring);layer.path.closeSubpath();
+            appendContour(layer.path,ring,s);
         }
         if(!layer.path.isEmpty())result.layers<<layer;
     }
-    if(result.layers.isEmpty())result.error="No shapes found. Adjust threshold, background or minimum area.";
+    if(s.curves){
+        result.nodes=0;
+        for(const auto &layer:result.layers){
+            for(int i=0;i<layer.path.elementCount();++i){
+                ++result.nodes;
+                if(layer.path.elementAt(i).isCurveTo())i+=2;
+            }
+        }
+        if(!s.centreline)result.nodes-=result.contours;
+    }
+    if(result.layers.isEmpty()&&!result.detected.isEmpty()&&palette.isEmpty())
+        result.error="All colours excluded. Assign a vinyl colour or reset the separations.";
+    else if(result.layers.isEmpty())result.error="No shapes found. Adjust threshold, background or minimum area.";
     return result;
 }
 } // namespace tracing
