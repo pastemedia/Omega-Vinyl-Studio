@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.3
+# Omega Vinyl Studio 4.4
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Image Tracing Studio in 4.4
+
+Choose **Design → Image Tracing Studio** or use **Image Tracing Studio** in the Trace workspace to open a PNG, JPEG or BMP. This entry starts **Auto logo**. **Ctrl+I** still opens the general artwork importer. Bitmap tracing uses a working copy up to 1,200 pixels on the longest side.
+
+![Image Tracing Studio with the original and vector nodes](docs/trace-studio.png)
+
+1. **Auto logo** separates flat colours and removes similar background pixels connected to the edges. **Auto B&W** estimates a brightness threshold from opaque pixels and uses the edge colour to decide whether to trace light or dark areas. Check **Trace light pixels** if the image has a border. **Pen lines** produces centrelines for plotting, which can include open paths.
+2. Click the source to isolate a colour. Choose **Remove sample** before clicking to discard matching background pixels everywhere. Adjust RGB distance, minimum area and island removal. Inspect thin strokes and small holes before increasing smoothing or node tolerance.
+3. Use **Compare** and move the slider to reveal the original on the left and vectors on the right. Use the wheel to zoom, drag the vector pane to pan, and choose **Fit both** to reset. **Nodes**, **Cut lines** and **Overlay on source** affect the preview only.
+4. In **Separate colours**, assign source colours to vinyl or exclude them. Matching assignments merge before tracing. Choose one pass to inspect it. **Insert vectors** keeps all assigned passes.
+5. Set **Image width** in millimetres. **Export SVG** saves the combined vectors. When a single pass is visible, **Export pass** saves only that colour. **SVG set** creates a fresh folder with `all-colours.svg` and a file per vinyl colour. The files share the same origin and full image dimensions, including transparent margins. Preserve the page origin when importing them. Use one colour at a time for cutting to avoid retracing shared edges. Open centrelines remain stroked paths.
+6. In **Print & Cut Studio**, select an unlocked bitmap layer and choose **Trace image** to replace it with closed vectors. Original scale and rotation are preserved. **Undo** restores the bitmap. Use **Edit shapes** for node editing. The trace dialog's width controls standalone SVG exports.
 
 ## Shape & Vector Studio in 4.3
 
@@ -196,7 +209,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

@@ -85,6 +85,7 @@ struct Dialog:QDialog {
     QRectF originalBox;
     std::function<void(const sticker::Source&)> arrange;
     std::function<material::Art(const material::Art&)> drawShapes;
+    std::function<material::Art(QImage)> traceRaster;
     int index()const{return qMax(0,layers.currentRow());}
     Layer &active(){return d.layers[index()];}
     void remember(){
@@ -117,9 +118,10 @@ struct Dialog:QDialog {
         }
         auto rect=out.bounds.adjusted(-7,-7,7,7);
         if(view.sceneRect()!=rect){view.setSceneRect(rect);view.fit();}
-        typography.setText(active().type==Artwork?"Edit shapes...":"Typography...");
+        bool bitmap=!active().asset.image.isNull();
+        typography.setText(active().type==Artwork?(bitmap?"Trace image...":"Edit shapes..."):"Typography...");
         typography.setEnabled(!active().locked&&(active().type==Text||
-            (active().type==Artwork&&!active().asset.art.isEmpty()&&bool(drawShapes))));
+            (active().type==Artwork&&(bitmap?bool(traceRaster):(!active().asset.art.isEmpty()&&bool(drawShapes))))));
         undo.setEnabled(!past.isEmpty());redo.setEnabled(!future.isEmpty());
         next.setEnabled(out.error.isEmpty());
         status.setStyleSheet(out.error.isEmpty()&&substitution.isEmpty()?"color:#00695f;background:#dcf5ef;padding:7px;":"color:#903812;background:#ffe9d7;padding:7px;");
@@ -325,17 +327,31 @@ struct Dialog:QDialog {
         typeRow->addWidget(&type,1);typeRow->addWidget(&typography);form->addRow(typeRow);
         connect(&typography,&QPushButton::clicked,this,[this]{
             if(active().type!=Artwork){editType();return;}
-            if(!drawShapes||active().locked)return;
-            auto art=drawShapes(active().asset.art);
+            if(active().locked)return;
+            bool bitmap=!active().asset.image.isNull();
+            if((bitmap&&!traceRaster)||(!bitmap&&!drawShapes))return;
+            auto art=bitmap?traceRaster(active().asset.image):drawShapes(active().asset.art);
             if(art.isEmpty())return;
             auto asset=sticker::vectors(art);
+            if(!asset.error.isEmpty()){QMessageBox::warning(this,"Artwork",asset.error);return;}
             int nodes=0;
             for(int i=0;i<d.layers.size();++i){
                 const auto &parts=i==index()?asset.art:d.layers[i].asset.art;
                 for(auto &part:parts)nodes+=part.path.elementCount();
             }
             if(nodes>40000){QMessageBox::warning(this,"Artwork","Use up to 40,000 vector points in total.");return;}
-            remember();active().asset=asset;sync();
+            auto replacement=active();
+            if(bitmap){
+                // Preserve the source-to-label transform when the trace drops margins.
+                double scale=replacement.width/replacement.asset.bounds.width();
+                QTransform t;t.rotate(replacement.angle);t.scale(scale,scale);
+                replacement.at+=t.mapRect(asset.bounds).topLeft()-t.mapRect(replacement.asset.bounds).topLeft();
+                replacement.width=asset.bounds.width()*scale;
+                if(replacement.width<1){
+                    QMessageBox::warning(this,"Artwork","Enlarge the image so the traced artwork is at least 1 mm wide.");return;
+                }
+            }
+            replacement.asset=asset;remember();active()=replacement;sync();
         });
         auto *line=new QHBoxLayout;line->addWidget(&value,1);line->addWidget(&fields);value.setMaxLength(512);form->addRow(line);
         auto *menu=new QMenu(this);fields.setMenu(menu);

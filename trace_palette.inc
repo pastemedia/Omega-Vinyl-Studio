@@ -40,7 +40,7 @@
     }
     void showAccuracy(){
         double scale=widthMM.value()/qMax(1,source.width());
-        accuracy.setText(QString("Node tolerance ≈ %1 mm at this width").arg(tolerance.value()*scale,0,'f',3));
+        accuracy.setText(QString("Height %1 mm   /   Tolerance ≈ %2 mm").arg(source.height()*scale,0,'f',2).arg(tolerance.value()*scale,0,'f',3));
     }
     void assign(QColor colour){
         if(detected.currentIndex()<0)return;

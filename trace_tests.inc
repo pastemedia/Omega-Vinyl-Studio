@@ -141,13 +141,37 @@
         if(layer.colour==red&&!layer.path.contains(QPointF(212,227)))return 250;
     }
     if(app.arguments().contains("--capture"))editor.grab().save("separations.png");
+    editor.compare.setChecked(true);editor.nodes.setChecked(true);editor.split.setValue(38);
+    app.processEvents();
+    if(!editor.original.isHidden()||editor.preview.anchors.isEmpty()||editor.preview.split!=38)return 516;
+    if(app.arguments().contains("--capture"))editor.grab().save("trace-studio.png");
+    editor.compare.setChecked(false);editor.nodes.setChecked(false);
+    editor.widthMM.setValue(160);
+    if(!editor.passes.isEnabled()||!editor.svg.isEnabled())return 517;
+    auto page=editor.page(false);
+    if(page.mm!=QSizeF(160,148)||page.layers.size()!=5)return 518;
+    auto directory=exportPasses(page,scratch.path());
+    auto files=QDir(directory).entryList({"*.svg"},QDir::Files);
+    if(files.size()!=6)return 519;
+    for(auto name:files){
+        QFile file(directory+"/"+name);if(!file.open(QIODevice::ReadOnly))return 520;
+        auto data=file.readAll();
+        if(!data.contains("viewBox=\"0 0 160 148\"")||data.contains("<image")||
+           data.count("<path ")!=(name=="all-colours.svg"?5:1))return 521;
+    }
     editor.passView.setCurrentIndex(1);
+    auto selectedPage=editor.page(true);
+    if(selectedPage.layers.size()!=1||selectedPage.mm!=page.mm||
+       selectedPage.layers.first().path!=page.layers.first().path)return 522;
     if(editor.after.items().size()!=1||editor.output.layers.size()!=5)return 247;
     editor.passView.setCurrentIndex(0);
     editor.assign(QColor());
     if(editor.actions.button(QDialogButtonBox::Ok)->isEnabled()||!settle()||editor.output.layers.size()!=4)return 245;
     editor.resetInks.click();
+    if(editor.svg.isEnabled()||editor.passes.isEnabled())return 523;
     if(!settle()||editor.output.layers.size()!=5)return 246;
+    editor.mono.click();
+    if(!settle()||editor.output.layers.size()!=1||editor.output.centreline||editor.passes.isEnabled())return 524;
     editor.close();
     QFuture<tracing::Result> pending;
     {

@@ -37,7 +37,7 @@ void loadPreset(){
     }
     assignments.clear();curves.setChecked(map["curves"].toBool());
     mode.setCurrentIndex(0);
-    geometry.setCurrentIndex(qBound(0,map["geometry"].toInt(),1));
+    geometry.setCurrentIndex(geometry.isEnabled()?qBound(0,map["geometry"].toInt(),1):0);
     background.setCurrentIndex(qBound(0,map["background"].toInt(),3));
     mode.setCurrentIndex(qBound(0,map["mode"].toInt(),2));
     sample=colour;range.setValue(map["range"].toInt());

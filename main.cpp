@@ -502,9 +502,9 @@ struct Studio:QMainWindow {
         if(!rendered.error.isEmpty())return warn(rendered.error);
         traceImage(rendered.image,rendered.width);
     }
-    void importArt(){
-        QString file=QFileDialog::getOpenFileName(this,"Import",{},
-            "Artwork (*.svg *.png *.jpg *.jpeg *.bmp *.dxf *.plt *.hpgl *.hpg *.pdf *.eps);;CAD / plotter (*.dxf *.plt *.hpgl *.hpg);;Pages to trace (*.pdf *.eps)");
+    void importArt(bool traceOnly=false){
+        QString file=QFileDialog::getOpenFileName(this,traceOnly?"Image Tracing Studio":"Import",{},
+            traceOnly?"Images (*.png *.jpg *.jpeg *.bmp)":"Artwork (*.svg *.png *.jpg *.jpeg *.bmp *.dxf *.plt *.hpgl *.hpg *.pdf *.eps);;CAD / plotter (*.dxf *.plt *.hpgl *.hpg);;Pages to trace (*.pdf *.eps)");
         if(file.isEmpty())return;
         auto ext=QFileInfo(file).suffix().toLower();
         if(ext=="dxf"||ext=="plt"||ext=="hpg"||ext=="hpgl")return importDrawing(file,ext=="dxf");
@@ -526,7 +526,13 @@ struct Studio:QMainWindow {
                     }
                     if(b->closed)p.closeSubpath();
                 }
-                if(!p.isEmpty())add(p,"SVG")->setPos(10,10);
+                if(!p.isEmpty()){
+                    bool line=a->fill.type==NSVG_PAINT_NONE&&a->stroke.type==NSVG_PAINT_COLOR;
+                    auto paint=line?a->stroke:a->fill;
+                    auto rgb=paint.type==NSVG_PAINT_COLOR?paint.color:0u;
+                    auto colour=paint.type==NSVG_PAINT_COLOR?QColor(rgb&255,(rgb>>8)&255,(rgb>>16)&255):ink;
+                    auto *item=add(p,"SVG",colour);item->centreline=line;item->setPos(10,10);
+                }
             }
             commit();return;
         }
@@ -537,11 +543,12 @@ struct Studio:QMainWindow {
             reader.setScaledSize(size.scaled(1200,1200,Qt::KeepAspectRatio).expandedTo(QSize(1,1)));
         QImage image=reader.read();
         if(image.isNull())return warn(reader.errorString());
-        traceImage(image,100);
+        traceImage(image,100,traceOnly);
     }
-    void traceImage(const QImage &image,double width){
+    void traceImage(const QImage &image,double width,bool autoLogo=false){
         tracing::Dialog dialog(image,ink,script(":/engine.js"),this);
         dialog.widthMM.setValue(width);
+        if(autoLogo)dialog.automatic.click();
         if(dialog.exec()!=QDialog::Accepted)return;
         insertTrace(dialog.output,dialog.widthMM.value()/image.width());
     }
@@ -1017,7 +1024,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 4.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1122,7 +1129,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.3");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   4.4");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1728,6 +1735,7 @@ int main(int argc,char **argv){
         #include "label_type_tests.inc"
         #include "shape_studio_tests.inc"
         #include "trace_tests.inc"
+        #include "trace_studio_tests.inc"
         #include "export_tests.inc"
         #include "layout_tests.inc"
         #include "project_tests.inc"

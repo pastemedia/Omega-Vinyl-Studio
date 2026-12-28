@@ -1,5 +1,5 @@
 #pragma once
-#include "tracing.h"
+#include "trace_output.h"
 #include <QtConcurrent/QtConcurrentRun>
 
 namespace tracing {
@@ -7,11 +7,48 @@ struct Pane : QGraphicsView {
     using QGraphicsView::QGraphicsView;
     std::function<void(QPoint)> pick;
     std::function<void(int,QPointF)> zoom;
+    QImage comparison;
+    QPolygonF anchors;
+    int split=50;
+    bool showNodes=false,panning=false;
+    QPoint last;
+    std::function<void(QPointF)> centre;
+    void drawForeground(QPainter *p,const QRectF &)override{
+        p->save();
+        if(showNodes&&!anchors.isEmpty()){
+            QPen ring(Qt::white,5);ring.setCosmetic(true);ring.setCapStyle(Qt::RoundCap);
+            p->setPen(ring);p->drawPoints(anchors);
+            ring.setColor(QColor("#d21b6c"));ring.setWidth(3);p->setPen(ring);p->drawPoints(anchors);
+        }
+        if(!comparison.isNull()){
+            auto visible=mapToScene(viewport()->rect()).boundingRect();
+            double x=visible.left()+visible.width()*split/100.;
+            p->save();
+            p->setClipRect(QRectF(visible.left(),visible.top(),x-visible.left(),visible.height()),Qt::IntersectClip);
+            p->fillRect(sceneRect(),backgroundBrush());p->drawImage(sceneRect(),comparison);
+            p->restore();
+            QPen line(QColor("#007973"),2);line.setCosmetic(true);p->setPen(line);
+            p->drawLine(QPointF(x,visible.top()),QPointF(x,visible.bottom()));
+        }
+        p->restore();
+    }
+    void mouseMoveEvent(QMouseEvent *e)override{
+        if(!panning){QGraphicsView::mouseMoveEvent(e);return;}
+        auto target=mapToScene(viewport()->rect().center())+mapToScene(last)-mapToScene(e->pos());
+        last=e->pos();if(centre)centre(target);
+    }
+    void mouseReleaseEvent(QMouseEvent *e)override{
+        if(panning){panning=false;viewport()->setCursor(pick?Qt::CrossCursor:Qt::OpenHandCursor);return;}
+        QGraphicsView::mouseReleaseEvent(e);
+    }
     void fit(){resetTransform();fitInView(sceneRect(),Qt::KeepAspectRatio);}
     void resizeEvent(QResizeEvent *event) override{
         QGraphicsView::resizeEvent(event);fit();
     }
     void mousePressEvent(QMouseEvent *event) override{
+        if(event->button()==Qt::MiddleButton||(!pick&&event->button()==Qt::LeftButton)){
+            panning=true;last=event->pos();viewport()->setCursor(Qt::ClosedHandCursor);return;
+        }
         if(pick&&event->button()==Qt::LeftButton){
             auto pos=mapToScene(event->pos());
             if(sceneRect().contains(pos))pick({int(std::floor(pos.x())),int(std::floor(pos.y()))});
@@ -43,10 +80,11 @@ struct Dialog : QDialog {
     Result output;
     QString engine,settingsFile;
     #include "trace_palette.inc"
+    #include "trace_controls.inc"
     Dialog(QImage image,QColor selected,QString code,QWidget *parent=nullptr,QString settings={})
       :QDialog(parent),source(image),ink(selected),engine(code),settingsFile(settings){
         if(settingsFile.isEmpty())settingsFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/tracing.ini";
-        setWindowTitle("Trace artwork   /   Omega Vinyl Studio");resize(1160,715);
+        setWindowTitle("Image Tracing Studio   /   Omega Vinyl Studio");resize(1200,735);
         setStyleSheet("QDialog {background:#eef3f8;} QLabel,QCheckBox {color:#224260;}"
             "QGraphicsView,QScrollArea {border:1px solid #c7d3e0;}"
             "QPushButton {border:1px solid #bbcbd7;background:white;color:#17324b;border-radius:3px;padding:5px 8px;}"
@@ -59,19 +97,20 @@ struct Dialog : QDialog {
             auto *label=new QLabel(name);
             label->setStyleSheet("color:white;background:#19334c;font-weight:bold;padding:7px;");return label;
         };
-        layout->addWidget(title("SOURCE   /   Click to sample"),0,0);
-        layout->addWidget(title("VECTOR PREVIEW"),0,1);
+        sourceHeading=title("SOURCE   /   Click to sample");layout->addWidget(sourceHeading,0,0);
+        vectorHeading=title("VECTOR PREVIEW");layout->addWidget(vectorHeading,0,1);
         layout->addWidget(title("TRACE SETTINGS"),0,2);
         layout->addWidget(&original,1,0);layout->addWidget(&preview,1,1);
         layout->setColumnStretch(0,1);layout->setColumnStretch(1,1);layout->setRowStretch(1,1);
         layout->addWidget(scroll,1,2,3,1);
         layout->addWidget(&separationBar,2,0,1,2);buildPalette();
-        layout->addWidget(&summary,4,0,1,2);layout->addWidget(&actions,4,2);
+        layout->addWidget(&actions,4,2);
         summary.setWordWrap(true);summary.setMinimumHeight(40);
         auto *controls=new QHBoxLayout;layout->addLayout(controls,3,0,1,2);
         auto *fit=new QPushButton("Fit both");
-        controls->addWidget(fit);controls->addWidget(new QLabel("Wheel to zoom"));controls->addStretch();controls->addWidget(&passView);
-        controls->addWidget(&overlay);controls->addWidget(&outlines);
+        controls->addWidget(fit);controlsForTrace(controls,layout,form);
+        preview.viewport()->setCursor(Qt::OpenHandCursor);
+        preview.setToolTip("Wheel to zoom. Drag the vector preview to pan both views.");
         connect(fit,&QPushButton::clicked,this,[this]{original.fit();preview.fit();});
         for(auto *view:{&original,&preview}){
             view->setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
@@ -79,9 +118,11 @@ struct Dialog : QDialog {
             view->setSceneRect(0,0,source.width(),source.height());
             view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            view->setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
+            view->centre=[this](QPointF point){original.centerOn(point);preview.centerOn(point);};
             view->zoom=[this](int delta,QPointF pos){
                 double factor=delta>0?1.35:1/1.35;
-                if(original.transform().m11()*factor>200&&factor>1)return;
+                if(preview.transform().m11()*factor>200&&factor>1)return;
                 for(auto *pane:{&original,&preview}){
                     pane->scale(factor,factor);pane->centerOn(pos);
                     auto pixels=pane->mapFromScene(pane->sceneRect()).boundingRect().size();
@@ -98,7 +139,7 @@ struct Dialog : QDialog {
             schedule();
         };
         automatic.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:7px;");
-        form->addRow(&automatic);
+
         auto *saved=new QHBoxLayout;
         presets.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);presets.setMinimumContentsLength(9);
         saved->addWidget(&presets,1);auto *save=new QPushButton("Save..."),*remove=new QPushButton("Delete");
@@ -147,7 +188,7 @@ struct Dialog : QDialog {
             working=false;
             if(dirty){if(!delay.isActive())start();return;}
             output=worker.result();refreshPalette();
-            actions.button(QDialogButtonBox::Ok)->setEnabled(output.error.isEmpty()&&!output.layers.isEmpty());
+            enableOutput(output.error.isEmpty()&&!output.layers.isEmpty());
             redraw();
         });
         for(auto *spin:{&threshold,&colours,&areaLimit,&smoothing,&range,&corner,&noise})
@@ -176,7 +217,7 @@ struct Dialog : QDialog {
             background.currentIndex()==2?"Click a background colour on the left to remove matching pixels everywhere.":
             lines?"For pen plots and line art. Junctions can produce several open strokes.":"Click the source to isolate a colour. Use zero smoothing and tolerance for exact pixel edges.");
         dirty=true;delay.start(160);
-        actions.button(QDialogButtonBox::Ok)->setEnabled(false);
+        enableOutput(false);
         summary.setText("Tracing...");
     }
     Settings options() const{
@@ -200,11 +241,16 @@ struct Dialog : QDialog {
         }));
     }
     void redraw(){
-        after.clear();
+        after.clear();preview.anchors.clear();
         if(!output.error.isEmpty()){summary.setText(output.error);return;}
         if(overlay.isChecked())after.addPixmap(QPixmap::fromImage(source))->setOpacity(.48);
         for(const auto &layer:output.layers){
             if(passView.currentIndex()>0&&passView.currentData().value<QColor>()!=layer.colour)continue;
+            for(int i=0;i<layer.path.elementCount();++i){
+                auto e=layer.path.elementAt(i);
+                if(e.isCurveTo())i+=2;
+                preview.anchors<<QPointF(layer.path.elementAt(i));
+            }
             if(outlines.isChecked()||overlay.isChecked())after.addPath(layer.path,QPen(QColor("#183153"),0));
             else if(output.centreline){
                 QPen pen(layer.colour,1.6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin);
@@ -212,8 +258,10 @@ struct Dialog : QDialog {
             }
             else after.addPath(layer.path,QPen(Qt::NoPen),QBrush(layer.colour));
         }
+        svg.setText(passView.currentIndex()>0?"Export pass...":"Export SVG...");
         QString info=QString("%1 colours    /    %2 paths (%3 open)    /    %4 to %5 nodes")
             .arg(output.layers.size()).arg(output.contours).arg(output.open).arg(output.inputNodes).arg(output.nodes);
+        if(output.inputNodes>output.nodes)info+=QString(" (%1% fewer)").arg(qRound(100.*(output.inputNodes-output.nodes)/output.inputNodes));
         if(output.removed.isValid())info+=QString("    /    Removed %1 px near %2").arg(output.backgroundPixels).arg(output.removed.name());
         if((background.currentIndex()==1||background.currentIndex()==3)&&!output.removed.isValid())
             info+="    /    No opaque background detected";

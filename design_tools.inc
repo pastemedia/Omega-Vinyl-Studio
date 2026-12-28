@@ -155,12 +155,28 @@ void designTools(){
     menu->addAction("Shadow...",this,[this]{effects(1);});
     menu->addAction("Print && Cut Studio...",this,[this]{
         printstudio::Dialog designer(js,visibleArt(),this);
+        designer.traceRaster=[this,&designer](QImage image){
+            const QSizeF pixels=image.size();
+            if(qMax(image.width(),image.height())>1200)
+                image=image.scaled(image.size().scaled(1200,1200,Qt::KeepAspectRatio).expandedTo({1,1}),
+                                   Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+            tracing::Dialog dialog(image,ink,script(":/engine.js"),&designer);
+            dialog.geometry.setEnabled(false);dialog.lineArt.hide();dialog.automatic.click();
+            dialog.actions.button(QDialogButtonBox::Ok)->setText("Use vector artwork");
+            dialog.actions.button(QDialogButtonBox::Ok)->setMinimumWidth(150);
+            if(dialog.exec()!=QDialog::Accepted)return material::Art{};
+            material::Art art;
+            auto restore=QTransform::fromScale(pixels.width()/image.width(),pixels.height()/image.height());
+            for(auto &layer:dialog.output.layers)art.append({restore.map(layer.path),layer.colour});
+            return art;
+        };
         designer.drawShapes=[this,&designer](const material::Art &source){return shapeStudio(&designer,true,source);};
         designer.arrange=[this](const sticker::Source &label){printCut(&label);};
         designer.exec();
     });
     menu->addAction("Label Designer...",this,[this]{labelDesigner();});
     menu->addAction("QR Code and Barcode Studio...",this,[this]{codeStudio();});
+    menu->addAction("Image Tracing Studio...",this,[this]{importArt(true);});
     menu->addAction("Photo Halftone...",this,[this]{photoHalftone();});
     menu->addAction("Rhinestones...",this,[this]{effects(2);});
     menu->addSeparator();
