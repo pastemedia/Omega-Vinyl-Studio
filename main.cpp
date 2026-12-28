@@ -1,5 +1,6 @@
 #include <QtWidgets>
 #include "connection_wizard.h"
+#include "spool_dialog.h"
 #include "material_dialog.h"
 #include "material_tests.h"
 #include "production_dialog.h"
@@ -571,28 +572,55 @@ struct Studio:QMainWindow {
         profileButton->setText(materialName.isEmpty()?"Cutter: "+p.name.left(22):materialName.left(18)+"  x"+QString::number(defaultPasses));
         profileButton->setToolTip(p.summary());
     }
-    void transmit(const QByteArray &bytes,const cutter::Profile &profile,bool test,int passes=1){
+    void cuttingManager(QWidget *owner,const spool::Job *job=nullptr,bool immediate=false){
+        try{
+            spool::Queue queue(desktop::folder()+"/transfers.sqlite");
+            int id=job?queue.add(*job):0;
+            if(immediate&&job){
+                transmit(job->data,job->profile,false,job->passes,&queue,id,true);
+                return;
+            }
+            spool::Manager manager(queue,profiles,owner);
+            manager.dispatch=[&](int key,spool::Job selected){
+                transmit(selected.data,selected.profile,false,selected.passes,&queue,key);
+            };
+            if(id)manager.refresh(id);
+            manager.exec();
+        }catch(const QString &error){warn(error);}
+    }
+    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false){
+        auto decline=[&]{
+            if(direct&&queue)queue->finish(id,spool::Cancelled,"Cancelled before sending.");
+        };
+        auto unavailable=[&](QString reason){
+            if(queue)queue->finish(id,spool::Failed,reason);
+            warn(reason);
+        };
         QStringList ports;
         for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
         QString port=profile.port;
-        if(ports.isEmpty())return warn("No serial ports found.");
+        if(ports.isEmpty())return unavailable("No serial ports found.");
         if(port.isEmpty()){
             bool ok=false;
             port=QInputDialog::getItem(this,"Serial connection","Port",ports,0,false,&ok);
-            if(!ok)return;
-        }else if(!ports.contains(port))return warn("Saved port is offline. Review the cutter profile.");
+            if(!ok)return decline();
+        }else if(!ports.contains(port))return unavailable("Saved port is offline. Review the cutter profile.");
         QString message=(test?QString("Test cut"):QString("Cut job"))+" on "+port+"?\n"+
             QString("Passes per path: %1\n").arg(passes)+profile.summary()+"\n"+QString::number(profile.baud)+" baud, 8N1, flow: "+cutter::flows()[profile.flow]+
             "\nHP-GL, 40 units/mm, lower-left origin. Check media travel, blade clearance and settings. "
             "The cutter may move immediately. Use its hardware stop to halt motion.";
         QMessageBox prompt(QMessageBox::Warning,"Confirm physical cut",message,QMessageBox::Yes|QMessageBox::No,this);
         prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
-        if(prompt.exec()!=QMessageBox::Yes)return;
+        if(prompt.exec()!=QMessageBox::Yes)return decline();
+        profile.port=port;
+        if(queue)queue->start(id,profile);
         QSerialPort device;
         auto failure=cutter::openPort(device,port,profile);
-        if(!failure.isEmpty())return warn(failure);
+        if(!failure.isEmpty())return unavailable(failure);
         auto error=cutter::transfer(device,bytes,profile.timeout,this);
         device.close();
+        if(queue)queue->finish(id,error.isEmpty()?spool::Sent:error.contains("cancelled")?spool::Cancelled:spool::Failed,
+            error.isEmpty()?QString():error+" Inspect the cutter before re-cutting.");
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
         QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
     }
@@ -823,6 +851,16 @@ struct Studio:QMainWindow {
         auto output=[&]{return plan.output(sim.passes.value());};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
         auto button=[&](QString title,auto fn){connect(bar->addButton(title,QDialogButtonBox::ActionRole),&QPushButton::clicked,fn);};
+        auto queuedJob=[&]{
+            QString title=activeTab>=0?documents.at(activeTab).title:fileName;
+            if(!chosen.isEmpty())title+=" / "+chosen;
+            return spool::Job{title,output(),profile,width,jobHeight,sim.passes.value()};
+        };
+        if(!test)button("Add to cutter queue",[&]{
+            sim.pause();auto job=queuedJob();bool ok=false;
+            job.title=QInputDialog::getText(&dialog,"Add to cutter queue","Job name",QLineEdit::Normal,job.title,&ok).trimmed();
+            if(ok&&!job.title.isEmpty())cuttingManager(&dialog,&job);
+        });
         if(!test)button("Cost / queue",[&]{
             sim.pause();manageJobs(&dialog,width,jobHeight,"Vinyl cut "+chosen,output());
         });
@@ -836,7 +874,10 @@ struct Studio:QMainWindow {
             double span=calibration?120:25;
             sim.screen.fitInView(test?QRectF(0,jobHeight-span,span,span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
         });
-        if(dialog.exec()==QDialog::Accepted)transmit(output(),profile,test,sim.passes.value());
+        if(dialog.exec()==QDialog::Accepted){
+            if(test)transmit(output(),profile,true,sim.passes.value());
+            else{auto job=queuedJob();cuttingManager(this,&job,true);}
+        }
     }
     QToolButton *currentColour=nullptr;
     void colour(QColor c){
@@ -958,6 +999,7 @@ struct Studio:QMainWindow {
         apply();
         auto *studio=menuBar()->addMenu("&Studio");
         studio->addAction("Project library...",this,[this]{projectLibrary();},QKeySequence("Ctrl+Alt+P"));
+        studio->addAction("Cutting Manager...",this,[this]{cuttingManager(this);},QKeySequence("Ctrl+Alt+J"));
         studio->addAction("Production layout...",this,[this]{productionLayout();},QKeySequence("Ctrl+Alt+L"));
         studio->addAction("Export artwork...",this,[this]{exportArtwork();},QKeySequence("Ctrl+E"));
         recent=studio->addMenu("Recent projects");
@@ -974,7 +1016,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1077,7 +1119,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1184,7 +1226,10 @@ struct Studio:QMainWindow {
         connect(stickers,&QPushButton::clicked,this,[this]{printCut();});
         sheetButtons->addWidget(layoutButton);sheetButtons->addWidget(stickers);stack->addLayout(sheetButtons);
         auto *centre=new QPushButton("Cutting Centre...");
-        stack->addWidget(centre);connect(centre,&QPushButton::clicked,this,[this]{cuttingCentre();});
+        auto *queueButton=new QPushButton("Cutting Manager...");
+        auto *centreRow=new QHBoxLayout;centreRow->addWidget(centre);centreRow->addWidget(queueButton);stack->addLayout(centreRow);
+        connect(queueButton,&QPushButton::clicked,this,[this]{cuttingManager(this);});
+        connect(centre,&QPushButton::clicked,this,[this]{cuttingCentre();});
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
@@ -1271,6 +1316,7 @@ int main(int argc,char **argv){
         if(int result=checkStickers(js,scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testProduction(scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testRelease(scratch.path(),app.arguments().contains("--capture")))return result;
+        #include "spool_tests.inc"
         if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;

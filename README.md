@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.5
+# Omega Vinyl Studio 2.6
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutting Manager in 2.6
+
+Open **Studio → Cutting Manager** with **Ctrl+Alt+J** or use **Cutting Manager** beside **Cutting Centre**. The local transfer queue is separate from the Production ledger. Sending a job does not mark an order complete or deduct vinyl.
+
+![Cutting Manager with example jobs](docs/cutting-manager.png)
+
+1. In **Preview and cut**, review the paths, order and passes. Choose **Add to cutter queue** and give the job a name. The manager saves the prepared HP-GL, dimensions, pass count and cutter profile. Editing the artwork later leaves that snapshot unchanged. **Send job** also records normal direct transfers. Calibration and test patterns bypass the queue.
+2. Select a ready job to inspect the stored commands. **Move to front** gives it priority. **Cancel job** removes it from the ready list and preserves the record. The manager never starts the next job automatically.
+3. Choose the saved connection or another profile with matching scale, blade offset, overcut, speed and force. Create profiles in **Cutter profiles**. To change tool settings, prepare a new job from the artwork. Each send requires a separate confirmation. Verify the machine, loaded media, blade clearance and origin.
+4. Progress measures serial bytes written. **Pause sending** holds new blocks and suspends the stall timer. **Resume sending** continues the same connection. **Stop sending** cancels further output. Buffered motion can continue after pausing or stopping. **Use the cutter's hardware stop to halt motion.** A Sent record confirms software transfer only.
+5. Check **Needs inspection** after a disconnect or interrupted session. Inspect the cutter, clear any buffered job according to its manual and reset the origin on fresh material. **Queue re-cut** creates a separate ready job from the complete saved plot. It starts from the beginning after confirmation. There is no automatic retry or mid-path recovery.
+6. Totals cover all recorded jobs and the bytes in successful transfers. History and plot data remain in transfers.sqlite under local application data. The Production database backup does not include this file. Close the app before copying it.
 
 ## Contour nesting and offcuts in 2.5
 

@@ -17,9 +17,26 @@ int main(int argc,char **argv){
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
     QByteArray job("IN;PA;PU200,200;PD600,600;PU;");
     job=job.repeated(150);
-    auto error=cutter::transfer(port,job,2,nullptr);
-    if(!error.isEmpty()){qWarning()<<error;return 3;}
+    bool held=false;
     QByteArray echoed;char buf[1024];int n;
+    qint64 received=0;
+    auto monitor=QObject::connect(&port,&QSerialPort::bytesWritten,[&](qint64 size){
+        received+=size;
+        if(received!=256)return;
+        auto *dlg=QApplication::activeModalWidget();
+        auto *pause=dlg?dlg->findChild<QPushButton*>("pauseTransfer"):nullptr;
+        if(!pause)return;
+        pause->click();
+        QTimer::singleShot(1150,pause,[&,pause]{
+            while((n=read(master,buf,sizeof buf))>0)echoed.append(buf,n);
+            held=echoed==job.left(256);
+            pause->click();
+        });
+    });
+    auto error=cutter::transfer(port,job,1,nullptr);
+    QObject::disconnect(monitor);
+    if(!held)return 10;
+    if(!error.isEmpty()){qWarning()<<error;return 3;}
     while((n=read(master,buf,sizeof buf))>0)echoed.append(buf,n);
     if(echoed!=job)return 4;
     qInfo()<<"exact transfer"<<echoed.size();
@@ -28,7 +45,7 @@ int main(int argc,char **argv){
     if(!error.contains("stalled"))return 6;
     QTimer::singleShot(20,[]{
         for(auto *widget:QApplication::topLevelWidgets())
-            if(auto *progress=qobject_cast<QProgressDialog*>(widget))progress->close();
+            if(widget->objectName()=="serialTransfer")widget->close();
     });
     error=cutter::transfer(port,job.repeated(200),2,nullptr);
     if(!error.contains("cancelled"))return 7;

@@ -1,0 +1,94 @@
+#pragma once
+#include "cutter.h"
+#include "local_sql.h"
+
+namespace spool {
+enum State { Waiting, Sending, Sent, Failed, Cancelled, Interrupted };
+inline QString stateName(int state){
+    return QStringList{"Ready","Sending","Sent","Failed","Cancelled","Interrupted"}.value(state,"Unknown");
+}
+struct Job {
+    QString title;
+    QByteArray data;
+    cutter::Profile profile;
+    double width=0,height=0;
+    int passes=1;
+    // Accept the absolute HP-GL subset emitted by the preview. Validate coordinates
+    // and render the stored commands, never a newly generated copy of the design.
+    QPainterPath inspect() const{
+        QString invalid="Invalid queued plot. Prepare it again from the artwork.";
+        if(!profile.valid()||!(width>0&&height>0&&width<=50000&&height<=50000)||
+           passes<1||passes>8||data.size()>16000000||!data.endsWith("PU;"))throw invalid;
+        QByteArray header="IN;PA;";
+        if(profile.speed)header+="VS"+QByteArray::number(profile.speed)+";";
+        if(profile.force)header+="FS"+QByteArray::number(profile.force)+";";
+        if(!data.startsWith(header))throw invalid;
+        QPainterPath path;
+        bool down=false,started=false;
+        int count=0;
+        for(int i=header.size();i<data.size();){
+            int end=data.indexOf(';',i);
+            if(end<0||end-i>20)throw invalid;
+            auto op=data.mid(i,end-i);i=end+1;
+            if(op=="PU"){
+                if(!down)throw invalid;
+                started=down=false;continue;
+            }
+            int comma=op.indexOf(',');
+            if(comma<3||++count>500000)throw invalid;
+            bool okX=false,okY=false;
+            int x=op.mid(2,comma-2).toInt(&okX),y=op.mid(comma+1).toInt(&okY);
+            if(!okX||!okY||x<0||y<0||x>width*40+1e-6||y>height*40+1e-6||
+               op.mid(2)!=QByteArray::number(x)+","+QByteArray::number(y))throw invalid;
+            QPointF pt(x/40.,height-y/40.);
+            if(!started&&op.startsWith("PU")){path.moveTo(pt);started=true;}
+            else if(started&&op.startsWith("PD")){path.lineTo(pt);down=true;}
+            else throw invalid;
+        }
+        if(started||path.isEmpty())throw invalid;
+        return path;
+    }
+};
+class Queue:public localdb::Connection {
+    QLockFile lock;
+public:
+    explicit Queue(QString file):lock(file+".lock"){
+        lock.setStaleLockTime(0);
+        if(!lock.tryLock())throw QString("Cutting Manager is already open or the data folder is unavailable.");
+        connectFile(file);
+        query("CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY,title TEXT,plot BLOB,profile BLOB,"
+              "width REAL,height REAL,passes INTEGER,state INTEGER,stamp TEXT,detail TEXT,source INTEGER,priority INTEGER DEFAULT 0)");
+        query("UPDATE transfers SET state=?,detail='App closed during transfer. Inspect the cutter before re-cutting.' WHERE state=?",
+              {Interrupted,Sending});
+    }
+    static QString now(){return QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");}
+    static QByteArray encode(const cutter::Profile &p){return QJsonDocument(p.json()).toJson(QJsonDocument::Compact);}
+    int add(const Job &job,int source=0){
+        job.inspect();
+        return query("INSERT INTO transfers(title,plot,profile,width,height,passes,state,stamp,source) VALUES(?,?,?,?,?,?,?,?,?)",
+            {job.title,job.data,encode(job.profile),job.width,job.height,job.passes,Waiting,now(),source}).lastInsertId().toInt();
+    }
+    Job read(int id){
+        auto row=one("SELECT title,plot,profile,width,height,passes FROM transfers WHERE id=?",{id});
+        auto p=cutter::Profile::fromJson(QJsonDocument::fromJson(row.value(2).toByteArray()).object());
+        return {row.value(0).toString(),row.value(1).toByteArray(),p,row.value(3).toDouble(),row.value(4).toDouble(),row.value(5).toInt()};
+    }
+    void prioritize(int id){
+        if(query("UPDATE transfers SET priority=(SELECT max(priority)+1 FROM transfers) WHERE id=? AND state=?",
+                 {id,Waiting}).numRowsAffected()!=1)throw QString("Select a ready job.");
+    }
+    void start(int id,const cutter::Profile &p){
+        auto job=read(id);
+        job.inspect();
+        if(!p.valid()||p.port.isEmpty()||p.options()!=job.profile.options()||
+            query("UPDATE transfers SET state=?,profile=?,stamp=? WHERE id=? AND state=?",
+                  {Sending,encode(p),now(),id,Waiting}).numRowsAffected()!=1)throw QString("Check the job state and cutter settings.");
+    }
+    void finish(int id,State state,QString detail={}){
+        if((state!=Sent&&state!=Failed&&state!=Cancelled)||
+           query("UPDATE transfers SET state=?,detail=?,stamp=? WHERE id=? AND (state=? OR (state=? AND ?<>?))",
+            {int(state),detail,now(),id,Sending,Waiting,int(state),Sent}).numRowsAffected()!=1)
+            throw QString("Cannot change this transfer. Refresh the queue.");
+    }
+};
+}

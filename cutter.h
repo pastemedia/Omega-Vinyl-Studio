@@ -28,6 +28,15 @@ struct Profile {
             .arg(speed?"VS"+QString::number(speed):"device")
             .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4);
     }
+    static Profile fromJson(QJsonObject o){
+        Profile p;
+        p.name=o["name"].toString();p.port=o["port"].toString();
+        p.baud=o["baud"].toInt();p.flow=o["flow"].toInt(-1);p.timeout=o["timeout"].toInt();
+        p.speed=o["speed"].toInt(-1);p.force=o["force"].toInt(-1);
+        p.offset=o["offset"].toDouble(-1);p.overcut=o["overcut"].toDouble(-1);
+        p.scaleX=o["scaleX"].toDouble(1);p.scaleY=o["scaleY"].toDouble(1);
+        return p;
+    }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
         o["name"]=name;o["port"]=port;o["baud"]=baud;o["flow"]=flow;o["timeout"]=timeout;
@@ -58,12 +67,7 @@ struct Profiles {
         QVector<Profile> loaded;
         for(auto value:root.value("profiles").toArray()){
             auto o=value.toObject();
-            Profile p;
-            p.name=o["name"].toString();p.port=o["port"].toString();
-            p.baud=o["baud"].toInt();p.flow=o["flow"].toInt(-1);p.timeout=o["timeout"].toInt();
-            p.speed=o["speed"].toInt(-1);p.force=o["force"].toInt(-1);
-            p.offset=o["offset"].toDouble(-1);p.overcut=o["overcut"].toDouble(-1);
-            p.scaleX=o["scaleX"].toDouble(1);p.scaleY=o["scaleY"].toDouble(1);
+            auto p=Profile::fromJson(o);
             if(!p.valid())return false;
             loaded<<p;
         }
@@ -181,13 +185,20 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p){
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
 inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent){
-    QProgressDialog progress("Sending HP-GL. Use the cutter stop button for buffered motion.",
-                             "Stop sending",0,bytes.size(),parent);
+    QDialog progress(parent);
+    progress.setObjectName("serialTransfer");
     progress.setWindowModality(Qt::ApplicationModal);
-    progress.setMinimumDuration(0);
-    progress.setAutoClose(false);progress.setAutoReset(false);
-    progress.setWindowTitle("Cutting Centre   /   "+device.portName());
-    progress.setMinimumWidth(470);
+    progress.setWindowTitle("Cutting Manager   /   "+device.portName());
+    progress.setMinimumWidth(480);
+    QVBoxLayout layout(&progress);
+    QLabel status("Sending HP-GL"),note("Pause and stop affect new data only. Use the cutter stop for buffered motion.");
+    note.setWordWrap(true);
+    QProgressBar bar;bar.setRange(0,bytes.size());bar.setValue(0);
+    QPushButton pause("Pause sending"),stop("Stop sending");
+    pause.setObjectName("pauseTransfer");pause.setAutoDefault(false);stop.setAutoDefault(false);
+    QHBoxLayout controls;controls.addStretch();controls.addWidget(&pause);controls.addWidget(&stop);
+    layout.addWidget(&status);layout.addWidget(&bar);layout.addWidget(&note);layout.addLayout(&controls);
+    bool paused=false;
     QElapsedTimer elapsed;elapsed.start();
     qint64 lastUpdate=-250;
     QEventLoop loop;
@@ -203,28 +214,36 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     auto pump=[&]{
         if(done||queued!=written)return;
         if(written==bytes.size()){finish({});return;}
+        if(paused)return;
         auto n=device.write(bytes.constData()+queued,qMin<qint64>(256,bytes.size()-queued));
         if(n<=0)finish("Serial write failed: "+device.errorString());
         else queued+=n;
     };
-    QObject::connect(&progress,&QProgressDialog::canceled,&loop,[&]{finish("Transfer cancelled.");});
+    QObject::connect(&pause,&QPushButton::clicked,&loop,[&]{
+        paused=!paused;
+        pause.setText(paused?"Resume sending":"Pause sending");
+        if(paused)stall.stop();
+        else{stall.start();QTimer::singleShot(0,&loop,pump);}
+    });
+    QObject::connect(&stop,&QPushButton::clicked,&progress,&QDialog::reject);
+    QObject::connect(&progress,&QDialog::rejected,&loop,[&]{finish("Transfer cancelled.");});
     QObject::connect(&stall,&QTimer::timeout,&loop,[&]{finish("Transfer stalled.");});
     QObject::connect(&device,&QSerialPort::errorOccurred,&loop,[&](QSerialPort::SerialPortError e){
         if(e!=QSerialPort::NoError)finish("Serial error: "+device.errorString());
     });
     QObject::connect(&device,&QSerialPort::bytesWritten,&loop,[&](qint64 n){
         if(done||n<=0)return;
-        written+=n;stall.start();
+        written+=n;if(!paused)stall.start();
         auto ms=elapsed.elapsed();
         if(ms-lastUpdate>=250||written==bytes.size()){
             lastUpdate=ms;
-            progress.setLabelText(QString("Sending HP-GL   /   %1 of %2 bytes   /   %3 s elapsed\n%4 bytes/s average. Use the cutter stop button for buffered motion.")
+            status.setText(QString("Sending HP-GL   /   %1 of %2 bytes   /   %3 s elapsed\n%4 bytes/s average.")
                 .arg(written).arg(bytes.size()).arg(ms/1000.,0,'f',1).arg(written*1000/qMax<qint64>(1,ms)));
         }
-        progress.setValue(int(written));
+        bar.setValue(int(written));
         QTimer::singleShot(0,&loop,pump);
     });
-    progress.setValue(0);stall.start();
+    progress.show();stall.start();
     QTimer::singleShot(0,&loop,pump);
     loop.exec();
     if(!failure.isEmpty())device.clear(QSerialPort::Output);

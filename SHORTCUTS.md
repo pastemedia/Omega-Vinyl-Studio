@@ -6,6 +6,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | --- | --- |
 | Ctrl+Shift+F | Draw a freehand path |
 | Ctrl+Shift+J | Join nearest endpoints |
+| Ctrl+Alt+J | Open Cutting Manager |
 | Ctrl+Tab | Next project tab |
 | Ctrl+W | Close project tab |
 | F11 | Toggle full screen |
