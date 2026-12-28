@@ -2,10 +2,20 @@
 void effects(int mode){
     auto selected=items(true);
     if(selected.size()!=1)return warn("Select one ungrouped path.");
-    if(!requirePaths())return;
     auto *source=selected.first();
+    if(mode==2){
+        if(source->locked||!source->isVisible()||!source->batch.isNull())return warn("Select one visible, unlocked, ungrouped shape.");
+        if(source->layered()&&source->layers().size()!=1)return warn("Use To paths and select one layer first.");
+        auto geometry=source->layered()?source->layers().first().path:source->path();
+        stones::Dialog designer(this,source->mapToScene(geometry),ink);
+        if(designer.exec()!=QDialog::Accepted||designer.model.points.isEmpty())return;
+        scene.clearSelection();
+        auto *layer=add(designer.model.output(),"Rhinestones",designer.board.colour);
+        layer->stackBefore(source);source->hide();commit();return;
+    }
+    if(!requirePaths())return;
     const auto path=source->mapToScene(source->path());
-    const QString name=QStringList{"Outline","Shadow","Rhinestones"}.at(mode);
+    const QString name=QStringList{"Outline","Shadow"}.at(mode);
     QDialog dlg(this);dlg.resize(610,480);dlg.setWindowTitle(name);
     QVBoxLayout layout(&dlg);
     QGraphicsScene preview;
@@ -17,10 +27,9 @@ void effects(int mode){
         field->setRange(mode==1?-500:0,500);field->setSuffix(" mm");field->setValue(3);
     }
     if(mode!=1)a.setMinimum(.1);
-    if(mode==2){a.setValue(3.2);b.setValue(.8);}
-    form.addRow(mode==0?"Outer width":mode==1?"Horizontal offset":"Hole diameter",&a);
-    if(mode)form.addRow(mode==1?"Vertical offset":"Minimum gap",&b);
-    QColor colour=mode==2?ink:QColor("#213756");
+    form.addRow(mode==0?"Outer width":"Horizontal offset",&a);
+    if(mode)form.addRow("Vertical offset",&b);
+    QColor colour("#213756");
     QPushButton swatch("Change colour");
     form.addRow("Vinyl",&swatch);
     QLabel note;layout.addWidget(&note);
@@ -30,22 +39,19 @@ void effects(int mode){
     connect(&buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
     QPainterPath result;
     auto updatePreview=[&]{
-        int n=0;
-        if(mode==2)result=design::stones(path,a.value(),b.value(),n);
-        else if(mode==1)result=path.translated(a.value(),b.value());
+        if(mode==1)result=path.translated(a.value(),b.value());
         else{
             QPainterPathStroker pen;pen.setWidth(a.value()*2);pen.setJoinStyle(Qt::RoundJoin);
             result=path.united(pen.createStroke(path));
         }
         preview.clear();
         preview.addPath(result,QPen(QColor("#31475c"),0),colour);
-        preview.addPath(path,QPen(Qt::gray,0,Qt::DashLine),mode==2?QBrush(Qt::NoBrush):source->brush());
+        preview.addPath(path,QPen(Qt::gray,0,Qt::DashLine),source->brush());
         preview.setSceneRect(preview.itemsBoundingRect().adjusted(-3,-3,3,3));
         canvas.fitInView(preview.sceneRect(),Qt::KeepAspectRatio);
         bool valid=!result.isEmpty()&&(mode!=1||a.value()!=0||b.value()!=0);
         buttons.button(QDialogButtonBox::Ok)->setEnabled(valid);
         note.setText(!valid?"No usable result. Adjust settings or simplify the path.":
-            mode==2?QString("%1 holes. The source will be hidden from cutting.").arg(n):
             QString("Separate backing layer   /   %1").arg(colour.name()));
     };
     for(auto *field:{&a,&b})connect(field,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dlg,updatePreview);
@@ -57,7 +63,6 @@ void effects(int mode){
     if(dlg.exec()!=QDialog::Accepted||result.isEmpty())return;
     scene.clearSelection();
     auto *layer=add(result,name,colour);layer->stackBefore(source);
-    if(mode==2)source->hide();
     commit();
 }
 

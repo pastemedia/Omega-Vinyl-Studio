@@ -94,6 +94,7 @@ struct Canvas:QGraphicsView {
 #include "bezier_pen.h"
 #include "shape_builder.h"
 #include "stencil.h"
+#include "rhinestones.h"
 #include "workspace.h"
 #include "navigation.h"
 struct Studio:QMainWindow {
@@ -1011,7 +1012,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 3.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 3.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1116,7 +1117,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   3.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   3.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1514,9 +1515,8 @@ int main(int argc,char **argv){
         {
             for(int k=0;k<10;++k)if(design::symbol(k).isEmpty())return 140;
             QPainterPath line;line.moveTo(0,0);line.lineTo(40,0);
-            int count=0;
-            auto holes=design::stones(line,3,1,count);
-            if(count!=11||holes.isEmpty())return 141;
+            auto holes=design::stoneCentres(line,3,1);
+            if(holes.size()!=11)return 141;
             auto cubic=design::subdivide(line,1,true);
             if(cubic.elementCount()!=4)return 142;
             cubic.setElementPositionAt(1,4,14);
@@ -1544,7 +1544,15 @@ int main(int argc,char **argv){
                 window.scene.clearSelection();sample->setSelected(true);
                 QTimer::singleShot(80,&window,[&]{
                     if(auto *dialog=qobject_cast<QDialog*>(app.activeModalWidget())){
-                        if(mode==2&&app.arguments().contains("--capture"))dialog->grab().save("stones.png");
+                        if(mode==2&&app.arguments().contains("--capture")){
+                            dialog->grab().save("stones.png");
+                            auto *designer=dynamic_cast<stones::Dialog*>(dialog);
+                            if(designer){
+                                designer->pattern.setCurrentIndex(stones::Honeycomb);
+                                dialog->grab().save("honeycomb.png");
+                                designer->pattern.setCurrentIndex(stones::Contour);
+                            }
+                        }
                         dialog->accept();
                     }
                 });
@@ -1707,6 +1715,7 @@ int main(int argc,char **argv){
         }
         #include "vector_tests.inc"
         #include "stencil_tests.inc"
+        #include "rhinestone_tests.inc"
         #include "trace_tests.inc"
         #include "export_tests.inc"
         #include "layout_tests.inc"

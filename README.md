@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.5
+# Omega Vinyl Studio 3.6
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Rhinestone Designer in 3.6
+
+Select one path or single-layer text object and open **Design → Rhinestones**. The original is hidden when you create the template. Document Undo restores it.
+
+![Honeycomb star](docs/honeycomb.png)
+
+- **Contour** follows open or closed paths. **Rectangular fill** and **Honeycomb fill** place holes inside closed shapes and leave internal cutouts clear.
+- Choose SS6, SS8, SS10, SS12, SS16, SS20, SS30, SS34, SS40 or Custom. The preset hole diameters are starting points. Test the actual stones and template material on scrap. Edge gap is the minimum distance between hole edges in the drawing.
+- Click to add. Right-click or use **Remove stone** to delete. A red cursor marks a collision or an invalid fill position. In Contour mode you can add stones off the guide. Use the wheel to zoom and **Fit** to see the full template.
+- Undo and Redo cover 50 manual edits. Changing pattern, diameter or spacing regenerates the layout and clears manual edits.
+- The count includes a separate purchase estimate rounded up for spares and full packs of 144. Blank size uses the outermost hole edges plus the selected margin on all four sides, rounded up to 0.1 mm. The margin does not add a cut border. Estimates cover one template.
+- Output is limited to 5,000 holes. Check sheet placement and plotter resolution in cut preview before cutting.
 
 ## Stencil Maker in 3.5
 
@@ -89,7 +102,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

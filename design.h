@@ -50,11 +50,10 @@ inline QPainterPath subdivide(const QPainterPath &path,int picked,bool bend){
     return out;
 }
 
-inline QPainterPath stones(const QPainterPath &source,double diameter,double gap,int &count){
-    count=0;
+inline QVector<QPointF> stoneCentres(const QPainterPath &source,double diameter,double gap){
     const double step=diameter+gap;
     QMultiMap<QPair<int,int>,QPointF> occupied;
-    QPainterPath result;
+    QVector<QPointF> result;
     int budget=30000;
     for(const auto &poly:source.toSubpathPolygons(QTransform::fromScale(10,10))){
         auto points=QTransform::fromScale(.1,.1).map(poly);
@@ -86,8 +85,8 @@ inline QPainterPath stones(const QPainterPath &source,double diameter,double gap
             }
             if(!free)continue;
             occupied.insert({x,y},pt);
-            result.addEllipse(pt,diameter/2,diameter/2);
-            if(++count>5000)return {};
+            result<<pt;
+            if(result.size()>5000)return {};
         }
     }
     return result;
