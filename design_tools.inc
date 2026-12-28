@@ -1,4 +1,11 @@
 // Studio commands for vector design.
+void codeStudio(){
+    codes::Dialog dialog(this);
+    if(dialog.exec()!=QDialog::Accepted||dialog.canvas.art.path.isEmpty())return;
+    scene.clearSelection();
+    auto *item=add(dialog.canvas.art.path,dialog.kind.currentText(),Qt::black);
+    item->setPos(10,10);commit();
+}
 void photoHalftone(){
     halftone::Dialog dialog(this,ink);
     if(dialog.exec()!=QDialog::Accepted||dialog.result.dots.isEmpty())return;
@@ -107,6 +114,7 @@ void designTools(){
     menu->addAction("Text along path...",this,[this]{editText(true);});
     menu->addAction("Outline...",this,[this]{effects(0);});
     menu->addAction("Shadow...",this,[this]{effects(1);});
+    menu->addAction("QR Code and Barcode Studio...",this,[this]{codeStudio();});
     menu->addAction("Photo Halftone...",this,[this]{photoHalftone();});
     menu->addAction("Rhinestones...",this,[this]{effects(2);});
     menu->addSeparator();

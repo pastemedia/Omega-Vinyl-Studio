@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.7
+# Omega Vinyl Studio 3.8
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## QR Code and Barcode Studio in 3.8
+
+Open **Design → QR Code and Barcode Studio**. Generation is offline. Enter text, an HTTP(S) website, a phone number, an email address or Wi-Fi credentials. Choose the QR correction level. Higher correction can increase the number of modules. A Wi-Fi code reveals the credentials to anyone who scans it, including in saved vector artwork.
+
+![QR preview](docs/qr.png)
+
+- **Code 128 B** accepts 1–128 printable ASCII characters. **EAN-13** calculates the last digit for 12 digits or validates all 13 digits. The preview shows the number. Output contains bars only. Retail labels may require additional human-readable text and verification.
+- **Overall width** includes the left and right quiet zones. QR uses four modules on all sides, Code 128 uses ten on each side and EAN-13 uses eleven on the left and seven on the right. QR height equals width. Barcode height is adjustable separately.
+- **Cut warning below** is a configurable minimum module size, initially 0.5 mm. Insertion is disabled below 0.1 mm. Adjust for your material, blade and weeding requirements. Warnings do not certify scan quality.
+- **Save SVG**, **Save PDF** and **Print** preserve the quiet zones. Print centres the symbol at actual size and rejects oversized jobs. **Insert vectors** adds black paths only, with the symbol origin 10 mm from the sheet edges. Keep surrounding artwork clear. Resizing and tight artwork cropping can change the size or lose the margins. Use a light background and scan a test at final size.
+
+![Barcode preview](docs/barcode.png)
 
 ## Photo Halftone Designer in 3.7
 
@@ -115,7 +128,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
