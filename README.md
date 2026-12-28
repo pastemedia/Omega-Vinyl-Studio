@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.7
+# Omega Vinyl Studio 4.8
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,20 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Manual plotter control in 4.8
+
+Choose **Cutting → Manual plotter control** or open it from the Cutting Centre. Use this with an idle HP-GL machine configured for absolute coordinates at **40 units/mm**, X across the sheet and positive Y along the feed. Check the machine manual first. No model-specific commands are assumed.
+
+![Manual positioning in offline preview](docs/jog48.png)
+
+1. **Remove the blade or pen.** Set and verify the lower-left origin on the machine. Check roller clearance, available travel, axis directions and media size. Sheet limits come from the document. The software cannot detect hardware limits.
+2. Choose a saved cutter profile with a COM port. Use **Connection wizard** to diagnose access and save port settings. **Open port** may toggle serial control lines. It clears any offline target and sends no positioning command. Verify X0 Y0 again before arming.
+3. Start with a small step. The direction buttons adjust the proposed target. **Feed** increases Y and **Rewind** decreases Y within the sheet. **Origin** targets X0 Y0 without changing the machine origin. **Clear target** restores the last operator reference. Absolute entries round to 0.025 mm. Manual positioning uses raw device coordinates without job calibration.
+4. Review the command and target. Check the readiness box, choose **Send one move** and confirm. The machine controls travel speed. Wait for the holder to stop and verify the position before acknowledging it. The reference depends on your confirmation. There is no live position readback.
+5. If motion is unexpected, **use the machine stop**. Disconnecting cannot stop buffered motion. After a mismatch or interruption, clear the device buffer per its manual and re-establish X0 Y0 before reconnecting. Return to origin and verify the setup before a job.
+
+**Vinyl speed and pressure** — The Cutting Centre loads VS speed and FS force from your active profile or material. Changes apply to the current centre session, including its preview test cut. Choose **Device** to omit a command. Only use values supported by the machine. These numbers are device-specific. The profile and material editors reload the saved values. Pen plots, manual positioning and tool-up checks omit both commands.
 
 ## Plotter control in 4.7
 
@@ -248,7 +262,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

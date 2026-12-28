@@ -17,6 +17,7 @@
 #include <QPainterPathStroker>
 #include <QJSEngine>
 #include "plotter.h"
+#include "jog.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 #define NANOSVG_IMPLEMENTATION
@@ -676,7 +677,7 @@ struct Studio:QMainWindow {
         }
         return art;
     }
-    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false){
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false,const cutter::Profile *overrides=nullptr){
         QVariantList input,enabled;
         for(const auto &part:art){
             for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
@@ -686,7 +687,7 @@ struct Studio:QMainWindow {
                 enabled.append(chosen.isEmpty()||part.colour.name()==chosen);
             }
         }
-        auto opts=(pen?penProfile():jobProfile()).options();
+        auto opts=(pen?penProfile():overrides?*overrides:jobProfile()).options();
         opts["lastBox"]=lastBox;
         opts["lines"]=!pen&&lines->isChecked()&&printWidth<=0;
         return js.globalObject().property("prepare").call({js.toScriptValue(input),stockWidth>0?stockWidth:(printWidth>0?printWidth:widthMM.value()),jobHeight,
@@ -1045,7 +1046,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 4.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1167,7 +1168,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.7");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   4.8");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

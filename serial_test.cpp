@@ -1,5 +1,5 @@
 // Linux-only integration test. All traffic is confined to a new pseudo-terminal.
-#include "cutter.h"
+#include "jog.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -14,6 +14,35 @@ int main(int argc,char **argv){
     char probe;
     if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;
     port.close();
+    {
+        profile.port=name;
+        cutter::JogPanel panel(profile,420,230,nullptr);
+        if(!cutter::openPort(panel.device,name,profile).isEmpty())return 14;
+        panel.show();panel.refresh();app.processEvents();
+        panel.x.setValue(10);panel.y.setValue(20);
+        if(panel.send.isEnabled())return 15;
+        panel.ready.setChecked(true);
+        if(!panel.send.isEnabled())return 16;
+        QTimer::singleShot(50,&panel,[]{
+            auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if(prompt)prompt->button(QMessageBox::No)->click();
+        });
+        panel.send.click();
+        if(panel.jog.waiting||read(master,&probe,1)>0)return 17;
+        QTimer::singleShot(50,&panel,[]{
+            auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if(prompt)prompt->button(QMessageBox::Yes)->click();
+        });
+        panel.send.click();
+        if(!panel.jog.waiting||panel.send.isEnabled()||panel.pad.isEnabled())return 18;
+        char motion[64];
+        int moved=read(master,motion,sizeof motion);
+        if(moved<=0||QByteArray(motion,moved)!="PU;PA;PU400,800;PU;")return 19;
+        panel.ack.click();
+        if(panel.jog.confirmed!=QPoint(400,800)||panel.send.isEnabled())return 20;
+        panel.link.click();
+        if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
+    }
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
     const QByteArray frame("IN;PA;PU;PU420,2400;PU1260,2400;PU1260,3200;PU420,3200;PU420,2400;PU0,0;PU;");
     if(!cutter::transfer(port,frame,2,nullptr).isEmpty())return 11;

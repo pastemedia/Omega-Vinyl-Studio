@@ -47,6 +47,7 @@
     sub.translate(QPointF(210,146)-sub.boundingRect().center());badge.addPath(sub);
     window.add(badge,"Badge");window.commit();
     #include "plotter_tests.inc"
+    #include "jog_tests.inc"
     auto checkCentre=[&](QString text,bool enabled){
         bool match=false,button=false;
         QTimer::singleShot(120,&window,[&]{
