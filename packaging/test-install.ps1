@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][ValidateSet('x64','Win32')][string]$Arch)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Run on a clean GitHub Actions runner only.' }
 $target = Join-Path $env:RUNNER_TEMP "OmegaInstall-$Arch"
-$installer = Get-Item "installers\OmegaVinylStudio-3.2-$Arch-Setup.exe"
+$installer = Get-Item "installers\OmegaVinylStudio-3.3-$Arch-Setup.exe"
 $shortcut = "Omega Vinyl Studio ($Arch).lnk"
 $links = 'DesktopDirectory','Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) $shortcut }
 function Invoke-Checked($file, $arguments) {

@@ -170,3 +170,58 @@
     if(loop.elementCount()!=10||QPointF(loop.elementAt(8))!=QPointF(-10,0)||!curves::closed(loop))return 323;
     if(std::abs(bezier::constrain({20,1}).y())>.0001)return 324;
 }
+{
+    QString error;
+    QPainterPath ring;ring.addRect(0,0,100,100);ring.addRect(20,20,60,60);
+    auto holes=builder::divide({{ring,Qt::blue}},error);
+    if(holes.size()!=2)return 330;
+    int gap=holes[0].colour.isValid()?1:0;
+    if(holes[gap].colour.isValid()||!holes[gap].path.contains({50,50})||
+       holes[1-gap].path.contains({50,50}))return 331;
+    auto filled=builder::apply(holes,{gap},builder::Create,Qt::red);
+    if(filled[gap].colour!=Qt::red||filled[1-gap].colour!=Qt::blue)return 332;
+    auto kept=builder::apply(holes,{gap},builder::Extract,Qt::green);
+    if(kept[gap].colour!=Qt::green||kept[1-gap].colour.isValid())return 333;
+    QPainterPath strip;strip.addRect(49,0,2,100);
+    QPainterPath base;base.addRect(0,0,100,100);
+    auto split=builder::divide({{base,Qt::blue},{strip,Qt::red}},error);
+    if(split.size()!=3)return 334;
+    QGraphicsScene local;
+    builder::View test(&local);
+    test.cells=split;test.previous={10,50};test.sweep({90,50});
+    if(test.picked.size()!=3)return 335;
+    auto merged=builder::apply(split,test.picked,builder::Merge,Qt::green);
+    if(merged.size()!=1||merged.first().colour!=Qt::blue||
+       cleanup::split(merged.first().path).size()!=1||std::abs(merged.first().path.length()-400)>.001||!merged.first().path.contains({50,50}))return 336;
+    window.newDocument();
+    QPainterPath a,b,c;
+    a.addEllipse(0,0,100,100);b.addEllipse(60,0,100,100);c.addEllipse(30,50,100,100);
+    window.add(a,"A",QColor("#174a75"));window.add(b,"B",QColor("#069589"));window.add(c,"C",QColor("#ee8e30"));
+    window.commit();
+    auto initial=window.state();
+    bool checked=false;
+    QTimer::singleShot(100,&window,[&]{
+        auto *dlg=dynamic_cast<builder::Dialog*>(app.activeModalWidget());
+        if(!dlg)return;
+        auto &v=dlg->view;
+        int center=v.hit({80,60});
+        if(center<0||v.cells.size()!=7){dlg->reject();return;}
+        v.hover=center;v.refresh();
+        if(app.arguments().contains("--capture"))dlg->grab().save("builder.png");
+        dlg->mode.setCurrentIndex(builder::Remove);
+        v.picked<<center;v.finish();
+        bool removed=!v.cells[center].colour.isValid();
+        dlg->undo.click();
+        bool restored=v.cells[center].colour==QColor("#ee8e30");
+        dlg->redo.click();
+        checked=removed&&restored&&!v.cells[center].colour.isValid();
+        dlg->accept();
+    });
+    window.shapeBuilder();
+    if(!checked||window.items().size()!=6)return 337;
+    for(auto *part:window.items())if(!curves::closed(part->path())||part->path().contains({80,60}))return 338;
+    auto plan=window.prepareArt(window.visibleArt(),"",420,false);
+    if(plan.isError()||plan.property("open").toInt()!=0||plan.property("paths").toVariant().toList().size()!=6)return 339;
+    window.undo(-1);
+    if(window.state()!=initial)return 340;
+}

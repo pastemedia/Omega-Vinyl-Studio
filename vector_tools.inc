@@ -137,8 +137,31 @@ void vectorTool(Tool tool){
     }
     commit();
 }
+void shapeBuilder(){
+    auto selected=items(true);
+    if(!requirePaths())return;
+    builder::Faces input;
+    for(auto *item:selected){
+        if(!item->isVisible()||item->locked||!item->batch.isNull()||item->centreline)
+            return warn("Select visible, unlocked, ungrouped filled paths.");
+        input.append({item->mapToScene(item->path()),item->brush().color()});
+    }
+    QString error;
+    auto cells=builder::divide(input,error);
+    if(!error.isEmpty())return warn(error);
+    builder::Dialog dialog(this,cells,ink);
+    if(dialog.exec()!=QDialog::Accepted)return;
+    scene.clearSelection();
+    for(const auto &face:dialog.view.cells)if(face.colour.isValid()){
+        auto *part=add(face.path,"Built shape",face.colour);
+        part->stackBefore(face.layer<0?selected.last():selected[face.layer]);
+    }
+    qDeleteAll(selected);
+    commit();
+}
 void pathTools(){
     auto *menu=menuBar()->addMenu("&Path");
+    menu->addAction("Shape Builder...",this,[this]{shapeBuilder();});
     menu->addAction("Vector cleanup...",this,[this]{cleanupVectors();},QKeySequence("Ctrl+Alt+V"));
     menu->addAction("Quick prepare for cutting",this,[this]{cleanupVectors(true);});
     menu->addAction("Three-click pen...",this,[this]{classicPen();});
