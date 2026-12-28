@@ -30,6 +30,7 @@ static QString script(const QString &name){
 #include "type_dialog.h"
 #include "design.h"
 #include "vector_edit.h"
+#include "export_dialog.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
@@ -572,6 +573,24 @@ struct Studio:QMainWindow {
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
         QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
     }
+    exporting::Layers artworkForExport(bool selected){
+        exporting::Layers layers;
+        for(auto *i:items(selected))if(i->isVisible()){
+            if(i->type.active()){
+                for(auto part:i->type.layers(i->brush().color()))
+                    exporting::append(layers,i->mapToScene(part.path),part.colour,false);
+            }else exporting::append(layers,i->mapToScene(i->path()),i->brush().color(),i->centreline);
+        }
+        return layers;
+    }
+    void exportArtwork(){
+        auto art=artworkForExport(false);
+        if(art.isEmpty())return warn("No visible artwork to export.");
+        const auto &doc=documents.at(activeTab);
+        auto title=doc.file.isEmpty()?doc.title:QFileInfo(doc.file).completeBaseName();
+        exporting::Dialog dlg(art,artworkForExport(true),scene.sceneRect(),title,this);
+        dlg.exec();
+    }
     material::Art visibleArt(){
         material::Art art;
         for(auto *i:items())if(i->isVisible()){
@@ -863,6 +882,7 @@ struct Studio:QMainWindow {
         };
         apply();
         auto *studio=menuBar()->addMenu("&Studio");
+        studio->addAction("Export artwork...",this,[this]{exportArtwork();},QKeySequence("Ctrl+E"));
         recent=studio->addMenu("Recent projects");
         connect(recent,&QMenu::aboutToShow,this,[this]{fillRecent();});
         studio->addAction("Close tab",this,[this]{closeTab(activeTab);},QKeySequence("Ctrl+W"));
@@ -877,7 +897,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -979,7 +999,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.6");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.7");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1516,6 +1536,7 @@ int main(int argc,char **argv){
         }
         #include "vector_tests.inc"
         #include "trace_tests.inc"
+        #include "export_tests.inc"
         return 0;
     }
     desktop::Preferences startup;

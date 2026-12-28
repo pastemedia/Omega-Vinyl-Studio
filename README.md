@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.6
+# Omega Vinyl Studio 1.7
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,28 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Export artwork in 1.7
+
+Press **Ctrl+E** or use **Studio → Export artwork**. Save an editable project separately. Export uses visible design geometry, including lettering converted to outlines and its vinyl layers. Hidden artwork, rulers, guides, cutter offsets, weed borders, mirror and copy settings are excluded. For cutter-ready HP-GL, continue to use **Preview and cut → Export PLT**.
+
+![Export artwork](docs/export.png)
+
+1. Choose **All visible artwork** or **Selected artwork**. Choose **Artwork bounds** for a close fit or **Whole sheet** to retain page margins. Whole sheet blocks artwork extending outside the media.
+2. Set the page width or height in millimetres. Unlock proportions only when intentional stretching is required. **Actual size** resets both dimensions.
+3. Check one or more formats. Choose **Composite**, **One per colour**, or **Composite + colours**. Every separation uses the same frame and scale. Select a filename in the list to preview it.
+4. The filename template supports **{project}**, **{colour}** (six RGB digits or all), **{index}** (channel number) and **{format}**. The extension is automatic. For example, **{project}-{index}-{colour}** produces **Vinyl-02-087870.svg**. Duplicate filenames and invalid Windows names are blocked.
+5. A single export opens Save As. A batch creates a new Omega-export folder inside the directory you select. Cancelling removes the unfinished set. A batch can contain up to 500 files.
+
+| Format | Output |
+| --- | --- |
+| SVG | Millimetre page with vector paths, cubic curves, compound holes and strokes. |
+| DXF | ASCII drawing in millimetres. Y increases upward from the bottom of the page. Cubic curves become polylines. Layer names identify RGB colours. CAD programs can display colours differently. |
+| PDF | One RGB vector page with outlined text and no font dependency. Maximum side length is 5,080 mm. |
+| EPS | RGB vector paths with integer and high-resolution bounding boxes in points. |
+| PNG | Transparent background with resolution metadata, 36–1,200 dpi. Maximum 40 megapixels and 32,000 pixels per side. The preview checkerboard represents transparency. |
+
+Open contours and centreline traces use a 0.2 mm stroke at actual size in SVG, PDF, EPS and PNG. DXF preserves the tool centre paths. Check the scale and colour registration in the destination program, particularly when importing files that automatically trim blank margins.
 
 ## Advanced image tracing in 1.6
 
