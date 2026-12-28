@@ -132,12 +132,17 @@ struct Studio:QMainWindow {
         auto ordered=items();
         bool live=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->type.active();});
         bool extended=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->locked||!i->batch.isNull();});
-        s<<quint32(extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        bool typography=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){
+            return i->type.active()&&i->type.style.advanced();
+        });
+        extended=extended||typography;
+        s<<quint32(typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
         if(live||extended)for(auto *i:ordered)s<<i->type;
         if(extended)for(auto *i:ordered)s<<i->batch<<i->locked;
+        if(typography)for(auto *i:ordered)if(i->type.active())i->type.style.writeExtras(s);
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -158,7 +163,7 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403&&magic!=0x43555404)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
+        if((magic!=0x43555401&&magic!=0x43555402&&magic!=0x43555403&&magic!=0x43555404&&magic!=0x43555405)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
         struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;QUuid batch;bool locked=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
@@ -180,10 +185,12 @@ struct Studio:QMainWindow {
             s>>o.type;
             if(s.status()!=QDataStream::Ok)return warn("Damaged lettering data"),false;
         }
-        if(magic==0x43555404)for(auto &o:objects){
+        if(magic>=0x43555404)for(auto &o:objects){
             s>>o.batch>>o.locked;
             if(s.status()!=QDataStream::Ok)return warn("Damaged group data"),false;
         }
+        if(magic==0x43555405)for(auto &o:objects)
+            if(o.type.active()&&!o.type.style.readExtras(s))return warn("Damaged type settings"),false;
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
@@ -859,7 +866,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -961,7 +968,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.4");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.5");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1189,6 +1196,7 @@ int main(int argc,char **argv){
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
         app.processEvents();
+        #include "type_tests.inc"
         {
             if(mayekId<0)return 86;
             lettering::Style s;

@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.4
+# Omega Vinyl Studio 1.5
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,24 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Typography in 1.5
+
+Open **Text** with Ctrl+T. Choose **Browse fonts** to compare your wording in installed scalable fonts. Search for a family, mark favourites or review the last twelve fonts used in accepted lettering. The sample field is for comparison only. Double-click a row to select its font.
+
+![Font browser](docs/fonts.png)
+
+- **Spacing** — Tracking adjusts letter spacing. Word spacing changes spaces, and Width stretches the final lettering horizontally. Toggle Font kerning to use the font’s own spacing rules. To adjust one pair, enter two Latin letters or digits, such as AV, and change Pair adjustment in millimetres. This applies to every matching pair and is case-sensitive. Set the adjustment to zero to remove it.
+- **Multilingual text** — Use Automatic direction for ordinary text or choose the reading direction explicitly for mixed scripts. The preview lists substitute fonts when Qt uses fallback. Use zero tracking for joined scripts and check the vector preview for missing shapes. The bundled Meetei Mayek font remains available.
+- **Vertical stack** — Stacks upright character clusters in a single column and keeps combining marks together. Line spacing sets the vertical step. Use this for signs made of independent characters. Joined scripts and traditional vertical typesetting may require different shaping.
+- **Circular and distorted lettering** — Full circle fits the shaped text around the circle. Change the start angle to rotate it. Taper changes character height progressively across the design. Try positive and negative distortion levels to switch the wider end.
+- **Text along a guide** — Select a continuous path and choose **Design → Text along path**. Drag along the preview guide or use the position slider to set the starting point within the available space. The orange dot marks the start. Choose **Use alignment** to return to left, centre or right alignment. Reverse guide changes the travel direction. Path offset moves the lettering perpendicular to the guide in millimetres. Inspect bends and tight corners before cutting.
+
+![Interactive path position](docs/path-type.png)
+
+Use **Save...** above the type controls to save a named style. **Apply** keeps the current text, face colour and guide. Presets include the font, spacing, layout, outline, shadow and their effect colours. Select a guide first when using a Selected path preset. Fonts are not embedded. Back up typography.ini separately to keep presets, favourites and recent font names.
+
+The editor reads older projects. Projects using the new typography settings require v1.5 or later. Keep a separate copy when sharing with older installations.
 
 ## Vector editing in 1.4
 
@@ -114,7 +132,7 @@ The local SQLite file is **production.sqlite** in the application data folder (n
 4. Outline width creates a filled backing layer. Set Shadow X or Y for a separate translated layer. Choose different colours to cut these as individual passes. Use Grouped copies for registered layers. Preview each pass before sending. Nest separate objects can separate the layers.
 5. Double-click lettering or select it and press **Ctrl+T** to edit. Deselect to start a new object. **To paths** (Ctrl+Shift+O) turns lettering into ordinary vector layers for node editing, offsets or boolean operations. Undo restores the editable version.
 
-Projects containing editable text store the font family, lettering settings, copied baseline and generated paths. They require v0.8 or later. Existing projects open without regenerating their artwork. Text already converted to paths in older versions stays as paths. Other than the bundled Meetei Mayek font, fonts must be installed separately for editing. Stored geometry remains available for cutting without the font.
+Projects containing editable text store the font family, lettering settings, copied baseline and generated paths. Basic editable lettering requires v0.8 or later. The advanced settings above require v1.5. Existing projects open without regenerating their artwork. Text already converted to paths in older versions stays as paths. Other than the bundled Meetei Mayek font, fonts must be installed separately for editing. Stored geometry remains available for cutting without the font.
 
 The [bundled Noto Sans Meetei Mayek font](docs/meetei-mayek.png) is distributed under the [SIL Open Font License 1.1](third_party/Noto-OFL.txt).
 
