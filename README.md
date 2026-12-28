@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 3.4
+# Omega Vinyl Studio 3.5
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,22 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Stencil Maker in 3.5
+
+Select single-layer lettering or unlocked, closed shapes of the same colour. Choose **Path → Stencil Maker**. Ungroup artwork first. For multi-layer signs or lettering, use **To paths** and select the layer you want to cut.
+
+![Floating islands in lettering](docs/islands.png)
+
+1. Dark areas are cutouts. Coral areas are loose material, such as the centres of O and B. Choose the **Width** of the material to leave in place. The 2 mm default is a starting point. Allow for material strength and the width of the actual cut.
+2. Choose **Horizontal**, **Vertical** or **Angled** and press **Auto bridge**. Positive angles run clockwise on the sheet. Changing direction affects new bridges. Clear existing bridges before regenerating them in another direction.
+3. Drag across a stroke to add another bridge. Drag its square centre to move it or a round endpoint to adjust its length and angle. Select a handle and press Delete to remove the bridge. Width affects all bridges. Undo and Redo cover the last 50 bridge edits.
+4. Use **Clean preview** to hide markers. Apply is disabled while islands remain, when a cutout disappears completely, or if the nominal 0.025 mm plotter grid closes an opening. Check narrow strokes and corners visually, especially when increasing the width.
+5. **Apply stencil** replaces the selection with one vector object in the same colour. Curves become straight segments. Document Undo restores the originals, including editable text. Check the cut preview and test on scrap. For laser software, export the selected artwork as SVG or DXF and set kerf, speed and power in the laser controller.
+
+![Retained stencil bridges](docs/stencil.png)
+
+The tool supports up to 24,000 flattened input points and 256 bridges. Automatic placement looks for short connections along the chosen direction. Use manual placement for unusual shapes or extra reinforcement.
 
 ## Smart Cut in 3.4
 
@@ -73,7 +89,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 3.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 3.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

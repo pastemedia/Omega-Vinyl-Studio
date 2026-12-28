@@ -159,8 +159,32 @@ void shapeBuilder(){
     qDeleteAll(selected);
     commit();
 }
+void stencilMaker(){
+    auto selected=items(true);
+    if(selected.isEmpty())return warn("Select lettering or closed shapes first.");
+    auto colour=selected.first()->brush().color();
+    QVector<QPainterPath> paths;
+    for(auto *item:selected){
+        if(item->locked||!item->isVisible()||!item->batch.isNull()||item->centreline)
+            return warn("Select visible, ungrouped filled shapes.");
+        if(item->layered()&&item->layers().size()!=1)
+            return warn("Use To paths and select one colour layer first.");
+        if(item->brush().color()!=colour)return warn("Make a separate stencil for each vinyl colour.");
+        auto path=item->layered()?item->layers().first().path:item->path();
+        paths<<item->mapToScene(path);
+    }
+    QString error;
+    auto source=stencil::artwork(paths,error);
+    if(!error.isEmpty())return warn(error);
+    stencil::Dialog dialog(this,source);
+    if(dialog.exec()!=QDialog::Accepted)return;
+    scene.clearSelection();
+    auto *part=add(dialog.view.result,"Stencil",colour);
+    part->stackBefore(selected.last());qDeleteAll(selected);commit();
+}
 void pathTools(){
     auto *menu=menuBar()->addMenu("&Path");
+    menu->addAction("Stencil Maker...",this,[this]{stencilMaker();});
     menu->addAction("Shape Builder...",this,[this]{shapeBuilder();});
     menu->addAction("Vector cleanup...",this,[this]{cleanupVectors();},QKeySequence("Ctrl+Alt+V"));
     menu->addAction("Quick prepare for cutting",this,[this]{cleanupVectors(true);});
