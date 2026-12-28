@@ -16,7 +16,7 @@
 #include <functional>
 #include <QPainterPathStroker>
 #include <QJSEngine>
-#include "cutplan.h"
+#include "plotter.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 #define NANOSVG_IMPLEMENTATION
@@ -574,6 +574,7 @@ struct Studio:QMainWindow {
     QString profileFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/cutters.json";
     QPushButton *profileButton=nullptr;
     #include "cut_settings.inc"
+    #include "plotter.inc"
     #include "cutting_centre.inc"
     #include "vinyl_tools.inc"
     void editProfiles(){
@@ -604,7 +605,7 @@ struct Studio:QMainWindow {
             manager.exec();
         }catch(const QString &error){warn(error);}
     }
-    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false){
+    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false,QString motion={},bool pen=false){
         auto decline=[&]{
             if(direct&&queue)queue->finish(id,spool::Cancelled,"Cancelled before sending.");
         };
@@ -625,7 +626,14 @@ struct Studio:QMainWindow {
             QString("Passes per path: %1\n").arg(passes)+profile.summary()+"\n"+QString::number(profile.baud)+" baud, 8N1, flow: "+cutter::flows()[profile.flow]+
             "\nHP-GL, 40 units/mm, lower-left origin. Check media travel, blade clearance and settings. "
             "The cutter may move immediately. Use its hardware stop to halt motion.";
-        QMessageBox prompt(QMessageBox::Warning,"Confirm physical cut",message,QMessageBox::Yes|QMessageBox::No,this);
+        if(!motion.isEmpty()||pen){
+            message=(pen?"Pen plot":motion)+" on "+port+"?\n"+
+                QString("%1 baud, 8N1, flow %2. HP-GL, 40 units/mm.\n").arg(profile.baud).arg(cutter::flows()[profile.flow])+
+                (pen?QString("Fit the pen and remove the blade. The tool will lower. Passes per path: %1.\n").arg(passes):
+                QString("Remove the tool. Motion includes return to X0 Y0. No tool-down, speed or force commands.\n"))+
+                "Confirm idle machine, lower-left origin and clear media travel. Use the hardware stop to halt movement.";
+        }
+        QMessageBox prompt(QMessageBox::Warning,pen?"Confirm pen plot":motion.isEmpty()?"Confirm physical cut":"Confirm tool-up motion",message,QMessageBox::Yes|QMessageBox::No,this);
         prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
         if(prompt.exec()!=QMessageBox::Yes)return decline();
         profile.port=port;
@@ -668,7 +676,7 @@ struct Studio:QMainWindow {
         }
         return art;
     }
-    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0){
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false){
         QVariantList input,enabled;
         for(const auto &part:art){
             for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
@@ -678,11 +686,11 @@ struct Studio:QMainWindow {
                 enabled.append(chosen.isEmpty()||part.colour.name()==chosen);
             }
         }
-        auto opts=jobProfile().options();
+        auto opts=(pen?penProfile():jobProfile()).options();
         opts["lastBox"]=lastBox;
-        opts["lines"]=lines->isChecked()&&printWidth<=0;
+        opts["lines"]=!pen&&lines->isChecked()&&printWidth<=0;
         return js.globalObject().property("prepare").call({js.toScriptValue(input),stockWidth>0?stockWidth:(printWidth>0?printWidth:widthMM.value()),jobHeight,
-              arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),printWidth<=0&&weed.isChecked(),40,
+              arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),!pen&&printWidth<=0&&weed.isChecked(),40,
               js.toScriptValue(enabled),js.toScriptValue(opts)});
     }
     void printCut(const sticker::Source *label=nullptr){
@@ -834,14 +842,14 @@ struct Studio:QMainWindow {
         }
         showJob(result,test,chosen,heightMM.value(),"job.plt");
     }
-    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false,const cutter::Profile *trial=nullptr){
+    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false,const cutter::Profile *trial=nullptr,bool pen=false){
         auto profile=trial?*trial:jobProfile();
         if(calibration){profile=profiles.current();profile.scaleX=profile.scaleY=1;profile.offset=profile.overcut=0;profile.speed=profile.force=0;}
         if(result.isError())return warn(result.toString());
         cutting::Plan plan(result,jobHeight);
-        int passes=test?1:defaultPasses;
+        int passes=(test||pen)?1:defaultPasses;
         if(plan.output(passes).isEmpty())return warn("Invalid sequence or too many points. Reduce material passes.");
-        QDialog dialog(this);dialog.setWindowTitle(calibration?"Calibration   /   100 mm square":test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(970,650);
+        QDialog dialog(this);dialog.setWindowTitle(pen?"Pen plot   /   HP-GL   "+chosen:calibration?"Calibration   /   100 mm square":test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL 40 units/mm   "+chosen);dialog.resize(970,650);
         QVBoxLayout layout(&dialog);
 
         layout.addWidget(new QLabel(QString("%1 paths before optimisation   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
@@ -868,26 +876,28 @@ struct Studio:QMainWindow {
             if(!chosen.isEmpty())title+=" / "+chosen;
             return spool::Job{title,output(),profile,width,jobHeight,sim.passes.value()};
         };
-        if(!test)button("Add to cutter queue",[&]{
+        button("Machine check...",[&]{sim.pause();checkTravel(&dialog,plan,width,sim.passes.value(),profile);});
+        if(!test&&!pen)button("Add to cutter queue",[&]{
             sim.pause();auto job=queuedJob();bool ok=false;
             job.title=QInputDialog::getText(&dialog,"Add to cutter queue","Job name",QLineEdit::Normal,job.title,&ok).trimmed();
             if(ok&&!job.title.isEmpty())cuttingManager(&dialog,&job);
         });
-        if(!test)button("Cost / queue",[&]{
+        if(!test&&!pen)button("Cost / queue",[&]{
             sim.pause();manageJobs(&dialog,width,jobHeight,"Vinyl cut "+chosen,output());
         });
         button("Export PLT",[&]{
             auto name=QFileDialog::getSaveFileName(&dialog,"Save HP-GL",fileName,"Plotter (*.plt)");
             if(!name.isEmpty()&&!save(name,output()))warn("Cannot save PLT");
         });
-        button("Send job...",[&]{sim.pause();dialog.accept();});
+        button(pen?"Send pen plot...":"Send job...",[&]{sim.pause();dialog.accept();});
         button("Close",[&]{dialog.reject();});
         QTimer::singleShot(0,&dialog,[&]{
             double span=calibration?120:25;
             sim.screen.fitInView(test?QRectF(0,jobHeight-span,span,span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
         });
         if(dialog.exec()==QDialog::Accepted){
-            if(test)transmit(output(),profile,true,sim.passes.value());
+            if(pen)transmit(output(),profile,false,sim.passes.value(),nullptr,0,false,{},true);
+            else if(test)transmit(output(),profile,true,sim.passes.value());
             else{auto job=queuedJob();cuttingManager(this,&job,true);}
         }
     }
@@ -1035,7 +1045,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 4.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1157,7 +1167,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.6");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   4.7");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

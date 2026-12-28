@@ -15,6 +15,16 @@ int main(int argc,char **argv){
     if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;
     port.close();
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
+    const QByteArray frame("IN;PA;PU;PU420,2400;PU1260,2400;PU1260,3200;PU420,3200;PU420,2400;PU0,0;PU;");
+    if(!cutter::transfer(port,frame,2,nullptr).isEmpty())return 11;
+    char travel[256];
+    QByteArray framed;
+    while(framed.size()<frame.size()){
+        auto size=read(master,travel,sizeof travel);
+        if(size<=0)return 12;
+        framed.append(travel,int(size));
+    }
+    if(framed!=frame)return 13;
     QByteArray job("IN;PA;PU200,200;PD600,600;PU;");
     job=job.repeated(150);
     bool held=false;

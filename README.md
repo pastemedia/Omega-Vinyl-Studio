@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.6
+# Omega Vinyl Studio 4.7
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,23 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter control in 4.7
+
+Use **Cutting → Cutting Centre** (Ctrl+Alt+C) with an HP-GL plotter set to 40 units/mm. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
+
+- **Vinyl blade** uses the active cutter and material settings. Review blade depth and make a test cut on scrap.
+- **Pen plot** keeps travel calibration, colour selection, copies and mirroring. It omits blade offset, overcut, weed lines, weed boxes and VS/FS commands. Set pen speed and pressure on the machine. The preview starts at one pass. Use direct send or export a PLT. Pen plots bypass the vinyl job queue.
+
+### Check travel before lowering the tool
+
+![Plotter travel check](docs/plotter47.png)
+
+1. Open the preview and finish any path reordering, shared-edge changes or pass adjustments. Choose **Machine check**. Read the holder coordinates from the lower-left origin. They include compensated paths and any finishing cuts. Check physical clearance separately.
+2. **Remove the blade or pen.** Confirm the machine is idle, set the origin and check roll travel and pinch rollers. Initialisation can reset settings. Verify your machine's HP-GL behaviour on scrap first.
+3. Choose **Frame job boundary** to trace the holder limits once or **Dry run full route** to follow every point and pass. Both use absolute tool-up moves at device travel speed and return to X0 Y0. The return is an extra move outside the displayed path bounds. The check does not simulate cutting pressure or speed.
+4. Export a separate check PLT or choose **Send motion** and confirm. Wait for the machine to stop. Transfer completion only confirms bytes sent. Use the hardware stop for unexpected motion.
+5. Fit the correct tool, verify the origin and settings again, then send the production job separately. Repeat the check if you change the job.
 
 ## Workspace controls in 4.6
 
@@ -231,7 +248,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

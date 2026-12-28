@@ -50,6 +50,12 @@ void bladeCalibration(){
     });
     dialog.exec();
 }
+cutter::Profile penProfile() const{
+    auto p=profiles.current();
+    p.offset=p.overcut=0;
+    p.speed=p.force=0;
+    return p;
+}
 void cuttingCentre(){
     QDialog dialog(this);
     dialog.setWindowTitle("Cutting Centre   /   Omega Vinyl Studio");
@@ -94,6 +100,9 @@ void cuttingCentre(){
     }
     if(colours.size()!=1)colour.addItem("All visible colours",QString());
     auto *bar=new QHBoxLayout;
+    QComboBox tool;tool.setObjectName("outputTool");
+    tool.addItems({"Vinyl blade","Pen plot"});
+    bar->addWidget(&tool);
     bar->addWidget(new QLabel("OUTPUT"));bar->addWidget(&colour);
     bar->addStretch();
     bar->addWidget(new QLabel(QString("%1 × %2 mm   /   Copies %3%4").arg(widthMM.value()).arg(heightMM.value())
@@ -114,7 +123,10 @@ void cuttingCentre(){
     layout.addWidget(&report,2,0);
     QJSValue job;
     auto refresh=[&]{
-        auto p=jobProfile();
+        bool pen=tool.currentIndex()==1;
+        auto p=pen?penProfile():jobProfile();
+        for(auto *b:{presets,blade,trial})b->setEnabled(!pen);
+        run->setText(pen?"Review pen plot...":"Simulate and review...");
         bool found=false;
         for(auto port:QSerialPortInfo::availablePorts())if(port.portName()==p.port)found=true;
         device->setText(profiles.current().name+"\n"+(p.port.isEmpty()?QString("Choose port when sending"):p.port+(found?"   /   Listed":"   /   Offline"))+
@@ -122,7 +134,8 @@ void cuttingCentre(){
         settings->setText((materialName.isEmpty()?"Cutter defaults":materialName)+
             QString("\nOffset %1 mm   /   Overcut %2 mm\nSpeed %3   /   Force %4   /   Passes %5").arg(p.offset).arg(p.overcut)
             .arg(p.speed?QString::number(p.speed):"device").arg(p.force?QString::number(p.force):"device").arg(defaultPasses));
-        job=prepareArt(art,colour.currentData().toString(),heightMM.value(),false);
+        if(pen)settings->setText("Pen plot   /   One pass by default\nDevice speed and pressure. No blade compensation, overcut or weed borders.");
+        job=prepareArt(art,colour.currentData().toString(),heightMM.value(),false,0,false,0,pen);
         canvas.clear();canvas.setSceneRect(0,0,widthMM.value(),heightMM.value());
         canvas.addRect(canvas.sceneRect(),QPen(Qt::gray,0),QBrush(Qt::white));
         QString error=job.isError()?job.toString():QString();
@@ -130,7 +143,7 @@ void cuttingCentre(){
         bool review=false;
         if(error.isEmpty()){
             cutting::Plan plan(job,heightMM.value());
-            if(plan.order.isEmpty()||plan.points*defaultPasses>500000)error="Reduce passes or simplify the artwork.";
+            if(plan.order.isEmpty()||plan.points*(pen?1:defaultPasses)>500000)error="Reduce passes or simplify the artwork.";
             int duplicates=job.property("duplicates").toInt(),open=job.property("open").toInt(),shared=job.property("shared").toInt();
             cutting::SmartCut audit(plan);
             review=duplicates||open||shared||audit.affected;
@@ -152,13 +165,18 @@ void cuttingCentre(){
             "PREFLIGHT    /    Output blocked\n"+error);
         QTimer::singleShot(0,&dialog,[&]{screen.fitInView(canvas.sceneRect(),Qt::KeepAspectRatio);});
     };
+    connect(&tool,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,[&]{refresh();});
     connect(&colour,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,[&]{refresh();});
     connect(connectPort,&QPushButton::clicked,&dialog,[&]{connectionWizard();refresh();});
     connect(edit,&QPushButton::clicked,&dialog,[&]{editProfiles();refresh();});
     connect(presets,&QPushButton::clicked,&dialog,[&]{materials();refresh();});
     connect(blade,&QPushButton::clicked,&dialog,[&]{bladeCalibration();refresh();});
     connect(trial,&QPushButton::clicked,&dialog,[&]{preview(true);});
-    connect(run,&QPushButton::clicked,&dialog,[&]{showJob(job,false,colour.currentData().toString(),heightMM.value(),"job.plt");});
+    connect(run,&QPushButton::clicked,&dialog,[&]{
+        bool pen=tool.currentIndex()==1;
+        auto profile=pen?penProfile():jobProfile();
+        showJob(job,false,colour.currentData().toString(),heightMM.value(),pen?"pen.plt":"job.plt",0,false,&profile,pen);
+    });
     connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
     refresh();dialog.exec();
 }

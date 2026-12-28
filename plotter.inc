@@ -1,0 +1,44 @@
+void checkTravel(QWidget *owner,const cutting::Plan &plan,double width,int passes,cutter::Profile profile){
+    cutting::TravelCheck check(plan,width,passes);
+    if(!check.valid())return warn("Travel check blocked. Check the route, media size and pass count.");
+    QDialog dialog(owner);
+    dialog.setWindowTitle("Plotter control   /   Tool-up motion");
+    QVBoxLayout layout(&dialog);
+    auto note=[&](QString text){
+        auto *label=new QLabel(text);
+        label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setFixedWidth(470);
+        layout.addWidget(label);return label;
+    };
+    note("MACHINE CHECK     /     HP-GL     •     40 units per mm")->setStyleSheet("background:#18364d;color:white;padding:12px;font-weight:bold");
+    note(QString("%1   /   %2   /   %3 baud   /   Flow %4").arg(profile.name,profile.port.isEmpty()?"Choose port at send":profile.port)
+         .arg(profile.baud).arg(cutter::flows().at(profile.flow)));
+    auto mm=[](int v){return QString::number(v/40.,'f',3);};
+    note(QString("Holder limits from lower-left origin\nX     %1 to %2 mm\nY     %3 to %4 mm")
+         .arg(mm(check.low.x()),mm(check.high.x()),mm(check.low.y()),mm(check.high.y())))
+         ->setStyleSheet("background:#e3f3f1;color:#085c58;padding:10px;font-weight:bold");
+    QComboBox mode;
+    mode.addItems({"Frame job boundary","Dry run full route"});
+    layout.addWidget(&mode);
+    auto *detail=note({});
+    auto bytes=[&]()->const QByteArray &{return mode.currentIndex()?check.route:check.frame;};
+    auto refresh=[&]{
+        QString action=mode.currentIndex()?QString("Follow %1 points in the current sequence. Each path runs %2.").arg(check.count).arg(passes==1?QString("once"):QString("%1 times").arg(passes)):
+            QString("Trace the outer rectangle of the tool path once.");
+        detail->setText(action+" Return to X0 Y0. Device travel speed. "+QString::number(bytes().size())+" bytes.");
+    };
+    connect(&mode,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,refresh);refresh();
+    note("Remove the blade or pen first. Verify the machine is idle, the origin is set and the rollers and media have clearance. Initialisation can reset device settings. Wait for motion to finish before sending another job.")
+        ->setStyleSheet("background:#fff0da;color:#783b12;padding:10px;");
+    QDialogButtonBox bar(QDialogButtonBox::Close);
+    auto *saveFile=bar.addButton("Export check PLT...",QDialogButtonBox::ActionRole);
+    auto *send=bar.addButton("Send motion...",QDialogButtonBox::ActionRole);
+    layout.addWidget(&bar);
+    connect(&bar,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    connect(saveFile,&QPushButton::clicked,&dialog,[&]{
+        auto file=QFileDialog::getSaveFileName(&dialog,"Save tool-up check",mode.currentIndex()?"dry-run.plt":"frame.plt","Plotter (*.plt)");
+        if(!file.isEmpty()&&!save(file,bytes()))warn("Could not save travel check.");
+    });
+    connect(send,&QPushButton::clicked,&dialog,&QDialog::accept);
+    if(dialog.exec()==QDialog::Accepted)
+        transmit(bytes(),profile,false,passes,nullptr,0,false,mode.currentText());
+}

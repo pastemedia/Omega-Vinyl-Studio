@@ -46,6 +46,7 @@
     sub.addText(0,0,face,"VINYL STUDIO");
     sub.translate(QPointF(210,146)-sub.boundingRect().center());badge.addPath(sub);
     window.add(badge,"Badge");window.commit();
+    #include "plotter_tests.inc"
     auto checkCentre=[&](QString text,bool enabled){
         bool match=false,button=false;
         QTimer::singleShot(120,&window,[&]{
@@ -53,6 +54,14 @@
                 for(auto *label:dialog->findChildren<QLabel*>())if(label->text().contains(text))match=true;
                 for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()=="Simulate and review..."&&b->isEnabled()==enabled)button=true;
                 if(app.arguments().contains("--capture")&&text=="Geometry checked")dialog->grab().save("cutting-centre.png");
+                if(text=="Geometry checked"){
+                    auto *tool=dialog->findChild<QComboBox*>("outputTool");
+                    if(tool)tool->setCurrentIndex(1);
+                    bool penReady=false;
+                    for(auto *b:dialog->findChildren<QPushButton*>())
+                        if(b->text()=="Review pen plot..."&&b->isEnabled())penReady=true;
+                    button=button&&penReady;
+                }
                 dialog->reject();
             }
         });
