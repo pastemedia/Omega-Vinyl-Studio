@@ -6,6 +6,22 @@ struct PaperView:QGraphicsView {
     Sheet *sheet=nullptr;
     QTransform alignment;
     bool showCuts=true;
+    Marks handles;
+    int dragging=-1;
+    std::function<void(int,QPointF)> moved;
+    void mousePressEvent(QMouseEvent *e) override{
+        if(e->button()==Qt::LeftButton)for(int i=0;i<handles.size();++i)
+            if(QLineF(mapFromScene(handles[i]),e->pos()).length()<=12){dragging=i;return;}
+        QGraphicsView::mousePressEvent(e);
+    }
+    void mouseMoveEvent(QMouseEvent *e) override{
+        if(dragging>=0&&dragging<handles.size()&&moved){moved(dragging,mapToScene(e->pos()));return;}
+        QGraphicsView::mouseMoveEvent(e);
+    }
+    void mouseReleaseEvent(QMouseEvent *e) override{
+        if(dragging>=0){dragging=-1;return;}
+        QGraphicsView::mouseReleaseEvent(e);
+    }
     QGraphicsScene paperScene;
     PaperView(){
         setScene(&paperScene);
@@ -23,11 +39,34 @@ struct PaperView:QGraphicsView {
         p->save();
         p->setClipRect(sceneRect());
         p->setWorldTransform(alignment,true);
-        printLayer(*p,*source,*sheet);
+        if(alignment.isAffine())printLayer(*p,*source,*sheet);
+        else{
+            // Qt 5 can lose odd-even holes when painting fills under perspective.
+            // Composite the print first, then warp only the on-screen proof.
+            const auto rect=sceneRect();
+            auto size=rect.size().scaled(viewport()->size()*2,Qt::KeepAspectRatio).toSize();
+            if(!size.isEmpty()){
+                QImage proof(size,QImage::Format_ARGB32_Premultiplied);
+                proof.fill(Qt::white);
+                QPainter flat(&proof);
+                flat.scale(size.width()/rect.width(),size.height()/rect.height());
+                printLayer(flat,*source,*sheet);flat.end();
+                p->setRenderHint(QPainter::SmoothPixmapTransform);
+                p->drawImage(rect,proof);
+            }
+        }
         if(showCuts){
             p->setRenderHint(QPainter::Antialiasing);
             p->setPen(QPen(QColor("#db2671"),0));p->setBrush(Qt::NoBrush);
             p->drawPath(sheet->contour);
+        }
+        p->restore();
+        p->save();p->resetTransform();
+        for(int i=0;i<handles.size();++i){
+            auto at=mapFromScene(handles[i]);
+            QColor ink(i==4?"#ba5800":"#006b76");
+            p->setPen(QPen(ink,2));p->setBrush(Qt::NoBrush);p->drawEllipse(at,9,9);
+            p->drawText(at+QPoint(i==1||i==3?-25:14,5),QString("ABCDE").mid(i,1));
         }
         p->restore();
     }
@@ -39,8 +78,10 @@ struct Dialog:QDialog {
     Sheet sheet;
     Alignment correction;
     QComboBox page,shape;
-    QCheckBox fill{"Fill sheet"},holes{"Cut holes"},white{"Ignore white for outline"},overlay{"Show pink cut lines"},manual{"Use measured marks"};
-    QDoubleSpinBox width,gap,offset,inset,coords[6];
+    QCheckBox fill{"Fill sheet"},holes{"Cut holes"},white{"Ignore white"},overlay{"Show pink cut lines"},manual{"Use measured marks"};
+    QCheckBox four{"Four corners + check cross E"};
+    QDoubleSpinBox width,gap,offset,inset,bleed,tolerance,coords[10];
+    QWidget *extra[2];
     QSpinBox copies,batchPage;
     QPushButton save{"Export print PDF"},preview{"Preview contour cut"},reset{"Reset marks"};
     QLabel status,summary;
@@ -51,11 +92,11 @@ struct Dialog:QDialog {
 
     Dialog(QJSEngine &engine,const material::Art &art,QSizeF media,QWidget *parent,const Source *label=nullptr)
         :QDialog(parent),js(engine),original(label?*label:vectors(art)),source(original){
-        setWindowTitle("Print and contour cut   /   Omega Vinyl Studio");resize(1020,710);
+        setWindowTitle("Print and contour cut   /   Omega Vinyl Studio");resize(1100,740);
         auto *grid=new QGridLayout(this);
         grid->setColumnStretch(0,1);grid->setRowStretch(1,1);
         auto *top=new QHBoxLayout;
-        auto *load=new QPushButton("Open PNG / JPG...");
+        auto *load=new QPushButton("Open image...");
         auto *canvas=new QPushButton("Visible artwork");
         top->addWidget(load);top->addWidget(canvas);top->addStretch();top->addWidget(&overlay);
         grid->addLayout(top,0,0);grid->addWidget(&view,1,0);
@@ -66,8 +107,8 @@ struct Dialog:QDialog {
         auto *container=new QWidget;
         container->setLayout(form);
         auto *scroll=new QScrollArea;
-        scroll->setWidgetResizable(true);scroll->setWidget(container);scroll->setMinimumWidth(370);
-        grid->addWidget(scroll,0,1,3,1);
+        scroll->setWidgetResizable(true);scroll->setWidget(container);scroll->setMinimumWidth(410);
+
         auto section=[form](QString text){
             auto *label=new QLabel(text);
             label->setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:7px;");form->addRow(label);
@@ -92,21 +133,33 @@ struct Dialog:QDialog {
         copies.setRange(1,500);
         auto *row=new QHBoxLayout;row->addWidget(&copies);row->addWidget(&fill);
         form->addRow("Copies",row);
+        if(!label){
+            bleed.setRange(0,10);bleed.setSingleStep(.25);bleed.setSuffix(" mm");
+            form->addRow("Vector edge bleed",&bleed);
+        }
+        batchPage.setMinimum(1);
+        form->addRow("Cut sheet",&batchPage);
+        connect(&batchPage,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{refresh();});
         if(!source.records.isEmpty()){
             copies.setEnabled(false);fill.setEnabled(false);
-            form->addRow("Cut sheet",&batchPage);
-            save.setText("Export all pages PDF");
-            connect(&batchPage,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
-                manual.setChecked(false);refresh(true);
-            });
         }
         form->addRow(&holes,&white);
         section("02    MANUAL REGISTRATION");
-        auto *help=new QLabel("Print at 100%. Set origin at the bottom left of the sheet. Enter cross centres in mm, X right and Y up. A is beside the dot.");
+        auto *help=new QLabel("Print at 100%. Set origin at the bottom left of the sheet. Enter cross centres in mm, X right and Y up. A is beside the dot. Drag rings for rough positioning, then enter exact readings.");
         help->setWordWrap(true);help->setMaximumWidth(310);form->addRow(help);
-        form->addRow(&manual,&reset);
-        QStringList labels{"A  Top left","B  Top right","C  Bottom left"};
-        for(int i=0;i<3;i++){
+        form->addRow(&four);
+        tolerance.setRange(.05,2);tolerance.setValue(.5);tolerance.setSingleStep(.05);tolerance.setSuffix(" mm");
+        form->addRow("E tolerance",&tolerance);
+        auto *actions=new QHBoxLayout;
+        actions->addWidget(&manual);actions->addWidget(&reset);form->addRow(actions);
+        view.moved=[this](int i,QPointF pt){
+            resetting=true;
+            coords[2*i].setValue(qBound(0.,pt.x(),sheet.settings.paper.width()));
+            coords[2*i+1].setValue(qBound(0.,sheet.settings.paper.height()-pt.y(),sheet.settings.paper.height()));
+            resetting=false;updateAlignment();
+        };
+        QStringList labels{"A  Top left","B  Top right","C  Bottom left","D  Bottom right","E  Top centre"};
+        for(int i=0;i<5;i++){
             auto *pair=new QHBoxLayout;
             for(int j=0;j<2;j++){
                 auto *box=&coords[2*i+j];
@@ -114,14 +167,23 @@ struct Dialog:QDialog {
                 pair->addWidget(box);
                 connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{if(!resetting)updateAlignment();});
             }
-            form->addRow(labels[i],pair);
+            auto *line=new QWidget;
+            if(i>=3)extra[i-3]=line;
+            auto *name=new QLabel(labels[i]);name->setMinimumWidth(126);
+            pair->insertWidget(0,name);pair->setContentsMargins(0,0,0,0);
+            line->setLayout(pair);form->addRow(line);
         }
-        status.setWordWrap(true);status.setMaximumWidth(310);form->addRow(&status);
+        scroll->setMinimumWidth(qMax(410,container->minimumSizeHint().width()+30));
+        status.setWordWrap(true);
+        status.setStyleSheet("background:#19334c;color:white;padding:8px;");
+
+        status.setMaximumWidth(650);grid->addWidget(&status,3,0);
+        grid->addWidget(scroll,0,1,4,1);
         auto *bottom=new QHBoxLayout;
         auto *close=new QPushButton("Close");bottom->addWidget(close);bottom->addStretch();
         bottom->addWidget(&save);bottom->addWidget(&preview);
         preview.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:9px;");
-        grid->addLayout(bottom,3,0,1,2);
+        grid->addLayout(bottom,4,0,1,2);
         overlay.setChecked(true);
         timer.setSingleShot(true);
         connect(&timer,&QTimer::timeout,this,[this]{refresh();});
@@ -149,12 +211,16 @@ struct Dialog:QDialog {
         });
         connect(&fill,&QCheckBox::toggled,this,[this](bool on){copies.setEnabled(!on);schedule();});
         connect(&holes,&QCheckBox::toggled,this,[this]{schedule();});
+        connect(&four,&QCheckBox::toggled,this,[this]{refresh();});
+        connect(&tolerance,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
+            sheet.settings.tolerance=tolerance.value();updateAlignment();
+        });
         connect(&manual,&QCheckBox::toggled,this,[this]{updateAlignment();});
         connect(&reset,&QPushButton::clicked,this,[this]{resetMarks();});
-        connect(&page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh(true);});
+        connect(&page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
         connect(&shape,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{schedule();});
-        connect(&inset,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{refresh(true);});
-        for(auto *box:{&width,&offset,&gap})
+        connect(&inset,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{refresh();});
+        for(auto *box:{&width,&offset,&gap,&bleed})
             connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{schedule();});
         connect(&copies,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{schedule();});
         connect(&save,&QPushButton::clicked,this,[this]{
@@ -162,7 +228,7 @@ struct Dialog:QDialog {
             if(name.isEmpty())return;
             if(!name.endsWith(".pdf",Qt::CaseInsensitive))name+=".pdf";
             if(!pdf(name,source,sheet))QMessageBox::warning(this,"Export","Could not save the print PDF.");
-            else QMessageBox::information(this,"Print PDF saved","Print at actual size (100%). Keep this layout unchanged while measuring the three crosses.");
+            else QMessageBox::information(this,"Print PDF saved","Print at actual size (100%). Keep this layout unchanged while measuring each sheet separately.");
         });
         connect(&preview,&QPushButton::clicked,this,[this]{
             if(output&&correction.error.isEmpty()&&sheet.error.isEmpty())
@@ -174,14 +240,14 @@ struct Dialog:QDialog {
             shape.setItemText(0,"Studio trim");fill.setChecked(true);
             top->insertWidget(0,new QLabel("Print & Cut Studio   /   Repeat label"));
         }
-        auto *wizard=new QPushButton("Calibrate from printed marks...");
+        auto *wizard=new QPushButton("Calibration wizard...");
         top->insertWidget(top->count()-1,wizard);
         connect(wizard,&QPushButton::clicked,this,[this]{
-            refresh();
+            if(timer.isActive())refresh();
             if(!sheet.error.isEmpty()){QMessageBox::warning(this,"Calibration",sheet.error);return;}
             calibrate();
         });
-        refresh(true);
+        refresh();
     }
     void calibrate(){
         QWizard wizard(this);
@@ -193,16 +259,16 @@ struct Dialog:QDialog {
         instructions->setWordWrap(true);
         (new QVBoxLayout(first))->addWidget(instructions);wizard.addPage(first);
         auto *second=new QWizardPage;
-        second->setTitle("Enter the three measured positions");
+        second->setTitle("Enter measured positions in mm");
         auto *form=new QFormLayout(second);
-        QDoubleSpinBox pos[6];
-        for(int i=0;i<3;i++){
+        QDoubleSpinBox pos[10];
+        for(int i=0;i<sheet.marks.size();i++){
             auto *row=new QHBoxLayout;
             for(int j=2*i;j<2*i+2;j++){
-                pos[j].setRange(0,3000);pos[j].setValue(coords[j].value());
+                pos[j].setRange(coords[j].minimum(),3000);pos[j].setSpecialValueText(coords[j].specialValueText());pos[j].setValue(coords[j].value());
                 pos[j].setPrefix(j%2?"Y  ":"X  ");row->addWidget(&pos[j]);
             }
-            form->addRow(QStringList{"A   Top left (dot)","B   Top right","C   Bottom left"}.at(i),row);
+            form->addRow(QStringList{"A   Top left (dot)","B   Top right","C   Bottom left","D   Bottom right","E   Top centre"}.at(i),row);
         }
         wizard.addPage(second);
         auto *review=new QWidget;
@@ -218,57 +284,78 @@ struct Dialog:QDialog {
         int end=wizard.addPage(last);
         connect(&wizard,&QWizard::currentIdChanged,&wizard,[&](int id){
             if(id!=end)return;
-            Marks m;
-            for(int i=0;i<3;i++)m[i]={pos[i*2].value(),pos[i*2+1].value()};
+            Marks m=nominal(sheet);
+            for(int i=0;i<sheet.marks.size();i++)m[i]={pos[i*2].value(),pos[i*2+1].value()};
             auto a=align(sheet,m);
             ok->setChecked(false);ok->setEnabled(a.error.isEmpty());
             report->setText(a.error.isEmpty()?QString("X scale %1%    Y scale %2%    Rotation %3° clockwise. Only the cutting paths will change. Print a new sheet if you change the layout.")
-                .arg(a.sx*100,0,'f',2).arg(a.sy*100,0,'f',2).arg(a.angle,0,'f',2):a.error);
+                .arg(a.sx*100,0,'f',2).arg(a.sy*100,0,'f',2).arg(a.angle,0,'f',2)+verification(a):a.error);
         });
         if(wizard.exec()!=QDialog::Accepted)return;
         resetting=true;
-        for(int i=0;i<6;i++)coords[i].setValue(pos[i].value());
+        for(int i=0;i<2*sheet.marks.size();i++)coords[i].setValue(pos[i].value());
         resetting=false;manual.setChecked(true);updateAlignment();
     }
     void schedule(){timer.start(150);save.setEnabled(false);preview.setEnabled(false);}
-    void refresh(bool resetPoints=false){
+    QString verification(const Alignment &a)const{
+        return four.isChecked()?QString("  E error %1 mm / limit %2 mm.").arg(a.residual,0,'f',3).arg(tolerance.value()):QString();
+    }
+    void refresh(){
         timer.stop();
         Options o;
         o.paper=page.currentData().toSizeF();o.width=width.value();o.gap=gap.value();
         o.offset=offset.value();o.inset=inset.value();o.copies=fill.isChecked()?0:copies.value();
         o.rectangle=shape.currentIndex()==1;o.holes=holes.isChecked();
         holes.setEnabled(!o.rectangle);white.setEnabled(!photo.isNull()&&!o.rectangle);
+        o.four=four.isChecked();o.tolerance=tolerance.value();
+        bleed.setEnabled(photo.isNull());o.bleed=photo.isNull()?bleed.value():0;
+        tolerance.setEnabled(o.four);
+        for(auto *line:extra)line->setVisible(o.four);
         sheet=recordPage(source,o,batchPage.value()-1);
-        if(!source.records.isEmpty()){
+        {
             QSignalBlocker lock(batchPage);
             batchPage.setRange(1,sheet.pages);batchPage.setSuffix(QString(" of %1").arg(sheet.pages));
-            copies.setValue(sheet.copies.size());timer.stop();
+            batchPage.setEnabled(sheet.pages>1);
+            save.setText(sheet.pages>1?"Export all pages PDF":"Export print PDF");
+            if(!source.records.isEmpty()){QSignalBlocker lockCopies(copies);copies.setValue(sheet.copies.size());}
         }
         view.setSceneRect(QRectF(QPointF(),o.paper));
         view.fit();
         save.setEnabled(sheet.error.isEmpty());
         summary.setText(sheet.error.isEmpty()?QString("%1 stickers   /   %2 fit   /   %3 x %4 mm sheet. Pink lines are cut only.")
             .arg(sheet.copies.size()).arg(sheet.capacity).arg(o.paper.width()).arg(o.paper.height()):sheet.error);
-        if(resetPoints)resetMarks();else updateAlignment();
+        resetMarks();
     }
     void resetMarks(){
         resetting=true;
         auto marks=nominal(sheet);
-        for(int i=0;i<3;i++){coords[2*i].setValue(marks[i].x());coords[2*i+1].setValue(marks[i].y());}
+        for(int i=0;i<2*marks.size();++i){
+            bool blank=sheet.settings.four;
+            coords[i].setMinimum(blank?-1:0);
+            coords[i].setSpecialValueText(blank?(i%2?"Y  ?":"X  ?"):"");
+            coords[i].setValue(blank?-1:(i%2?marks[i/2].y():marks[i/2].x()));
+        }
         resetting=false;updateAlignment();
     }
     void updateAlignment(){
         auto marks=nominal(sheet);
         for(auto &box:coords)box.setEnabled(manual.isChecked());
-        if(manual.isChecked())for(int i=0;i<3;i++)marks[i]={coords[2*i].value(),coords[2*i+1].value()};
+        if(manual.isChecked())for(int i=0;i<sheet.marks.size();i++)marks[i]={coords[2*i].value(),coords[2*i+1].value()};
+        view.handles.clear();
+        if(manual.isChecked()&&sheet.error.isEmpty()){
+            view.handles=sheet.marks;
+            for(int i=0;i<marks.size();++i)if(marks[i].x()>=0&&marks[i].y()>=0)
+                view.handles[i]={marks[i].x(),sheet.settings.paper.height()-marks[i].y()};
+        }
         correction=sheet.error.isEmpty()?align(sheet,marks):Alignment{};
         view.alignment=correction.error.isEmpty()?correction.transform:QTransform();
         view.viewport()->update();
-        preview.setEnabled(!timer.isActive()&&sheet.error.isEmpty()&&correction.error.isEmpty());
+        preview.setEnabled((!four.isChecked()||manual.isChecked())&&!timer.isActive()&&sheet.error.isEmpty()&&correction.error.isEmpty());
         if(!sheet.error.isEmpty()){status.clear();return;}
+        if(four.isChecked()&&!manual.isChecked()){status.setText("Enable Use measured marks and measure this sheet to unlock contour preview.");return;}
         if(!correction.error.isEmpty()){status.setText(correction.error);return;}
-        status.setText(manual.isChecked()?QString("Scale X %1%   Y %2%   /   %3 degrees clockwise. Correction applies only to cutter output.")
-            .arg(100*correction.sx,0,'f',2).arg(100*correction.sy,0,'f',2).arg(correction.angle,0,'f',2):
+        status.setText(manual.isChecked()?QString("X %1%   Y %2%   /   %3° clockwise.")
+            .arg(100*correction.sx,0,'f',2).arg(100*correction.sy,0,'f',2).arg(correction.angle,0,'f',2)+verification(correction):
             "Nominal positions. No measured correction. Verify sheet size and alignment before sending.");
     }
 };

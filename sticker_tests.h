@@ -75,5 +75,45 @@ inline int checkStickers(QJSEngine &js,QString folder,bool capture){
     dialog.manual.setChecked(true);dialog.coords[0].setValue(200);
     if(dialog.preview.isEnabled()||!dialog.save.isEnabled())return 79;
     dialog.resetMarks();
-    return dialog.preview.isEnabled()?0:80;
+    if(!dialog.preview.isEnabled())return 80;
+    dialog.fill.setChecked(false);dialog.copies.setValue(11);dialog.bleed.setValue(1);
+    dialog.four.setChecked(true);
+    if(dialog.preview.isEnabled()||dialog.sheet.pages!=2||dialog.sheet.marks.size()!=5)return 801;
+    auto points=nominal(dialog.sheet);
+    points[3]+=QPointF(.8,.3);
+    auto fit=sticker::align(dialog.sheet,points);
+    if(!fit.error.isEmpty()||fit.transform.isAffine())return 802;
+    for(int i=0;i<4;++i){
+        auto p=fit.transform.map(dialog.sheet.marks[i]);
+        if(QLineF(p,QPointF(points[i].x(),297-points[i].y())).length()>1e-5)return 803;
+    }
+    for(int i=0;i<3;i++)dialog.view.moved(i,dialog.sheet.marks[i]);
+    dialog.view.moved(3,{points[3].x(),297-points[3].y()});
+    dialog.view.moved(4,fit.transform.map(dialog.sheet.marks[4]));
+    if(!dialog.preview.isEnabled()||dialog.correction.residual>.01)return 804;
+    QApplication::processEvents();
+    auto centre=dialog.correction.transform.map(dialog.sheet.copies.first().map(QPointF(10,45)));
+    auto proof=dialog.view.viewport()->grab().toImage();
+    auto sample=dialog.view.mapFromScene(centre)*proof.devicePixelRatio();
+    if(!proof.valid(sample)||proof.pixelColor(sample).red()<240)return 811;
+    if(capture){
+        QApplication::processEvents();
+        auto *scroll=dialog.findChild<QScrollArea*>();
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();dialog.grab().save("printcut53.png");
+    }
+    dialog.coords[8].setValue(dialog.coords[8].value()+.7);
+    if(dialog.preview.isEnabled())return 805;
+    dialog.tolerance.setValue(.8);
+    if(!dialog.preview.isEnabled())return 806;
+    dialog.batchPage.setValue(2);
+    if(dialog.coords[0].value()>=0||dialog.preview.isEnabled()||dialog.sheet.copies.size()!=3||dialog.sheet.pageIndex!=1)return 807;
+    if(!pdf(folder+"/multi.pdf",src,dialog.sheet))return 808;
+    if(!artwork::renderer().isEmpty()){
+        auto printed=artwork::render(artwork::renderer(),folder+"/multi.pdf",false,2,nullptr);
+        if(!printed.error.isEmpty()||printed.image.isNull())return 810;
+    }
+    points[3]=points[0];
+    if(sticker::align(dialog.sheet,points).error.isEmpty())return 809;
+    return 0;
 }

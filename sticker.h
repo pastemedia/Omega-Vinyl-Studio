@@ -73,16 +73,17 @@ struct Options {
     QSizeF paper{210,297};
     double width=50,gap=4,offset=2,inset=10;
     int copies=1; // zero fills the sheet
-    bool rectangle=false,holes=false;
+    bool rectangle=false,holes=false,four=false;
+    double tolerance=.5,bleed=0;
 };
-using Marks=std::array<QPointF,3>;
+using Marks=QVector<QPointF>;
 struct Sheet {
     Options settings;
     QVector<QTransform> copies;
     QPainterPath contour;
     Marks marks;
     QString error;
-    int columns=0,rows=0,capacity=0,first=0,pages=1;
+    int pageIndex=0,columns=0,rows=0,capacity=0,first=0,pages=1;
 };
 
 // Discard contours inside another ring unless the operator wants inner cuts.
@@ -106,6 +107,10 @@ inline Sheet arrange(const Source &src,const Options &o){
     if(!src.error.isEmpty()){s.error=src.error;return s;}
     double w=o.paper.width(),h=o.paper.height(),m=o.inset;
     s.marks={QPointF(m,m),QPointF(w-m,m),QPointF(m,h-m)};
+    if(o.four)s.marks<<QPointF(w-m,h-m)<<QPointF(w/2,m);
+    if(o.bleed<0||(o.bleed>0&&(src.art.isEmpty()||!src.image.isNull()||!src.records.isEmpty()))){
+        s.error="Use vector artwork for edge bleed.";return s;
+    }
     if(w<=2*(m+6)||h<=2*(m+6)||m<6||o.gap<0||o.width<=0||o.offset<0||src.bounds.isEmpty()){
         s.error="Check paper, margins and sticker dimensions.";return s;
     }
@@ -125,7 +130,7 @@ inline Sheet arrange(const Source &src,const Options &o){
         cut=QTransform::fromScale(.05,.05).map(outlines(shape,o.holes));
     }
     if(cut.isEmpty()){s.error="No contour. Try a rectangular cut.";return s;}
-    auto box=artBox.united(cut.boundingRect());
+    auto box=artBox.adjusted(-o.bleed,-o.bleed,o.bleed,o.bleed).united(cut.boundingRect());
     double border=m+6;
     double dx=box.width()+o.gap,dy=box.height()+o.gap;
     s.columns=int(std::floor((w-2*border+o.gap+1e-7)/dx));
@@ -150,15 +155,18 @@ inline Sheet arrange(const Source &src,const Options &o){
 
 // Each page uses its own centred grid, including the partial final page.
 inline Sheet recordPage(const Source &src,Options o,int page){
-    if(src.records.isEmpty())return arrange(src,o);
+    if(src.records.isEmpty()&&o.copies<=1)return arrange(src,o);
+    Options original=o;
     o.copies=1;
     auto test=arrange(src,o);
     if(!test.error.isEmpty())return test;
-    int n=src.records.size(),capacity=test.capacity;
+    int n=src.records.isEmpty()?original.copies:src.records.size(),capacity=test.capacity;
     int pages=(n+capacity-1)/capacity;
     int first=qBound(0,page,pages-1)*capacity;
     o.copies=qMin(capacity,n-first);
     auto result=arrange(src,o);
+    result.settings=original;
+    result.pageIndex=first/capacity;
     result.first=first;result.pages=pages;
     return result;
 }
@@ -190,10 +198,20 @@ inline void printLayer(QPainter &p,const Source &source,const Sheet &sheet){
     for(auto t:sheet.copies){
         p.save();
         p.setWorldTransform(t,true);
+        if(sheet.settings.bleed>0){
+            // Extend edge colours underneath the original fills, in source units.
+            for(const auto &part:source.art)
+                p.strokePath(part.path,QPen(part.colour,2*sheet.settings.bleed/t.m11(),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        }
         paintSource(p,source.records.isEmpty()?source:source.records.at(record++));
         p.restore();
     }
     p.setPen(QPen(Qt::black,.35));p.setBrush(Qt::NoBrush);p.drawPath(crosses(sheet));
+    if(sheet.pages>1){
+        QFont font=p.font();font.setPixelSize(3);p.setFont(font);
+        p.drawText(QPointF(sheet.settings.paper.width()/2-6,sheet.marks[2].y()),
+                   QString("%1 / %2").arg(sheet.pageIndex+1).arg(sheet.pages));
+    }
     p.restore();
 }
 inline bool pdf(QString filename,const Source &source,const Sheet &sheet){
@@ -210,7 +228,7 @@ inline bool pdf(QString filename,const Source &source,const Sheet &sheet){
         if(!p.isActive())return false;
         p.scale(writer.resolution()/25.4,writer.resolution()/25.4);
         for(int page=0;page<sheet.pages;++page){
-            auto current=source.records.isEmpty()?sheet:recordPage(source,sheet.settings,page);
+            auto current=sheet.pages==1?sheet:recordPage(source,sheet.settings,page);
             if(!current.error.isEmpty()||(page&&!writer.newPage()))return false;
             printLayer(p,source,current);
         }
@@ -229,11 +247,19 @@ inline Marks nominal(const Sheet &s){
 struct Alignment {
     QTransform transform;
     QString error;
-    double sx=1,sy=1,angle=0;
+    double sx=1,sy=1,angle=0,residual=0;
 };
 inline Alignment align(const Sheet &s,Marks measured){
     Alignment a;
     auto paper=s.settings.paper;
+    if(!s.error.isEmpty()||measured.size()!=s.marks.size()||measured.size()!=(s.settings.four?5:3)){
+        a.error="Incomplete registration.";return a;
+    }
+    if(s.settings.four)for(int i=0;i<5;i++)if(measured[i].x()<0||measured[i].y()<0){
+        a.error=i==4?"Measure check cross E independently to verify alignment.":
+                QString("Enter both coordinates for corner %1 on this sheet.").arg(QString("ABCD").mid(i,1));
+        return a;
+    }
     for(auto &p:measured){
         if(!std::isfinite(p.x())||!std::isfinite(p.y())||p.x()<0||p.y()<0||p.x()>paper.width()||p.y()>paper.height()){
             a.error="Registration mark outside sheet. Check the cutter origin.";return a;
@@ -250,6 +276,25 @@ inline Alignment align(const Sheet &s,Marks measured){
     }
     auto origin=measured[0]-s.marks[0].x()*x-s.marks[0].y()*y;
     a.transform=QTransform(x.x(),x.y(),y.x(),y.y(),origin.x(),origin.y());
+    if(s.settings.four){
+        // Fit A, B, D, C in perimeter order. E is never used in the fit.
+        auto oppositeX=(measured[3]-measured[2])/(s.marks[1].x()-s.marks[0].x());
+        auto oppositeY=(measured[3]-measured[1])/(s.marks[2].y()-s.marks[0].y());
+        if(QLineF(x,oppositeX).length()>.05||QLineF(y,oppositeY).length()>.05||
+           QLineF({},oppositeX).length()<.9||QLineF({},oppositeX).length()>1.1||
+           QLineF({},oppositeY).length()<.9||QLineF({},oppositeY).length()>1.1){
+            a.error="Excessive distortion. Check D and reload the sheet.";return a;
+        }
+        auto quad=[](const Marks &m){return QPolygonF()<<m[0]<<m[1]<<m[3]<<m[2];};
+        if(!QTransform::quadToQuad(quad(s.marks),quad(measured),a.transform)){
+            a.error="Cannot fit the measured corners.";return a;
+        }
+        a.residual=QLineF(a.transform.map(s.marks[4]),measured[4]).length();
+        if(!std::isfinite(a.residual)||!(a.residual<=s.settings.tolerance+1e-8)){
+            a.error=QString("E error %1 mm exceeds %2 mm. Recheck all five marks.")
+                .arg(a.residual,0,'f',3).arg(s.settings.tolerance);return a;
+        }
+    }
     if(!QRectF(QPointF(),paper).contains(a.transform.map(s.contour).boundingRect()))
         a.error="Corrected contour extends outside the paper.";
     return a;

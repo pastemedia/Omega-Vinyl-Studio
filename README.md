@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 5.2
+# Omega Vinyl Studio 5.3
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Four-corner print and cut in 5.3
+
+![Measured sticker sheet](docs/printcut53.png)
+
+1. Set artwork width, contour offset and spacing. **Vector edge bleed** extends vector colours under the original artwork by the specified distance from the artwork edge. For 0.5 mm beyond a 2 mm outline use 2.5 mm bleed. Inspect small holes and overlapping colours. For photos prepare bleed in the original image. Studio labels retain their own bleed settings.
+2. Choose **Four corners + check cross E** before exporting. Enter a total quantity to split copies across sheets or use **Fill sheet** for one full page. Print the PDF at 100%. Page numbers, registration crosses and bleed stay out of the cut paths.
+3. Select the matching **Cut sheet** and enable **Use measured marks**. Set the machine origin at the sheet’s bottom left. Measure A (dotted upper left), B (upper right), C (lower left) and D (lower right) in mm, X right and Y up. Drag rings for rough placement and enter precise coordinates from the machine.
+4. Measure E at the top centre independently. Omega fits a projective transform to A–D and blocks preview when the predicted E misses the measured E by more than the tolerance (default 0.50 mm). This checks one location. Local paper stretch and blade tracking still require a pen proof.
+5. Preview and send one sheet at a time. Changing layout or sheet resets readings. Remeasure after loading each sheet, including partial final pages. Leave four-corner mode off for older three-cross prints.
 
 ## Plotter compatibility and diagnostics in 5.2
 
@@ -325,7 +335,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 5.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 5.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -690,7 +700,7 @@ The [bundled Noto Sans Meetei Mayek font](docs/meetei-mayek.png) is distributed 
 
 1. Set usable cutter dimensions in Production. Choose **Print + contour**. Use the visible closed vector artwork as one design, or load an original PNG, JPEG or BMP up to 24 megapixels. The image option preserves colour for printing and traces a mask up to 1200 pixels on the longer side. Transparent pixels below 50% opacity are excluded. Ignore white excludes near-white pixels from the outline only.
 2. Choose A4, A3, US Letter or the current material size (up to 3000 mm per side). Set artwork width including any bitmap margins. Automatic outline combines overlapping shapes and follows separate islands individually. Enable Cut holes to include internal contours. Choose Rectangle for a single sticker around disconnected elements. Outer offset adds space outside the artwork. Check the pink preview before printing.
-3. Set spacing and copies, or Fill sheet for a centred grid up to 500 copies. Choose a mark inset that prints all three crosses. **Export print PDF** creates one page with the artwork and marks, without the pink cut lines. Print at actual size (100%) with scaling disabled. Keep this dialog open and the layout unchanged. Sheet settings and original bitmaps are temporary and are not saved in .cutproj.
+3. Set spacing and copies, or Fill sheet for a centred grid up to 500 copies. Choose a mark inset that prints all three crosses. **Export print PDF** creates one or more pages with the artwork and marks, without the pink cut lines. Print at actual size (100%) with scaling disabled. Keep this dialog open and the layout unchanged. Sheet settings and original bitmaps are temporary and are not saved in .cutproj.
 4. Align the lower-left of the paper to the cutter origin. For manual registration, locate each printed cross centre using the machine and enter its coordinates in millimetres, X right and Y up. A is top left beside the dot, B top right and C bottom left. Select **Use measured marks**. A three-point affine correction adjusts translation, rotation, scale and small skew for cutting only. With this option off, the sheet uses the nominal mark positions. This workflow does not read optical sensors.
 5. **Preview contour cut** displays the corrected toolpaths and allows PLT export or confirmed serial transfer. It uses the selected cutter profile, including blade compensation, but ignores regular copy, mirror, colour-pass and weed controls. The print and marks are never sent as cutting paths. Verify with a pen on scrap first. Check that the sheet fits the machine and that the cutter origin matches the physical paper.
 
