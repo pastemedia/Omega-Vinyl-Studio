@@ -16,6 +16,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+L | Production layout |
 | Ctrl+Alt+P | Project library |
 | Ctrl+Alt+C | Cutting Centre |
+| Ctrl+Alt+S | Sign designer |
 | Ctrl+I | Import or trace artwork |
 | Ctrl+J | Open Production |
 | Ctrl+Z / Ctrl+Y | Undo / redo |

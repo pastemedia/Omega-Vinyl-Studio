@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.0
+# Omega Vinyl Studio 2.1
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Sign designer in 2.1
+
+Choose **Design → New sign** to start lettering. **Ctrl+Alt+S** opens the sign designer for a selected closed vector shape or editable sign. With nothing selected it creates a new sign. For existing lettering from the Text tool, duplicate it first if you need the original, then use **To paths** and select one closed layer.
+
+![Interactive sign designer with layered outlines and a double frame](docs/sign-designer.png)
+
+1. Choose Shopfront, Vehicle lettering, Race number, Heritage plaque or Oval badge. The templates apply effect settings to your text or path. For a text sign, enter the wording, typeface and size.
+2. Drag the four blue corner handles for perspective. Drag the orange circles for envelope bends or enter percentages on **Shape**. Extreme settings that would fold the artwork over itself are rejected. **Reset distortion** restores a straight rectangular envelope.
+3. Use the two outline widths and the corner join to build backing layers. Extrusion X and Y sweep the outline into a solid vector backing for a 3D appearance. Set both to zero to disable extrusion.
+4. **Inline / frame** adds a narrow band inside the lettering and an optional rounded, double rail, clipped or oval border. Set inline width to zero to switch it off. Narrow details can disappear at larger insets. Check letter counters and bridges.
+5. Choose a colour for each layer on **Vinyl**. **Apply sign** keeps the whole design together. Double-click to revise the settings. The palette on the main canvas changes the face colour.
+6. Use the Cutting Centre to preview and cut each colour separately. The backings are full shapes beneath the face. Cutting all colours on one piece of vinyl can produce unwanted cuts. Use **To paths** to split the result into ordinary paths for individual editing.
+
+Projects containing editable signs require version 2.1 or later. They store both the settings and finished geometry. The saved paths can be displayed and cut without the original font. Editing the wording or font can change the geometry. Effect dimensions are in the sign's original coordinate system, before any canvas scaling or rotation. The designer accepts up to 256 text characters or 6,000 source path elements, with further limits on the generated geometry.
 
 ## Cutting Centre in 2.0
 

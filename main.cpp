@@ -33,9 +33,13 @@ static QString script(const QString &name){
 #include "export_dialog.h"
 #include "layout_dialog.h"
 #include "project_library.h"
+#include "sign_dialog.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
+    signs::Object sign;
+    bool layered() const{return type.active()||sign.active();}
+    material::Art layers() const{return sign.active()?sign.layers(brush().color()):type.layers(brush().color());}
     QUuid batch;
     bool locked=false,centreline=false;
     void lock(bool on){
@@ -48,9 +52,11 @@ struct Shape:QGraphicsPathItem {
         if(centreline){
             p->save();p->setPen(QPen(brush().color(),0));p->setBrush(Qt::NoBrush);p->drawPath(path());p->restore();return;
         }
-        if(!type.active())return QGraphicsPathItem::paint(p,option,widget);
+        if(!layered())return QGraphicsPathItem::paint(p,option,widget);
         p->save();
-        type.draw(p,brush().color());
+        if(sign.active()){
+            for(int i=0;i<sign.art.size();++i)p->fillPath(sign.art[i].path,i==sign.face?brush().color():sign.art[i].colour);
+        }else type.draw(p,brush().color());
         if(isSelected()){
             p->setPen(QPen(QColor("#167b96"),0,Qt::DashLine));p->setBrush(Qt::NoBrush);
             p->drawRect(path().boundingRect());
@@ -142,9 +148,11 @@ struct Studio:QMainWindow {
             return i->type.active()&&i->type.style.advanced();
         });
         bool hasLines=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->centreline;});
+        bool hasSigns=std::any_of(ordered.begin(),ordered.end(),[](Shape *i){return i->sign.active();});
+        hasLines=hasLines||hasSigns;
         typography=typography||hasLines;
         extended=extended||typography;
-        s<<quint32(hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
+        s<<quint32(hasSigns?0x43555407:hasLines?0x43555406:typography?0x43555405:extended?0x43555404:live?0x43555403:0x43555402)<<widthMM.value()<<heightMM.value()<<copies.value()
          <<gap.value()<<mirror.isChecked()<<weed.isChecked()<<int(items().size());
         for(auto *i:items())s<<i->path()<<i->pos()<<i->brush().color()<<i->data(0).toString()<<i->isVisible();
         for(int axis:{0,1})s<<view.guides[axis];
@@ -152,6 +160,7 @@ struct Studio:QMainWindow {
         if(extended)for(auto *i:ordered)s<<i->batch<<i->locked;
         if(typography)for(auto *i:ordered)if(i->type.active())i->type.style.writeExtras(s);
         if(hasLines)for(auto *i:ordered)s<<i->centreline;
+        if(hasSigns)for(auto *i:ordered)s<<i->sign;
         return b;
     }
     bool save(QString file,const QByteArray &b){
@@ -172,8 +181,8 @@ struct Studio:QMainWindow {
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
         quint32 magic; double a,d,g;int n,count;bool m,v;
         s>>magic>>a>>d>>n>>g>>m>>v>>count;
-        if((magic<0x43555401||magic>0x43555406)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
-        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;QUuid batch;bool locked=false,centreline=false;};
+        if((magic<0x43555401||magic>0x43555407)||count<0||count>50000||s.status()!=QDataStream::Ok)return warn("Invalid project"),false;
+        struct Object{QPainterPath p;QPointF pos;QColor c;QString name;bool show;lettering::Object type;signs::Object sign;QUuid batch;bool locked=false,centreline=false;};
         QList<Object> objects;
         for(int j=0;j<count;j++){
             Object o;s>>o.p>>o.pos>>o.c>>o.name>>o.show;
@@ -204,12 +213,16 @@ struct Studio:QMainWindow {
             s>>o.centreline;
             if(s.status()!=QDataStream::Ok||(o.centreline&&o.type.active()))return warn("Damaged centreline data"),false;
         }
+        if(magic>=0x43555407)for(auto &o:objects){
+            s>>o.sign;
+            if(s.status()!=QDataStream::Ok||(o.sign.active()&&(o.centreline||o.type.active())))return warn("Damaged sign data"),false;
+        }
         for(int axis:{0,1})view.guides[axis]=loaded[axis];
         busy=true;scene.clear();
         widthMM.setValue(a);heightMM.setValue(d);copies.setValue(n);gap.setValue(g);
         mirror.setChecked(m);weed.setChecked(v);
         for(auto &o:objects){
-            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->setPos(o.pos);i->setVisible(o.show);i->batch=o.batch;i->lock(o.locked);i->centreline=o.centreline;
+            auto *i=add(o.p,o.name,o.c,false);i->type=o.type;i->sign=o.sign;i->setPos(o.pos);i->setVisible(o.show);i->batch=o.batch;i->lock(o.locked);i->centreline=o.centreline;
         }
         busy=false;refresh();view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
         return true;
@@ -229,17 +242,18 @@ struct Studio:QMainWindow {
         p.translate(QPointF(10,10)-p.boundingRect().topLeft());
         add(p,label);commit();
     }
+    #include "sign_tools.inc"
     bool requirePaths(){
-        for(auto *i:items(true))if(i->type.active()){
-            warn("Use To paths first to convert editable lettering into separate vinyl layers.");return false;
+        for(auto *i:items(true))if(i->layered()){
+            warn("Use To paths first to convert editable lettering or signs into separate vinyl layers.");return false;
         }
         return true;
     }
     void toPaths(){
-        for(auto *i:items(true))if(i->type.active()){
-            auto layers=i->type.layers(i->brush().color());
+        for(auto *i:items(true))if(i->layered()){
+            auto layers=i->layers();
             for(const auto &part:layers){
-                auto *piece=add(part.path,"Lettering path",part.colour);
+                auto *piece=add(part.path,i->sign.active()?"Sign layer":"Lettering path",part.colour);
                 piece->batch=i->batch;piece->setPos(i->pos());piece->stackBefore(i);
             }
             delete i;
@@ -575,8 +589,8 @@ struct Studio:QMainWindow {
     exporting::Layers artworkForExport(bool selected){
         exporting::Layers layers;
         for(auto *i:items(selected))if(i->isVisible()){
-            if(i->type.active()){
-                for(auto part:i->type.layers(i->brush().color()))
+            if(i->layered()){
+                for(auto part:i->layers())
                     exporting::append(layers,i->mapToScene(part.path),part.colour,false);
             }else exporting::append(layers,i->mapToScene(i->path()),i->brush().color(),i->centreline);
         }
@@ -593,8 +607,8 @@ struct Studio:QMainWindow {
     material::Art visibleArt(bool selected=false){
         material::Art art;
         for(auto *i:items(selected))if(i->isVisible()){
-            if(i->type.active()){
-                for(auto part:i->type.layers(i->brush().color()))
+            if(i->layered()){
+                for(auto part:i->layers())
                     art.append(material::Part{i->mapToScene(part.path),part.colour});
             }else art.append(material::Part{i->mapToScene(i->path()),i->brush().color(),i->centreline});
         }
@@ -928,7 +942,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.1.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1031,7 +1045,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.0");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.1");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1040,7 +1054,11 @@ struct Studio:QMainWindow {
         view.setDragMode(QGraphicsView::RubberBandDrag);
         view.setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
         view.changed=[this]{commit();};
-        view.editLettering=[this]{editText();};
+        view.editLettering=[this]{
+            auto selection=items(true);
+            if(selection.size()==1&&selection.first()->sign.active())signDesigner();
+            else editText();
+        };
         connect(&scene,&QGraphicsScene::selectionChanged,this,[this]{if(!busy){
             QSignalBlocker block(scene);
             QSet<QUuid> ids;
@@ -1093,6 +1111,7 @@ struct Studio:QMainWindow {
             for(auto *i:items(true)){
                 auto p=t.map(i->mapToScene(i->path()));
                 if(i->type.active())i->type.transform(i->sceneTransform()*t);
+                if(i->sign.active())i->sign.transform(i->sceneTransform()*t);
                 i->setPos(0,0);i->setPath(p);
             }
             commit();
@@ -1163,7 +1182,7 @@ struct Studio:QMainWindow {
                     if(!ids.contains(i->batch))ids.insert(i->batch,QUuid::createUuid());
                     copy->batch=ids.value(i->batch);
                 }
-                copy->centreline=i->centreline;copy->type=i->type;copy->setPos(i->pos()+QPointF(5,5));
+                copy->centreline=i->centreline;copy->type=i->type;copy->sign=i->sign;copy->setPos(i->pos()+QPointF(5,5));
             }
             commit();
         },"Ctrl+D");
@@ -1574,6 +1593,7 @@ int main(int argc,char **argv){
         #include "layout_tests.inc"
         #include "project_tests.inc"
         #include "centre_tests.inc"
+        #include "sign_tests.inc"
         return 0;
     }
     desktop::Preferences startup;
