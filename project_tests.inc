@@ -1,0 +1,81 @@
+{
+    try{
+        QTemporaryDir root;
+        if(!root.isValid())return 201;
+        Studio editor;
+        editor.recovery=root.filePath("recovery.cutproj");app.processEvents();
+        QPainterPath circle;circle.addEllipse(30,20,160,160);circle.addEllipse(56,46,108,108);
+        editor.place(circle,"Badge");
+        auto firstState=editor.state();
+        auto firstPath=editor.documents.first().snapshot;
+        editor.newDocument();
+        QPainterPath panel;panel.addRoundedRect(0,0,320,100,14,14);
+        editor.place(panel,"Panel");
+        auto secondState=editor.state();
+        auto secondPath=editor.documents.last().snapshot;
+        if(firstPath==secondPath||!QFile::exists(firstPath)||!QFile::exists(secondPath))return 202;
+        Studio restored;
+        restored.recovery=editor.recovery;app.processEvents();
+        restored.recoverSessions(false);
+        if(restored.documents.size()!=1)return 203;
+        editor.sessionLock.reset(); // Simulate process termination without a clean close.
+        restored.recoverSessions(false);
+        if(restored.documents.size()!=3||restored.state()!=secondState||QFile::exists(firstPath)||QFile::exists(secondPath))return 204;
+        restored.activate(1);
+        if(restored.state()!=firstState||restored.documents[1].saved==firstState)return 205;
+        QString file=root.filePath("Badge.cutproj");
+        if(!restored.saveDocument(file)||!restored.documents[1].snapshot.isEmpty())return 206;
+        restored.place(panel,"Panel");
+        restored.undo(-1);
+        if(!restored.documents[1].snapshot.isEmpty())return 207;
+        restored.undo(1);
+        if(!restored.saveDocument(file))return 208;
+        projects::Library library(restored.libraryFile());
+        projects::Browser browser(library,&restored);
+        if(browser.gallery.count()!=1||browser.versions.count()!=2)return 209;
+        browser.versions.setCurrentRow(1);
+        auto prior=library.get(browser.selected);
+        if(prior!=firstState||!restored.openCopy(prior,"Earlier badge")||!restored.documents.last().file.isEmpty())return 210;
+        if(!restored.save(file,secondState))return 216;
+        restored.activate(1);
+        if(!restored.saveDocument(file))return 217;
+        browser.refresh();
+        if(browser.versions.count()!=4)return 218;
+        browser.versions.setCurrentRow(1);
+        if(library.get(browser.selected)!=secondState)return 219;
+        if(!restored.save(file,restored.state())||!restored.saveDocument(file))return 220;
+        browser.refresh();
+        if(browser.versions.count()!=4)return 221;
+        if(!restored.save(restored.recovery,firstState))return 222;
+        restored.recoverSessions(false);
+        if(restored.state()!=firstState||QFile::exists(restored.recovery))return 223;
+        auto png=restored.thumbnail();
+        library.put(projects::Template,"Badge",{}, {},png,prior);
+        browser.categories.setCurrentIndex(projects::Template);
+        if(browser.gallery.count()!=1||library.get(browser.selected)!=prior)return 211;
+        for(int i=0;i<12;++i)library.version(file,png,i%2?firstState:secondState);
+        browser.categories.setCurrentIndex(projects::Project);
+        if(browser.versions.count()!=10)return 212;
+        QStringList names{"Summit","Orchard","Northline","Studio 04","Marina","Aster"};
+        QStringList colours{"#145873","#c55335","#168579","#293e6a","#2475ac","#b73c60"};
+        for(int i=0;i<names.size();++i){
+            restored.newDocument();restored.widthMM.setValue(260);restored.heightMM.setValue(150);
+            QPainterPath mark;
+            if(i%2)mark.addRoundedRect(18,28,224,94,18,18);
+            else mark.addEllipse(65,10,130,130);
+            QFont face("Arial");face.setPixelSize(i%2?30:18);face.setBold(true);
+            QPainterPath text;text.addText(0,0,face,names[i].toUpper());
+            text.translate(QPointF(130,75)-text.boundingRect().center());
+            restored.add(mark.subtracted(text),"Logo",QColor(colours[i]));restored.commit();
+            library.put(projects::Artwork,i%2?"Sign":"Decal",names[i],{},restored.thumbnail(),restored.state());
+        }
+        browser.categories.setCurrentIndex(projects::Artwork);
+        browser.search.setText("marina");
+        if(browser.gallery.count()!=1||!browser.chosenTitle.contains("Marina"))return 213;
+        browser.search.clear();browser.show();app.processEvents();
+        if(app.arguments().contains("--capture"))browser.grab().save("project-library.png");
+        browser.close();
+        restored.finishSession();
+        if(QFile::exists(restored.sessionDir))return 214;
+    }catch(const QString &error){qWarning()<<error;return 215;}
+}

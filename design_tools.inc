@@ -128,7 +128,7 @@ void closeEvent(QCloseEvent *event) override{
             if(!canClose()){event->ignore();return;}
         }
         activate(original);
-        if(documents[activeTab].saved!=history[cursor])QFile::remove(recovery);
+        finishSession();
     }
     if(!qApp->arguments().contains("--test")){
         QSettings settings(desktop::folder()+"/preferences.ini",QSettings::IniFormat);

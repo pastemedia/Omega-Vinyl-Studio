@@ -1,6 +1,6 @@
 // One active scene. Inactive tabs retain the same serialized snapshots as Undo.
 struct Document {
-    QString file,title;
+    QString file,title,snapshot;
     QByteArray saved;
     QVector<QByteArray> stack;
     int index=-1;
@@ -21,7 +21,7 @@ void updateTitle(){
     QString title=doc.title+(doc.saved==history[cursor]?"":" *");
     tabs.setTabText(activeTab,title);
     tabs.setTabToolTip(activeTab,doc.file);
-    setWindowTitle(title+"    /    Omega Vinyl Studio 1.8");
+    setWindowTitle(title+"    /    Omega Vinyl Studio 1.9");
 }
 void stash(){
     if(activeTab<0)return;
@@ -56,19 +56,13 @@ void activate(int index){
     angle.setValue(0);properties();
     QSignalBlocker block(tabs);
     tabs.setCurrentIndex(index);updateTitle();
-    if(!save(recovery,history[cursor]))statusBar()->showMessage("Recovery save failed");
 }
-void remember(const QString &file){
-    QSettings settings(uiFile(),QSettings::IniFormat);
-    auto paths=settings.value("recent").toStringList();
-    paths.removeAll(file);paths.prepend(file);
-    auto key=[](const QString &f){return "icons/"+QString::fromLatin1(f.toUtf8().toBase64(QByteArray::Base64UrlEncoding));};
-    while(paths.size()>8)settings.remove(key(paths.takeLast()));
-    QImage image(144,88,QImage::Format_RGB32);image.fill(Qt::white);
+QByteArray thumbnail(){
+    QImage image(352,216,QImage::Format_RGB32);image.fill(Qt::white);
     QPainter painter(&image);painter.setRenderHint(QPainter::Antialiasing);
     auto source=scene.sceneRect();
-    auto size=source.size().scaled(QSizeF(136,80),Qt::KeepAspectRatio);
-    QRectF target(QPointF(),size);target.moveCenter(QPointF(72,44));
+    auto size=source.size().scaled(QSizeF(336,200),Qt::KeepAspectRatio);
+    QRectF target(QPointF(),size);target.moveCenter(QPointF(176,108));
     auto selected=scene.selectedItems();
     {
         QSignalBlocker block(scene);
@@ -78,6 +72,19 @@ void remember(const QString &file){
     }
     painter.end();
     QByteArray png;QBuffer data(&png);data.open(QIODevice::WriteOnly);image.save(&data,"PNG");
+    return png;
+}
+void remember(const QString &file){
+    QSettings settings(uiFile(),QSettings::IniFormat);
+    auto paths=settings.value("recent").toStringList();
+    paths.removeAll(file);paths.prepend(file);
+    auto key=[](const QString &f){return "icons/"+QString::fromLatin1(f.toUtf8().toBase64(QByteArray::Base64UrlEncoding));};
+    while(paths.size()>8)settings.remove(key(paths.takeLast()));
+    auto png=thumbnail();
+    try{
+        projects::Library library(libraryFile());
+        library.version(file,png,history[cursor]);
+    }catch(const QString &error){warn("Project library backup failed. "+error);}
     settings.setValue("recent",paths);settings.setValue(key(file),png);
 }
 void fillRecent(){
@@ -135,12 +142,30 @@ bool saveDocument(QString file={}){
     if(file.isEmpty())file=QFileDialog::getSaveFileName(this,"Save project",doc.file.isEmpty()?"design.cutproj":doc.file,"Project (*.cutproj)");
     if(file.isEmpty())return false;
     int other=openIndex(file);
-    if((other>=0&&other!=activeTab)||QFileInfo(file)==QFileInfo(recovery)){
+    const auto target=QFileInfo(file).absoluteFilePath();
+    const QStringList reserved{recovery,libraryFile(),database()};
+    if((other>=0&&other!=activeTab)||reserved.contains(target,Qt::CaseInsensitive)||
+        target.startsWith(QFileInfo(recovery).absolutePath()+"/session-",Qt::CaseInsensitive)){
         warn("Choose a different filename. This file is in use.");return false;
+    }
+    if(history[cursor].size()>64000000){warn("Project exceeds the 64 MB limit.");return false;}
+    if(QFile::exists(file)){
+        try{
+            QFile previous(file);
+            if(!previous.open(QIODevice::ReadOnly)||previous.size()>64000000)throw QString("Cannot back up the existing file.");
+            auto bytes=previous.readAll();
+            if(bytes.size()!=previous.size())throw QString("Incomplete backup.");
+            if(!bytes.isEmpty()&&bytes!=history[cursor]){
+                QDataStream header(bytes);quint32 magic=0;header>>magic;
+                if(magic<0x43555401||magic>0x43555406)throw QString("The existing file is not a recognised project.");
+                projects::Library library(libraryFile());
+                library.version(file,{},bytes);
+            }
+        }catch(const QString &error){warn(error+" Choose a new filename to preserve the original.");return false;}
     }
     if(!save(file,history[cursor])){warn("Save failed");return false;}
     doc.file=file;doc.title=QFileInfo(file).fileName();doc.saved=history[cursor];
-    remember(file);updateTitle();return true;
+    dropSnapshot(doc);remember(file);updateTitle();return true;
 }
 bool canClose(){
     commit();
@@ -154,6 +179,7 @@ void closeTab(int index){
     activate(index);
     if(!canClose())return;
     QSignalBlocker block(tabs);
+    dropSnapshot(documents[index]);
     documents.removeAt(index);tabs.removeTab(index);activeTab=-1;
     if(documents.isEmpty())newDocument();
     else activate(qMin(index,documents.size()-1));

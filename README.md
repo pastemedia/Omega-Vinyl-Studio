@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.8
+# Omega Vinyl Studio 1.9
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Project library in 1.9
+
+Open **Studio → Project library** with **Ctrl+Alt+P**. Search thumbnails by title, customer name or project path. Double-click a design to open an unsaved copy in a new tab.
+
+![Customer artwork in the project library](docs/project-library.png)
+
+- **Projects** automatically records local copies when you open or save a project. Choose a thumbnail and a timestamp, then **Restore copy**. Up to ten versions per full file path are kept, newest first. Consecutive identical saves share one version. When overwriting a file, the editor first backs up the existing contents. A version first encountered during overwrite may have a generic icon.
+- **Save template** stores the whole active tab, including guides and media settings. Reuse it from **Templates**. Use Save as to give the new project its own file.
+- **Add customer artwork** stores the active tab under a customer name. Choose a name from Production or type a new one. Names are stored as labels and remain independent of later changes in Production.
+- **Remove version** and **Remove copy** delete the selected library entry after confirmation. The original project file stays on disk. Clearing Recent projects leaves the library intact.
+
+Each tab with unsaved changes gets a separate local recovery file after committed edits, including undo and redo. After an unexpected exit, choose **Open** at startup to recover those tabs as unsaved copies, **Cancel** to defer, or **Discard** to delete those recovery files. Save recovered copies before closing. Clean tabs, undo history and zoom are excluded. Recovery also recognises the older single recovery file.
+
+Library copies are local and can include customer data. They share the same drive as the application data. For protection against drive failure, close all instances and back up **projects.sqlite** from the user's local application data folder to a secure separate drive. The Production database backup excludes this library. Keep independent copies of important project files.
 
 ## Production layout in 1.8
 
@@ -125,7 +140,7 @@ Convert editable lettering with **To paths** before editing individual contours.
 ## Workspace in 1.3
 
 - **New**, the plus button and **Open** create tabs. Ctrl+Tab moves to the next project and Ctrl+W closes the current one. Opening a file that is already loaded selects its tab. A star indicates unsaved changes. Ctrl+S opens Save As. Each tab keeps its own artwork, guides, zoom, selection and undo history. Cutter and material settings are shared.
-- Save each project to its own file. The automatic recovery file covers only the active tab. It does not restore an entire session. You will be prompted about unsaved changes when closing.
+- Save each project to its own file. Each modified tab has its own recovery copy until saved or discarded. You will be prompted about unsaved changes when closing.
 - **Studio → Recent projects** lists the last eight opened or saved files with thumbnails. **Clear recent list** removes paths and thumbnails from interface.ini without changing your project files.
 - Drag **Properties**, **Layers** or **Navigator** by their title bars to reposition or float them. Use **Toolbars** to reopen a panel or reset the layout. Click or drag in Navigator to centre the canvas. Use the zoom buttons or **Fit**. At 100%, one design millimetre corresponds to one screen pixel.
 - **View → Dark theme** changes the editor surround while keeping the design sheet white. Press F11 to enter or leave full screen.

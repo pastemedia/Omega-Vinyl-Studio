@@ -32,6 +32,7 @@ static QString script(const QString &name){
 #include "vector_edit.h"
 #include "export_dialog.h"
 #include "layout_dialog.h"
+#include "project_library.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
@@ -94,7 +95,7 @@ struct Studio:QMainWindow {
     int cursor=-1;
     bool busy=false;
     QString recovery=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/recovery.cutproj";
-    void warn(QString s){QMessageBox::warning(this,"Omega Vinyl Studio",s);}
+    void warn(QString s){if(testingUI()){qWarning()<<s;return;}QMessageBox::warning(this,"Omega Vinyl Studio",s);}
     QList<Shape*> items(bool selected=false){
         QList<Shape*> a;
         for(auto *i:scene.items(Qt::AscendingOrder))
@@ -165,7 +166,7 @@ struct Studio:QMainWindow {
         if(history.size()>50)history.removeFirst();
         cursor=history.size()-1;
         updateTitle();refresh();
-        if(!save(recovery,b))statusBar()->showMessage("Recovery save failed");
+        checkpoint();
     }
     bool restore(QByteArray b){
         QDataStream s(b);s.setVersion(QDataStream::Qt_5_13);
@@ -220,7 +221,7 @@ struct Studio:QMainWindow {
     }
     void undo(int delta){
         if(cursor+delta<0||cursor+delta>=history.size())return;
-        cursor+=delta;restore(history[cursor]);updateTitle();save(recovery,history[cursor]);
+        cursor+=delta;restore(history[cursor]);updateTitle();checkpoint();
     }
     void place(QPainterPath p,QString label){
         if(p.isEmpty())return;
@@ -909,6 +910,7 @@ struct Studio:QMainWindow {
         };
         apply();
         auto *studio=menuBar()->addMenu("&Studio");
+        studio->addAction("Project library...",this,[this]{projectLibrary();},QKeySequence("Ctrl+Alt+P"));
         studio->addAction("Production layout...",this,[this]{productionLayout();},QKeySequence("Ctrl+Alt+L"));
         studio->addAction("Export artwork...",this,[this]{exportArtwork();},QKeySequence("Ctrl+E"));
         recent=studio->addMenu("Recent projects");
@@ -925,7 +927,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -969,6 +971,7 @@ struct Studio:QMainWindow {
         }
     }
     #include "documents.inc"
+    #include "project_tools.inc"
     #include "interface.inc"
     #include "design_tools.inc"
     void artIcons(QToolBar *bar,bool dark){
@@ -1027,7 +1030,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.8");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.9");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1192,7 +1195,7 @@ struct Studio:QMainWindow {
         refresh();
         QTimer::singleShot(0,this,[this]{
             view.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
-            if(!testingUI()&&QFile::exists(recovery)&&QMessageBox::question(this,"Recovery","Reopen previous workspace?")==QMessageBox::Yes)load(recovery);
+            if(!testingUI())recoverSessions();
             if(cursor<0)commit();
         });
     }
@@ -1351,7 +1354,7 @@ int main(int argc,char **argv){
         window.undo(-1);
         if(window.state()!=original||window.items().size()!=1)return 3;
         window.scene.clear();
-        window.load(window.recovery);
+        window.load(window.documents[window.activeTab].snapshot);
         if(window.state()!=original)return 4;
         QByteArray legacy=original.left(original.size()-8);
         legacy[3]=1;
@@ -1566,6 +1569,7 @@ int main(int argc,char **argv){
         #include "trace_tests.inc"
         #include "export_tests.inc"
         #include "layout_tests.inc"
+        #include "project_tests.inc"
         return 0;
     }
     desktop::Preferences startup;
