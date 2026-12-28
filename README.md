@@ -1,6 +1,6 @@
-# Omega Vinyl Studio 5.1
+# Omega Vinyl Studio 5.2
 
-An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
+An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
 ## Running on Windows
 
@@ -9,6 +9,27 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter compatibility and diagnostics in 5.2
+
+Open **Cutting → Cutter profiles → Driver and transmission** to record a model, choose the command language and set a delay. Model names are labels. Omega does not infer command support from an adapter or model name.
+
+![Plotter protocol configuration](docs/protocol52.png)
+
+- **HP-GL** remains the default for new and existing profiles. Manual positioning and post-cut feed advance require HP-GL.
+- **DMPL mode 2** is experimental. Verify the exact dialect and units/mm with the manufacturer. Omega uses the absolute mode 2 initialisation and U/D movement syntax illustrated by the [Inkcut DMPL protocol reference](https://github.com/codelv/inkcut/blob/master/inkcut/device/protocols/dmpl.py). It uses the configured resolution and axes. Set speed and pressure at the machine. DMPL export uses .dmpl files. Import still reads HP-GL only. DMPL has no production cost attachment, manual jog or automatic advance.
+- **Command delay** spaces serial commands by 0–1000 ms. Zero uses the normal block transfer. This is a host-side pacing setting. It does not change cutting velocity, exported file contents or flow control. Long delays can add substantial transfer time.
+- The cutter queue stores validated absolute paths with the saved profile. Subsequent dispatch uses the saved language. A job cannot be rerouted between protocols. Prepare a new job to change languages.
+
+### Check a cutter before production
+
+![Plotter compatibility report](docs/diagnostics52.png)
+
+1. Choose **Cutting → Plotter diagnostics**. Refresh after plugging in the adapter. Check the port, description, USB vendor and product IDs and serial number where supplied. The selected inspection port applies to the diagnostic test preview. Use the connection wizard to save it permanently.
+2. With the machine idle and safe, choose **Check access**. This opens and closes the port without issuing plotter commands. Opening it can toggle control lines. Close other programs using the port if access fails.
+3. Review **Test commands**. Choose the square, circle, corner ladder, axis steps or diagonal cross. The nominal pattern spans 15 mm with a 5 mm inset. Remove the tool and use **Preview test → Machine check** before testing on scrap. Initialisation may reset machine settings. Use **Calibrate travel** with a pen and 120 × 120 mm of scrap for the 100 mm reference.
+4. **Save report** records local configuration, adapter details, access and encoding results. It excludes the session log. A successful report does not confirm hardware compatibility or physical motion.
+5. **Session log** shows up to 30 recent transfers, including the first 2,048 bytes reported written for each. This can include artwork coordinates. The log stays in memory and can be cleared. Inspect the cutter after any interruption before sending again.
 
 ## Roll production in 5.1
 
@@ -304,7 +325,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 5.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 5.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

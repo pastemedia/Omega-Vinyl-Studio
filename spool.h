@@ -46,7 +46,7 @@ struct Job {
             else if(started&&op.startsWith("PD")){path.lineTo(pt);down=true;}
             else throw invalid;
         }
-        if(started||path.isEmpty())throw invalid;
+        if(started||path.isEmpty()||(profile.dmpl&&profile.wire(data).isEmpty()))throw invalid;
         return path;
     }
 };

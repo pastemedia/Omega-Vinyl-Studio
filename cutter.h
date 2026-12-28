@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "driver.h"
+#include "protocol.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 
@@ -14,24 +15,39 @@ struct Profile {
     double offset=0,overcut=0,scaleX=1,scaleY=1;
     int speed=0,force=0;
     Driver driver;
+    QString model;
+    bool dmpl=false;
+    int delayMs=0;
+    QString language() const{return dmpl?"DMPL mode 2 (experimental)":"HP-GL";}
+    QByteArray wire(const QByteArray &data) const{return dmpl?dmpl2(data):data;}
+    QString outputName(QString file) const{
+        if(dmpl&&file.endsWith(".plt",Qt::CaseInsensitive)){file.chop(4);file+=".dmpl";}
+        return file;
+    }
+    QString filter() const{return dmpl?"DMPL (*.dmpl)":"Plotter (*.plt)";}
     bool valid() const{
-        return driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
+        return delayMs>=0&&delayMs<=1000&&model.size()<=60&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
             scaleX>=.9&&scaleX<=1.1&&scaleY>=.9&&scaleY<=1.1&&
             speed>=0&&speed<=100&&force>=0&&force<=100;
     }
     QVariantMap options() const{
-        return {{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
+        return {{"protocol",dmpl?"dmpl2":"hpgl"},{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
     }
     QString summary() const{
-        return QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
+        return language()+"   /   "+QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
             .arg(name).arg(offset).arg(overcut)
             .arg(speed?"VS"+QString::number(speed):"device")
             .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4)+"\n"+driver.description()+QString("   /   %1 B blocks").arg(driver.block);
     }
     static Profile fromJson(QJsonObject o){
         Profile p;
+        QString protocol=o.value("protocol").toString();
+        if(o.contains("protocol")&&protocol!="hpgl"&&protocol!="dmpl2"){p.driver.resolution=0;return p;}
+        p.dmpl=protocol=="dmpl2";
+        p.model=o["model"].toString();
+        if(o.contains("delayMs"))p.delayMs=o["delayMs"].toInt(-1);
         p.name=o["name"].toString();p.port=o["port"].toString();
         p.baud=o["baud"].toInt();p.flow=o["flow"].toInt(-1);p.timeout=o["timeout"].toInt();
         p.speed=o["speed"].toInt(-1);p.force=o["force"].toInt(-1);
@@ -49,7 +65,7 @@ struct Profile {
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
-        o["block"]=driver.block;
+        o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
         o["name"]=name;o["port"]=port;o["baud"]=baud;o["flow"]=flow;o["timeout"]=timeout;
         return o;
     }
@@ -98,7 +114,9 @@ struct Editor:QDialog {
     QComboBox profiles,port,baud,flow;
     QLineEdit name;
     QSpinBox timeout,speed,force,block;
-    QComboBox resolution;
+    QComboBox resolution,protocol;
+    QLineEdit model;
+    QSpinBox delay;
     QCheckBox swapAxes{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
     QLabel mapping;
     QDoubleSpinBox offset,overcut;
@@ -118,7 +136,8 @@ struct Editor:QDialog {
         p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();p.timeout=timeout.value();
         p.offset=offset.value();p.overcut=overcut.value();
         p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
-        p.speed=useSpeed.isChecked()?speed.value():0;p.force=useForce.isChecked()?force.value():0;
+        p.model=model.text().trimmed();p.dmpl=protocol.currentIndex()==1;p.delayMs=delay.value();
+        p.speed=!p.dmpl&&useSpeed.isChecked()?speed.value():0;p.force=!p.dmpl&&useForce.isChecked()?force.value():0;
     }
     void refresh(){
         QSignalBlocker profileSignals(profiles);
@@ -126,6 +145,7 @@ struct Editor:QDialog {
         for(auto p:draft.list)profiles.addItem(p.name);
         profiles.setCurrentIndex(draft.active);
         auto p=draft.current();
+        model.setText(p.model);protocol.setCurrentIndex(p.dmpl?1:0);delay.setValue(p.delayMs);
         name.setText(p.name);ports(p.port);
         baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);timeout.setValue(p.timeout);
         offset.setValue(p.offset);overcut.setValue(p.overcut);
@@ -136,7 +156,7 @@ struct Editor:QDialog {
         remove.setEnabled(draft.list.size()>1);copy.setEnabled(draft.list.size()<100);
     }
     explicit Editor(const Profiles &profilesIn,QWidget *owner):QDialog(owner),draft(profilesIn){
-        setWindowTitle("Cutter profiles   /   HP-GL");resize(590,560);
+        setWindowTitle("Cutter profiles   /   Plotter output");resize(620,628);
         auto *layout=new QVBoxLayout(this);
         auto *top=new QHBoxLayout;
         top->addWidget(&profiles,1);top->addWidget(&copy);top->addWidget(&remove);layout->addLayout(top);
@@ -145,8 +165,14 @@ struct Editor:QDialog {
         auto *form=new QFormLayout(general);
         auto *driverTab=new QWidget;tabs->addTab(driverTab,"Driver and transmission");
         auto *driverForm=new QFormLayout(driverTab);
+        model.setMaxLength(60);model.setPlaceholderText("Manufacturer and model (optional)");
+        driverForm->addRow("Cutter model",&model);
+        protocol.addItems({"HP-GL","DMPL mode 2 (experimental)"});
+        driverForm->addRow("Protocol",&protocol);
+        delay.setRange(0,1000);delay.setSuffix(" ms");delay.setSpecialValueText("No delay");
+        driverForm->addRow("Command delay",&delay);
         for(int n=10;n<=1000;n+=10)resolution.addItem(QString::number(n)+" units/mm",n);
-        driverForm->addRow("HP-GL resolution",&resolution);
+        driverForm->addRow("Resolution",&resolution);
         block.setToolTip("Maximum bytes per serial write. Keep flow control matched to the cutter.");block.setRange(16,1024);block.setSuffix(" bytes");block.setSingleStep(16);
         driverForm->addRow("Serial write block",&block);
         auto *axes=new QHBoxLayout;
@@ -156,9 +182,18 @@ struct Editor:QDialog {
         driverForm->addRow(&mapping);
         auto showMap=[this]{
             Driver d{resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
-            mapping.setText(d.description()+"\n10 × 5 mm from origin     "+QString::fromLatin1(d.encode("PU400,200;",20,20)));
+            bool dm=protocol.currentIndex()==1;
+            auto sample=d.encode("IN;PA;PU400,200;PU;",20,20);
+            mapping.setText(d.description()+"\n10 × 5 mm from origin     "+QString::fromLatin1(dm?dmpl2(sample):sample));
+            useSpeed.setEnabled(!dm);useForce.setEnabled(!dm);
+            if(dm){useSpeed.setChecked(false);useForce.setChecked(false);}
         };
         for(auto *box:{&reverseX,&reverseY,&swapAxes})connect(box,&QCheckBox::toggled,this,showMap);
+        connect(&protocol,QOverload<int>::of(&QComboBox::currentIndexChanged),this,showMap);
+        connect(&protocol,QOverload<int>::of(&QComboBox::activated),this,[this](int index){
+            if(name.text()=="Generic HP-GL"||name.text()=="Generic DMPL 2")
+                name.setText(index?"Generic DMPL 2":"Generic HP-GL");
+        });
         connect(&resolution,QOverload<int>::of(&QComboBox::currentIndexChanged),this,showMap);
         auto *help=new QLabel("Reversal sends negative coordinates before swapping axes. Confirm the machine accepts them. Remove the tool and check travel with a small move first.");
         help->setWordWrap(true);driverForm->addRow(help);
@@ -196,7 +231,7 @@ struct Editor:QDialog {
         form->addRow("Software blade offset",&offset);form->addRow("Closed-path overcut",&overcut);
         speed.setRange(1,100);force.setRange(1,100);
         form->addRow(&useSpeed,&speed);form->addRow(&useForce,&force);
-        auto *note=new QLabel("Match resolution and axes to the cutter. VS and FS use device-specific values. Check the manual before enabling them.");
+        auto *note=new QLabel("Check protocol, scale and axes against the machine manual. DMPL mode 2 uses device speed and force. Test with the tool removed.");
         note->setWordWrap(true);note->setStyleSheet("background:#fff2dc;color:#754010;padding:10px;");
         layout->addWidget(note);
         auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);
@@ -246,15 +281,16 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p){
 }
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
-inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256){
-    if(block<16||block>1024||bytes.isEmpty())return "Invalid transfer size.";
+inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false){
+    if(delayMs<0||delayMs>1000||block<16||block>1024||bytes.isEmpty())return "Invalid transfer size.";
     QDialog progress(parent);
     progress.setObjectName("serialTransfer");
     progress.setWindowModality(Qt::ApplicationModal);
     progress.setWindowTitle("Cutting Manager   /   "+device.portName());
     progress.setMinimumWidth(480);
     QVBoxLayout layout(&progress);
-    QLabel status("Sending HP-GL"),note("Progress tracks bytes sent. Check completion at the cutter. Pause and stop affect new data only. Use the cutter stop for buffered motion.");
+    QString language=dmpl?"DMPL 2":"HP-GL";
+    QLabel status("Sending "+language),note("Progress tracks bytes sent. Check completion at the cutter. Pause and stop affect new data only. Use the cutter stop for buffered motion.");
     note.setWordWrap(true);
     QProgressBar bar;bar.setRange(0,bytes.size());bar.setValue(0);
     bar.setFormat("%p% sent");bar.setAlignment(Qt::AlignCenter);
@@ -267,7 +303,8 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QElapsedTimer elapsed;elapsed.start();
     qint64 lastUpdate=-250;
     QEventLoop loop;
-    QTimer stall;
+    QTimer stall,pacing;
+    pacing.setSingleShot(true);pacing.setTimerType(Qt::PreciseTimer);
     stall.setSingleShot(true);stall.setInterval(seconds*1000);
     QString failure;
     qint64 queued=0,written=0;
@@ -279,16 +316,23 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     auto pump=[&]{
         if(done||queued!=written)return;
         if(written==bytes.size()){finish({});return;}
-        if(paused)return;
-        auto n=device.write(bytes.constData()+queued,qMin<qint64>(block,bytes.size()-queued));
+        if(paused||pacing.isActive())return;
+        stall.start();
+        int size=qMin(block,bytes.size()-int(queued));
+        if(delayMs){
+            int end=bytes.indexOf(dmpl?' ':';',int(queued));
+            if(end>=0)size=qMin(size,end+1-int(queued));
+        }
+        auto n=device.write(bytes.constData()+queued,size);
         if(n<=0)finish("Serial write failed: "+device.errorString());
         else queued+=n;
     };
+    QObject::connect(&pacing,&QTimer::timeout,&loop,pump);
     QObject::connect(&pause,&QPushButton::clicked,&loop,[&]{
         paused=!paused;
         pause.setText(paused?"Resume sending":"Pause sending");
         if(paused)stall.stop();
-        else{stall.start();QTimer::singleShot(0,&loop,pump);}
+        else{if(!pacing.isActive())stall.start();QTimer::singleShot(0,&loop,pump);}
     });
     QObject::connect(&stop,&QPushButton::clicked,&progress,&QDialog::reject);
     QObject::connect(&progress,&QDialog::rejected,&loop,[&]{finish("Transfer cancelled.");});
@@ -302,16 +346,19 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         auto ms=elapsed.elapsed();
         if(ms-lastUpdate>=250||written==bytes.size()){
             lastUpdate=ms;
-            status.setText(QString("HP-GL    /    %1 of %2 bytes    /    %3 s elapsed\n%4 bytes/s average    /    %5 bytes left")
+            status.setText(language+QString("    /    %1 of %2 bytes    /    %3 s elapsed\n%4 bytes/s average    /    %5 bytes left")
                 .arg(written).arg(bytes.size()).arg(ms/1000.,0,'f',1).arg(written*1000/qMax<qint64>(1,ms)).arg(bytes.size()-written));
         }
         bar.setValue(int(written));
-        QTimer::singleShot(0,&loop,pump);
+        if(delayMs&&written==queued&&written<bytes.size()&&bytes.at(int(written)-1)==(dmpl?' ':';')){
+            stall.stop();pacing.start(delayMs);
+        }else QTimer::singleShot(0,&loop,pump);
     });
     progress.show();stall.start();
     QTimer::singleShot(0,&loop,pump);
     loop.exec();
     if(!failure.isEmpty())device.clear(QSerialPort::Output);
+    recordTransfer(device.portName(),language,bytes,written,failure);
     return failure;
 }
 } // namespace cutter

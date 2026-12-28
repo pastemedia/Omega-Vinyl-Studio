@@ -6,7 +6,7 @@ int defaultPasses=1;
 cutter::Profile jobProfile() const{
     auto p=profiles.current();
     if(!materialName.isEmpty()){
-        p.speed=materialSettings.speed;p.force=materialSettings.force;
+        if(!p.dmpl){p.speed=materialSettings.speed;p.force=materialSettings.force;}
         p.offset=materialSettings.offset;p.overcut=materialSettings.overcut;
         p.name+=" / "+materialName;
     }
@@ -121,6 +121,7 @@ void calibrate(){
     profiles=next;displayProfile();
 }
 void manualPlotter(){
+    if(profiles.current().dmpl)return warn("Manual positioning requires HP-GL. Use the cutter panel in DMPL mode.");
     cutter::JogPanel panel(profiles.current(),widthMM.value(),heightMM.value(),this);
     panel.exec();
 }
@@ -130,6 +131,7 @@ void cuttingTools(){
     menu->addAction("Roll production...",this,[this]{rollProduction(jobProfile(),{});});
     menu->addAction("Manual plotter control...",this,[this]{manualPlotter();});
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
+    menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});
     menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
     menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});

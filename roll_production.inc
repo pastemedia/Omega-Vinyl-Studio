@@ -7,8 +7,9 @@ QString saveRollSet(QString folder,const QVector<spool::Job> &jobs,const QVector
     for(int i=0;i<jobs.size();++i){
         const auto &r=rows[i];
         const auto &job=jobs[i];
-        auto name=panelName(r.index,colour);
-        if(!save(dest.filePath(name),job.data))return {};
+        auto name=job.profile.outputName(panelName(r.index,colour));
+        auto payload=job.profile.wire(job.data);
+        if(payload.isEmpty()||!save(dest.filePath(name),payload))return {};
         QString price=rate?QString::number(job.width*job.height*rate/1e6,'f',2):QString();
         csv+=QString("%1,%2,%3,%4,%5,%6,%7,%8\n").arg(r.index+1).arg(name).arg(job.width).arg(job.height,0,'f',3)
             .arg(r.end,0,'f',3).arg(r.seconds,0,'f',1).arg(price,r.label).toUtf8();
@@ -92,7 +93,7 @@ void rollProduction(cutter::Profile profile,QString selected){
     form->addRow("Est. cut speed",&speed);
     QLabel assumptions("Travel 300 mm/s   /   Lift cycle 150 ms\nExcludes loading and operator time.");
     assumptions.setStyleSheet("color:#436078;padding:4px;");form->addRow(&assumptions);
-    QPushButton build("Calculate layout"),preview("Preview panel..."),exportSet("Export PLT set..."),queue("Queue run..."),close("Close");
+    QPushButton build("Calculate layout"),preview("Preview panel..."),exportSet(profile.dmpl?"Export DMPL set...":"Export PLT set..."),queue("Queue run..."),close("Close");
     build.setObjectName("planRoll");queue.setObjectName("queueRoll");
     build.setStyleSheet("background:#087870;color:white;padding:9px;font-weight:bold;");
     auto *bar=new QHBoxLayout;grid.addLayout(bar,4,0,1,2);bar->addWidget(&close);bar->addStretch();

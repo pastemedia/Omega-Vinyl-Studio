@@ -55,6 +55,19 @@ int main(int argc,char **argv){
         framed.append(travel,int(size));
     }
     if(framed!=frame)return 13;
+    QByteArray dmpl=cutter::dmpl2("IN;PA;PU40,80;PD120,160;PU;");
+    QElapsedTimer timer;timer.start();
+    if(!cutter::transfer(port,dmpl,1,nullptr,64,20,true).isEmpty()||timer.elapsed()<100)return 22;
+    int got=read(master,travel,sizeof travel);
+    if(got!=dmpl.size()||QByteArray(travel,got)!=dmpl||!cutter::commandLog().first().contains(QString::fromLatin1(dmpl)))return 23;
+    QByteArray paced("IN;PA;PU10,20;PD50,60;PU;");
+    timer.restart();
+    if(!cutter::transfer(port,paced,1,nullptr,64,25).isEmpty()||timer.elapsed()<95)return 24;
+    got=read(master,travel,sizeof travel);
+    if(got!=paced.size()||QByteArray(travel,got)!=paced)return 25;
+    for(int i=0;i<31;++i)cutter::recordTransfer(name,"HP-GL",QByteArray(3000,'X'),3000,{});
+    if(cutter::commandLog().size()!=30||cutter::commandLog().first().contains(QString(2049,'X')))return 26;
+    cutter::commandLog().clear();
     QByteArray job("IN;PA;PU200,200;PD600,600;PU;");
     job=job.repeated(150);
     bool held=false;

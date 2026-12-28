@@ -52,7 +52,7 @@ struct JogPanel:QDialog {
         pad.setEnabled(!jog.waiting&&!busy);
         ack.setVisible(jog.waiting&&!busy);
         link.setText(device.isOpen()?"Disconnect":"Open port");
-        link.setEnabled(!busy&&!profile.port.isEmpty());
+        link.setEnabled(!profile.dmpl&&!busy&&!profile.port.isEmpty());
         ready.setEnabled(!busy&&!jog.waiting&&device.isOpen());
         send.setEnabled(!busy&&device.isOpen()&&ready.isChecked()&&!bytes.isEmpty());
     }
@@ -82,7 +82,7 @@ struct JogPanel:QDialog {
         if(QMessageBox::warning(this,"Confirm movement",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
         if(!device.isOpen()||!ready.isChecked()||jog.command()!=bytes)return;
         busy=true;refresh();
-        auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block);
+        auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block,profile.delayMs);
         busy=false;
         if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry.");return;}
         jog.waiting=true;

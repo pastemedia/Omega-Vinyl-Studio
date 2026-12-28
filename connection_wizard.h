@@ -15,7 +15,7 @@ struct ConnectionWizard:QWizard {
         setWizardStyle(QWizard::ModernStyle);
         auto *setup=new QWizardPage;
         setup->setTitle("Connect a serial or USB serial cutter");
-        setup->setSubTitle("Match the settings on the cutter panel. HP-GL, 8N1. "+p.driver.description());
+        setup->setSubTitle("Match the settings on the cutter panel. 8N1. "+p.language()+"   /   "+p.driver.description());
         auto *form=new QFormLayout(setup);
         auto *rescan=new QPushButton("Refresh");
         auto *row=new QHBoxLayout;row->addWidget(&port,1);row->addWidget(rescan);

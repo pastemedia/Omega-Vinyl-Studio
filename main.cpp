@@ -575,6 +575,7 @@ struct Studio:QMainWindow {
     cutter::Profiles profiles;
     QString profileFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/cutters.json";
     QPushButton *profileButton=nullptr;
+    #include "diagnostics.inc"
     #include "cut_settings.inc"
     #include "plotter.inc"
     #include "console.inc"
@@ -618,6 +619,8 @@ struct Studio:QMainWindow {
             if(queue)queue->finish(id,spool::Failed,reason);
             warn(reason);
         };
+        const auto payload=profile.wire(bytes);
+        if(payload.isEmpty())return unavailable("The selected protocol cannot represent this job.");
         QStringList ports;
         for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
         QString port=profile.port;
@@ -629,15 +632,16 @@ struct Studio:QMainWindow {
         }else if(!ports.contains(port))return unavailable("Saved port is offline. Review the cutter profile.");
         QString message=(test?QString("Test cut"):QString("Cut job"))+" on "+port+"?\n"+
             QString("Passes per path: %1\n").arg(passes)+profile.summary()+"\n"+QString::number(profile.baud)+" baud, 8N1, flow: "+cutter::flows()[profile.flow]+
-            "\nHP-GL, sheet origin at lower left. Check media travel, blade clearance and settings. "
+            "\nSheet origin at lower left. Check media travel, blade clearance and settings. "
             "The cutter may move immediately. Use its hardware stop to halt motion.";
         if(!motion.isEmpty()||pen){
             message=(pen?"Pen plot":motion)+" on "+port+"?\n"+
-                QString("%1 baud, 8N1, flow %2. HP-GL, %3.\n").arg(profile.baud).arg(cutter::flows()[profile.flow],profile.driver.description())+
+                QString("%1 baud, 8N1, flow %2. %3, %4.\n").arg(profile.baud).arg(cutter::flows()[profile.flow],profile.language(),profile.driver.description())+
                 (pen?QString("Fit the pen and remove the blade. The tool will lower. Passes per path: %1.\n").arg(passes):
                 advance?QString("Verify the cut is finished. Remove the tool. No return to zero.\n"):QString("Remove the tool. Motion includes return to X0 Y0. No tool-down, speed or force commands.\n"))+
                 "Confirm idle machine, lower-left origin and clear media travel. Use the hardware stop to halt movement.";
         }
+        if(profile.dmpl)message+="\nExperimental DMPL mode 2. Verify the language, device speed and force before sending.";
         QMessageBox prompt(QMessageBox::Warning,pen?"Confirm pen plot":motion.isEmpty()?"Confirm physical cut":"Confirm tool-up motion",message,QMessageBox::Yes|QMessageBox::No,this);
         prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
         if(prompt.exec()!=QMessageBox::Yes)return decline();
@@ -646,12 +650,12 @@ struct Studio:QMainWindow {
         QSerialPort device;
         auto failure=cutter::openPort(device,port,profile);
         if(!failure.isEmpty())return unavailable(failure);
-        auto error=cutter::transfer(device,bytes,profile.timeout,this,profile.driver.block);
+        auto error=cutter::transfer(device,payload,profile.timeout,this,profile.driver.block,profile.delayMs,profile.dmpl);
         device.close();
         if(queue)queue->finish(id,error.isEmpty()?spool::Sent:error.contains("cancelled")?spool::Cancelled:spool::Failed,
             error.isEmpty()?QString():error+" Inspect the cutter before re-cutting.");
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
-        if(queue){
+        if(queue&&!profile.dmpl){
             QMessageBox done(QMessageBox::Information,"Transfer","Bytes sent. Wait for the machine to finish and inspect the cut.",QMessageBox::Ok,this);
             auto *feed=done.addButton("Advance vinyl...",QMessageBox::ActionRole);
             done.setDefaultButton(QMessageBox::Ok);done.exec();
@@ -734,10 +738,10 @@ struct Studio:QMainWindow {
                 [&](const material::Part &part){return part.colour.name()==colour;}))continue;
             auto result=prepareArt(sheet.art,colour,sheet.length,true,0,false,plan.stockWidth);
             if(result.isError())return fail(QString("Panel %1: ").arg(i+1)+result.toString());
-            auto name=panelName(i,colour);
-            auto bytes=jobProfile().driver.encode(cutting::Plan(result,sheet.length).output(defaultPasses),plan.stockWidth>0?plan.stockWidth:widthMM.value(),sheet.length);
+            auto name=jobProfile().outputName(panelName(i,colour));
+            auto bytes=jobProfile().wire(jobProfile().driver.encode(cutting::Plan(result,sheet.length).output(defaultPasses),plan.stockWidth>0?plan.stockWidth:widthMM.value(),sheet.length));
             if(bytes.isEmpty())return fail("Invalid path sequence or too many points. Reduce material passes.");
-            if(!save(folder.filePath(name),bytes))return fail("Cannot save PLT set.");
+            if(!save(folder.filePath(name),bytes))return fail("Cannot save plotter set.");
             manifest+=QString("%1,%2,%3,%4\n").arg(name).arg(plan.stockWidth>0?plan.stockWidth:widthMM.value(),0,'f',2).arg(sheet.length,0,'f',3).arg(sheet.label).toUtf8();
         }
         if(!save(folder.filePath("panels.csv"),manifest))return fail("Cannot save panel list.");
@@ -781,6 +785,7 @@ struct Studio:QMainWindow {
         }catch(const QString &e){warn(e);}
     }
     template<class PanelDialog> void panelActions(PanelDialog &dialog){
+        if(jobProfile().dmpl)dialog.batch.setText("Export DMPL set");
         dialog.output=[&](const material::Plan &plan,int panel,QString colour,bool batch){
             if(!batch){
                 auto &sheet=plan.sheets[panel];
@@ -788,10 +793,10 @@ struct Studio:QMainWindow {
                 showJob(result,false,QString("Panel %1   ").arg(panel+1)+colour,sheet.length,panelName(panel,colour),plan.stockWidth);
                 return;
             }
-            QString directory=QFileDialog::getExistingDirectory(&dialog,"Choose parent folder for a new PLT set");
+            QString directory=QFileDialog::getExistingDirectory(&dialog,"Choose parent folder for a new plotter set");
             if(directory.isEmpty())return;
             auto path=exportPanels(plan,colour,directory,&dialog);
-            if(!path.isEmpty())QMessageBox::information(&dialog,"PLT set saved",QDir::toNativeSeparators(path));
+            if(!path.isEmpty())QMessageBox::information(&dialog,"Plotter set saved",QDir::toNativeSeparators(path));
         };
     }
     void openLayoutPage(const material::Sheet &sheet,double width){
@@ -861,7 +866,7 @@ struct Studio:QMainWindow {
         if(reduceTravel)plan.optimize();
         int passes=(test||pen)?1:defaultPasses;
         if(plan.output(passes).isEmpty())return warn("Invalid sequence or too many points. Reduce material passes.");
-        QDialog dialog(this);dialog.setWindowTitle(pen?"Pen plot   /   HP-GL   "+chosen:calibration?"Calibration   /   100 mm square":test?"Test cut   /   "+(patternName.isEmpty()?QString("15 mm square with triangle"):patternName):"Cut preview | HP-GL   "+chosen);dialog.resize(970,650);
+        QDialog dialog(this);dialog.setWindowTitle(pen?"Pen plot   /   "+profile.language()+"   "+chosen:calibration?"Calibration   /   100 mm square":test?"Test cut   /   "+(patternName.isEmpty()?QString("15 mm square with triangle"):patternName):"Cut preview | "+profile.language()+"   "+chosen);dialog.resize(970,650);
         QVBoxLayout layout(&dialog);
 
         layout.addWidget(new QLabel(QString("%1 paths before optimisation   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
@@ -883,7 +888,7 @@ struct Studio:QMainWindow {
         auto output=[&]{return profile.driver.encode(plan.output(sim.passes.value()),width,jobHeight);};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
         auto button=[&](QString title,auto fn){connect(bar->addButton(title,QDialogButtonBox::ActionRole),&QPushButton::clicked,&dialog,[&,title,fn]{
-            if(title!="Close"&&output().isEmpty())return warn("Output blocked. A path collapses or exceeds the sheet at this resolution. Check the profile, artwork and margins.");
+            if(title!="Close"&&profile.wire(output()).isEmpty())return warn("Output blocked. A path collapses or exceeds the sheet at this resolution. Check the profile, artwork and margins.");
             fn();
         });};
         auto queuedJob=[&]{
@@ -897,12 +902,12 @@ struct Studio:QMainWindow {
             job.title=QInputDialog::getText(&dialog,"Add to cutter queue","Job name",QLineEdit::Normal,job.title,&ok).trimmed();
             if(ok&&!job.title.isEmpty())cuttingManager(&dialog,&job);
         });
-        if(!test&&!pen)button("Cost / queue",[&]{
+        if(!test&&!pen&&!profile.dmpl)button("Cost / queue",[&]{
             sim.pause();manageJobs(&dialog,width,jobHeight,"Vinyl cut "+chosen,output());
         });
-        button("Export PLT",[&]{
-            auto name=QFileDialog::getSaveFileName(&dialog,"Save HP-GL",fileName,"Plotter (*.plt)");
-            if(!name.isEmpty()&&!save(name,output()))warn("Cannot save PLT");
+        button(profile.dmpl?"Export DMPL":"Export PLT",[&]{
+            auto name=QFileDialog::getSaveFileName(&dialog,"Save "+profile.language(),profile.outputName(fileName),profile.filter());
+            if(!name.isEmpty()&&!save(name,profile.wire(output())))warn("Cannot save plotter file.");
         });
         button(pen?"Send pen plot...":"Send job...",[&]{sim.pause();dialog.accept();});
         button("Close",[&]{dialog.reject();});
@@ -911,7 +916,7 @@ struct Studio:QMainWindow {
             sim.screen.fitInView(test?QRectF(0,jobHeight-span,span,span):sim.scene.sceneRect(),Qt::KeepAspectRatio);
         });
         if(dialog.exec()==QDialog::Accepted){
-            if(output().isEmpty())return warn("Invalid device output.");
+            if(profile.wire(output()).isEmpty())return warn("Invalid device output.");
             if(pen)transmit(output(),profile,false,sim.passes.value(),nullptr,0,false,{},true);
             else if(test)transmit(output(),profile,true,sim.passes.value());
             else{auto job=queuedJob();cuttingManager(this,&job,true);}
@@ -1061,7 +1066,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 5.1.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 5.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1183,7 +1188,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   5.1");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   5.2");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1797,6 +1802,7 @@ int main(int argc,char **argv){
         #include "project_tests.inc"
         #include "centre_tests.inc"
         #include "roll_tests.inc"
+        #include "protocol_tests.inc"
         #include "sign_tests.inc"
         #include "vinyl_tests.inc"
         #include "precision_tests.inc"

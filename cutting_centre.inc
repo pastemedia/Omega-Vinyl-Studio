@@ -76,7 +76,10 @@ void cuttingCentre(){
     auto *device=detail();
     auto *connectPort=new QPushButton("Connection wizard...");
     auto *edit=new QPushButton("Cutter profiles...");
-    controls->addWidget(connectPort);controls->addWidget(edit);
+    auto *diagnose=new QPushButton("Diagnostics...");
+    auto *links=new QHBoxLayout;links->addWidget(connectPort);links->addWidget(diagnose);
+    controls->addLayout(links);controls->addWidget(edit);
+    connect(diagnose,&QPushButton::clicked,&dialog,[&]{diagnostics();});
     auto *manual=new QPushButton("Manual plotter control...");controls->addWidget(manual);
 
     heading("02    MATERIAL");
@@ -173,13 +176,14 @@ void cuttingCentre(){
     };
     auto refresh=[&]{
         bool pen=tool.currentIndex()==1;
-        auto p=outputProfile();speed.setEnabled(!pen);force.setEnabled(!pen);
+        auto p=outputProfile();speed.setEnabled(!pen&&!p.dmpl);force.setEnabled(!pen&&!p.dmpl);
+        manual->setEnabled(!p.dmpl);stage->setEnabled(!p.dmpl);
         roll->setEnabled(!pen);patterns.setEnabled(!pen);
         for(auto *b:{presets,blade,trial})b->setEnabled(!pen);
         run->setText(pen?"Review pen plot...":"Simulate and review...");
         bool found=false;
         for(auto port:QSerialPortInfo::availablePorts())if(port.portName()==p.port)found=true;
-        device->setText(profiles.current().name+"\n"+(p.port.isEmpty()?QString("Choose port when sending"):p.port+(found?"   /   Listed":"   /   Offline"))+
+        device->setText(profiles.current().name+"   /   "+p.language()+"\n"+(p.port.isEmpty()?QString("Choose port when sending"):p.port+(found?"   /   Listed":"   /   Offline"))+
             QString("\n%1 baud   /   8N1   /   Flow %2").arg(p.baud).arg(cutter::flows().at(p.flow))+"\n"+p.driver.description());
         settings->setText((materialName.isEmpty()?"Cutter defaults":materialName)+
             QString("\nOffset %1 mm   /   Overcut %2 mm\nSpeed %3   /   Force %4   /   Passes %5").arg(p.offset).arg(p.overcut)

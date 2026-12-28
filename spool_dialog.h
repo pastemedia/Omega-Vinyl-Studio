@@ -110,7 +110,7 @@ struct Manager:QDialog {
         scene.addPath(path,QPen(QColor("#007872"),0,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         fit();QTimer::singleShot(0,this,[this]{fit();});
         details.setText(QString("%1   /   %2 × %3 mm   /   Passes %4   /   %5 bytes\n%6")
-            .arg(job.title).arg(job.width).arg(job.height).arg(job.passes).arg(job.data.size()).arg(job.profile.summary()));
+            .arg(job.title).arg(job.width).arg(job.height).arg(job.passes).arg(job.profile.wire(job.data).size()).arg(job.profile.summary()));
         if(source&&state==Waiting)note.setText(QString("Full re-cut of #%1. Inspect any partial cut and reset the origin on fresh media before sending.").arg(source));
         else if(!record.value(1).toString().isEmpty())note.setText(record.value(1).toString());
         auto label=[](const cutter::Profile &p){return p.name+"   /   "+(p.port.isEmpty()?"Choose port":p.port)+"   /   "+QString::number(p.baud);};

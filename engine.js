@@ -35,6 +35,8 @@ function toolPath(points,offset,extra,budget) {
 }
 
 function testPattern(w,h,options,pattern) {
+    if(pattern===3)return prepare([[[5,h-5],[10,h-5],[10,h-10],[15,h-10],[15,h-15],[20,h-15],[20,h-20]]],w,h,1,0,false,false,40,null,options);
+    if(pattern===4)return prepare([[[5,h-5],[20,h-20]],[[5,h-20],[20,h-5]]],w,h,1,0,false,false,40,null,options);
     if(pattern===1){
         var circle=[];
         for(var i=0;i<64;i++){
