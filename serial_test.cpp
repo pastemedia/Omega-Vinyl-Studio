@@ -15,15 +15,18 @@ int main(int argc,char **argv){
     if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;
     port.close();
     {
-        profile.port=name;
+        profile.port=name;profile.allowTap=true;profile.speed=8;profile.force=15;
         profile.driver={100,16,true,false,true};
         cutter::JogPanel panel(profile,420,230,nullptr);
-        if(!cutter::openPort(panel.device,name,profile).isEmpty())return 14;
+        if(!cutter::openPort(panel.device,name,profile,true).isEmpty())return 14;
         panel.show();panel.refresh();app.processEvents();
         panel.x.setValue(10);panel.y.setValue(20);
         if(panel.send.isEnabled())return 15;
         panel.ready.setChecked(true);
         if(!panel.send.isEnabled())return 16;
+        panel.x.setValue(11);
+        if(panel.ready.isChecked()||panel.send.isEnabled())return 38;
+        panel.x.setValue(10);panel.ready.setChecked(true);
         QTimer::singleShot(50,&panel,[]{
             auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
             if(prompt)prompt->button(QMessageBox::No)->click();
@@ -41,7 +44,27 @@ int main(int argc,char **argv){
         if(moved<=0||QByteArray(motion,moved)!="PU;PA;PU-2000,1000;PU;")return 19;
         panel.ack.click();
         if(panel.jog.confirmed!=QPoint(1000,2000)||panel.send.isEnabled())return 20;
+        if(panel.tx!=moved||panel.ready.isChecked())return 31;
+        if(write(master,"OK",2)!=2||!panel.device.waitForReadyRead(500)||panel.rx!=2)return 32;
+        for(auto *b:panel.findChildren<QPushButton*>())if(b->text()=="Set work zero")b->click();
+        if(panel.zero!=panel.jog.confirmed)return 33;
+        for(int mode:{cutter::JogPanel::Lift,cutter::JogPanel::Settings,cutter::JogPanel::Tap}){
+            panel.action.setCurrentIndex(mode);
+            if(panel.send.isEnabled()||panel.map.isEnabled())return 34;
+            panel.ready.setChecked(true);
+            QTimer::singleShot(30,&panel,[]{
+                auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if(prompt)prompt->button(QMessageBox::Yes)->click();
+            });
+            panel.send.click();
+            int count=read(master,motion,sizeof motion);
+            QByteArray expected=mode==cutter::JogPanel::Lift?"PU;":mode==cutter::JogPanel::Settings?"VS8;FS15;":"PD;PU;";
+            if(count<=0||QByteArray(motion,count)!=expected||!panel.jog.waiting)return 35;
+            panel.ack.click();
+            if(panel.ready.isChecked()||panel.jog.confirmed!=panel.zero)return 36;
+        }
         panel.link.click();
+        if(!panel.zero.isNull())return 37;
         if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
     }
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
@@ -98,7 +121,10 @@ int main(int argc,char **argv){
     if(!error.contains("stalled"))return 6;
     QTimer::singleShot(20,[]{
         for(auto *widget:QApplication::topLevelWidgets())
-            if(widget->objectName()=="serialTransfer")widget->close();
+            if(widget->objectName()=="serialTransfer"){
+                QKeyEvent key(QEvent::KeyPress,Qt::Key_F12,Qt::NoModifier);
+                QApplication::sendEvent(widget,&key);
+            }
     });
     error=cutter::transfer(port,job.repeated(200),2,nullptr);
     if(!error.contains("cancelled"))return 7;

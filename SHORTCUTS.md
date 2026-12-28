@@ -1,5 +1,7 @@
 # Keyboard shortcuts
 
+During an active serial transfer, F12 stops further sending. Use the physical machine stop for buffered motion.
+
 Factory bindings are shown below. Change them under View → Customise shortcuts.
 
 | Key | Action |

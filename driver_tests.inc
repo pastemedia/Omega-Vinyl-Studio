@@ -2,11 +2,15 @@
     cutter::Editor editor(presets,nullptr);
     editor.resolution.setCurrentIndex(editor.resolution.findData(100));
     editor.block.setValue(64);editor.reverseX.setChecked(true);editor.swapAxes.setChecked(true);
-    editor.capture();
+    editor.allowTap.setChecked(true);editor.capture();
     auto file=scratch.filePath("test-driver.json");
     cutter::Profiles restored;
     if(!editor.draft.save(file)||!restored.load(file))return 631;
     auto profile=restored.current();
+    if(!profile.allowTap)return 827;
+    editor.delay.setValue(1);
+    if(editor.allowTap.isChecked()||editor.allowTap.isEnabled())return 828;
+    editor.delay.setValue(0);
     auto driver=profile.driver;
     if(driver.resolution!=100||driver.block!=64||!driver.reverseX||!driver.swapAxes||driver.reverseY)return 632;
     auto legacy=profile.json();

@@ -16,7 +16,7 @@ struct Profile {
     int speed=0,force=0;
     Driver driver;
     QString model;
-    bool dmpl=false;
+    bool dmpl=false,allowTap=false;
     int delayMs=0;
     QString language() const{return dmpl?"DMPL mode 2 (experimental)":"HP-GL";}
     QByteArray wire(const QByteArray &data) const{return dmpl?dmpl2(data):data;}
@@ -47,6 +47,7 @@ struct Profile {
         if(o.contains("protocol")&&protocol!="hpgl"&&protocol!="dmpl2"){p.driver.resolution=0;return p;}
         p.dmpl=protocol=="dmpl2";
         p.model=o["model"].toString();
+        p.allowTap=o["allowTap"].toBool(false);
         if(o.contains("delayMs"))p.delayMs=o["delayMs"].toInt(-1);
         p.name=o["name"].toString();p.port=o["port"].toString();
         p.baud=o["baud"].toInt();p.flow=o["flow"].toInt(-1);p.timeout=o["timeout"].toInt();
@@ -65,7 +66,7 @@ struct Profile {
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
-        o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
+        o["allowTap"]=allowTap;o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
         o["name"]=name;o["port"]=port;o["baud"]=baud;o["flow"]=flow;o["timeout"]=timeout;
         return o;
     }
@@ -120,6 +121,7 @@ struct Editor:QDialog {
     QCheckBox swapAxes{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
     QLabel mapping;
     QDoubleSpinBox offset,overcut;
+    QCheckBox allowTap{"Allow stationary PD / PU test (HP-GL, no delay)"};
     QCheckBox useSpeed{"Enable VS speed"},useForce{"Enable FS pressure"};
     QPushButton remove{"Delete"},copy{"Duplicate"};
 
@@ -137,6 +139,7 @@ struct Editor:QDialog {
         p.offset=offset.value();p.overcut=overcut.value();
         p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
         p.model=model.text().trimmed();p.dmpl=protocol.currentIndex()==1;p.delayMs=delay.value();
+        p.allowTap=!p.dmpl&&!p.delayMs&&allowTap.isChecked();
         p.speed=!p.dmpl&&useSpeed.isChecked()?speed.value():0;p.force=!p.dmpl&&useForce.isChecked()?force.value():0;
     }
     void refresh(){
@@ -151,6 +154,7 @@ struct Editor:QDialog {
         offset.setValue(p.offset);overcut.setValue(p.overcut);
         block.setValue(p.driver.block);resolution.setCurrentIndex(resolution.findData(p.driver.resolution));
         swapAxes.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
+        allowTap.setChecked(p.allowTap&&!p.dmpl&&!p.delayMs);
         useSpeed.setChecked(p.speed>0);speed.setEnabled(p.speed>0);speed.setValue(qMax(1,p.speed));
         useForce.setChecked(p.force>0);force.setEnabled(p.force>0);force.setValue(qMax(1,p.force));
         remove.setEnabled(draft.list.size()>1);copy.setEnabled(draft.list.size()<100);
@@ -178,6 +182,14 @@ struct Editor:QDialog {
         auto *axes=new QHBoxLayout;
         for(auto *box:{&reverseX,&reverseY,&swapAxes})axes->addWidget(box);
         driverForm->addRow("Sheet axes",axes);
+        driverForm->addRow(&allowTap);
+        auto enableTap=[this]{
+            bool available=protocol.currentIndex()==0&&!delay.value();
+            if(!available)allowTap.setChecked(false);
+            allowTap.setEnabled(available);
+        };
+        connect(&protocol,QOverload<int>::of(&QComboBox::currentIndexChanged),this,enableTap);
+        connect(&delay,QOverload<int>::of(&QSpinBox::valueChanged),this,enableTap);
         mapping.setStyleSheet("background:#e3f3f1;color:#085c58;padding:12px;font-weight:bold");
         driverForm->addRow(&mapping);
         auto showMap=[this]{
@@ -268,14 +280,14 @@ struct Editor:QDialog {
         refresh();
     }
 };
-inline QString openPort(QSerialPort &device,QString port,const Profile &p){
+inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool receive=false){
     if(port.isEmpty()||p.flow<0||p.flow>=flows().size()||!rates().contains(QString::number(p.baud)))
         return "Choose a port, supported baud rate and flow control.";
     device.setPortName(port);
     const QSerialPort::FlowControl flow[]={QSerialPort::NoFlowControl,QSerialPort::HardwareControl,QSerialPort::SoftwareControl};
     if(!device.setBaudRate(p.baud)||!device.setDataBits(QSerialPort::Data8)||
        !device.setStopBits(QSerialPort::OneStop)||!device.setParity(QSerialPort::NoParity)||
-       !device.setFlowControl(flow[p.flow])||!device.open(QIODevice::WriteOnly))
+       !device.setFlowControl(flow[p.flow])||!device.open(receive?QIODevice::ReadWrite:QIODevice::WriteOnly))
         return "Cannot open "+port+": "+device.errorString();
     return {};
 }
@@ -296,6 +308,11 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     bar.setFormat("%p% sent");bar.setAlignment(Qt::AlignCenter);
     status.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:10px;");
     QPushButton pause("Pause sending"),stop("Stop sending");
+    stop.setObjectName("stopTransfer");stop.setText("Stop sending   F12");
+    auto *abortKey=new QShortcut(QKeySequence(Qt::Key_F12),&progress);
+    abortKey->setAutoRepeat(false);
+    QObject::connect(abortKey,&QShortcut::activated,&progress,&QDialog::reject);
+    stop.setStyleSheet("background:#ae2938;color:white;font-weight:bold;padding:8px;");
     pause.setObjectName("pauseTransfer");pause.setAutoDefault(false);stop.setAutoDefault(false);
     QHBoxLayout controls;controls.addStretch();controls.addWidget(&pause);controls.addWidget(&stop);
     layout.addWidget(&status);layout.addWidget(&bar);layout.addWidget(&note);layout.addLayout(&controls);

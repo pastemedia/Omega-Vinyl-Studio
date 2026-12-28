@@ -18,5 +18,25 @@
         if(b->text()=="Feed  +Y"||b->text()=="Right  +X")b->click();
     if(panel.send.isEnabled()||panel.link.isEnabled()||panel.jog.command()!="PU;PA;PU400,400;PU;")return 626;
     if(app.arguments().contains("--capture"))panel.grab().save("jog48.png");
+    QMouseEvent click(QEvent::MouseButtonPress,panel.map.bed().center(),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(&panel.map,&click);
+    if(panel.jog.target!=QPoint(8400,4600))return 829;
+    panel.map.stage({9600,4800});
+    if(panel.command()!="PU;PA;PU9600,4800;PU;")return 820;
+    if(app.arguments().contains("--capture"))panel.grab().save("control54.png");
+    panel.action.setCurrentIndex(cutter::JogPanel::Tap);
+    if(!panel.command().isEmpty()||panel.pad.isEnabled()||panel.map.isEnabled())return 821;
+    panel.action.setCurrentIndex(cutter::JogPanel::Lift);
+    if(panel.command()!="PU;"||!panel.jog.target.isNull())return 822;
+    panel.action.setCurrentIndex(cutter::JogPanel::Settings);
+    panel.speed.setValue(15);
+    if(panel.command()!="VS15;FS32;"||panel.send.isEnabled())return 823;
+    panel.profile.allowTap=true;
+    panel.action.setCurrentIndex(cutter::JogPanel::Tap);
+    if(panel.command()!="PD;PU;")return 824;
+    panel.profile.delayMs=10;
+    if(!panel.command().isEmpty())return 825;
+    panel.profile.dmpl=true;panel.action.setCurrentIndex(cutter::JogPanel::Lift);
+    if(!panel.command().isEmpty())return 826;
     panel.reject();
 }

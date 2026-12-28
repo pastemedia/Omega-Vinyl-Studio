@@ -1,0 +1,46 @@
+#pragma once
+#include <QtWidgets>
+
+namespace cutter {
+// Display only operator-confirmed positions. Clicking proposes an absolute move.
+struct TravelMap:QWidget {
+    QPoint limit,current,target,zero;
+    std::function<void(QPoint)> stage;
+    QRectF bed() const{
+        QRectF area=rect().adjusted(22,20,-22,-20);
+        if(limit.x()<=0||limit.y()<=0||area.isEmpty())return {};
+        auto size=QSizeF(limit.x(),limit.y()).scaled(area.size(),Qt::KeepAspectRatio);
+        QRectF box({},size);box.moveCenter(area.center());return box;
+    }
+    QPointF screen(QPoint pt) const{
+        auto b=bed();
+        return b.bottomLeft()+QPointF(b.width()*pt.x()/limit.x(),-b.height()*pt.y()/limit.y());
+    }
+    void mousePressEvent(QMouseEvent *e) override{
+        auto b=bed();
+        if(e->button()!=Qt::LeftButton||b.width()<1||b.height()<1||!b.contains(e->pos())||!stage)return;
+        auto delta=e->localPos()-b.bottomLeft();
+        stage({qRound(delta.x()/b.width()*limit.x()),qRound(-delta.y()/b.height()*limit.y())});
+    }
+    void paintEvent(QPaintEvent *) override{
+        QPainter p(this);
+        p.fillRect(rect(),QColor("#e4ebf1"));
+        auto b=bed();if(b.isEmpty())return;
+        p.fillRect(b,Qt::white);p.setPen(QColor("#d7e1eb"));
+        for(int i=1;i<10;++i){
+            auto d=b.width()*i/10,h=b.height()*i/10;
+            p.drawLine(b.topLeft()+QPointF(d,0),b.bottomLeft()+QPointF(d,0));
+            p.drawLine(b.topLeft()+QPointF(0,h),b.topRight()+QPointF(0,h));
+        }
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QColor("#627b91"));p.drawRect(b);
+        auto a=screen(current),t=screen(target);
+        p.setPen(QPen(QColor("#546e86"),2,Qt::DashLine));p.drawLine(a,t);
+        p.setPen(Qt::NoPen);p.setBrush(QColor("#087870"));p.drawEllipse(a,6,6);
+        p.setBrush(Qt::NoBrush);p.setPen(QPen(QColor("#18364d"),2));
+        p.drawRect(QRectF(screen(zero)-QPointF(9,9),QSizeF(18,18)));
+        p.setPen(QPen(QColor("#c45a0c"),2));p.drawEllipse(t,8,8);
+        p.drawLine(t-QPointF(12,0),t+QPointF(12,0));p.drawLine(t-QPointF(0,12),t+QPointF(0,12));
+    }
+};
+}
