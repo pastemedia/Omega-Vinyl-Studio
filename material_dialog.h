@@ -20,10 +20,12 @@ struct Dialog : QDialog {
     double feed=0;
     QPushButton costing{"Cost selected pass"};
 
-    Dialog(Art artwork,Settings initial,double minimumMargin,QWidget *parent)
-        :QDialog(parent),source(artwork),settings(initial){
+#include "remnants.inc"
+    QLabel *info;
+    Dialog(Art artwork,Settings initial,double minimumMargin,QWidget *parent,QString file={})
+        :QDialog(parent),source(artwork),settings(initial),stockFile(file),roll(initial){
         setWindowTitle("Material optimization   /   Omega Vinyl Studio");
-        resize(990,640);
+        resize(1040,660);
         auto *grid=new QGridLayout(this);
         grid->setColumnStretch(0,1);grid->setRowStretch(1,1);
         grid->addWidget(&panel,0,0);grid->addWidget(&colour,0,1);
@@ -33,11 +35,20 @@ struct Dialog : QDialog {
         grid->addWidget(&view,1,0);grid->addWidget(&detail,2,0);
         auto *form=new QFormLayout;
         grid->addLayout(form,1,1,2,1);
-        auto *info=new QLabel(QString("Material   %1 x %2 mm%3").arg(initial.width).arg(initial.height)
-            .arg(initial.mirror?"   /   mirrored":""));
+        info=new QLabel;
+        stock.setMinimumWidth(170);stock.setMaximumWidth(300);
+        reloadStock();
+        form->addRow("Stock",&stock);
+        auto *actions=new QHBoxLayout;
+        actions->addWidget(&addStock);actions->addWidget(&removeStock);
+        form->addRow(actions);
+        addStock.setEnabled(!file.isEmpty());
+        connect(&stock,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{if(stock.currentIndex()>0)mode.setCurrentIndex(Contours);calculate();});
+        connect(&addStock,&QPushButton::clicked,this,[this]{saveStock();});
+        connect(&removeStock,&QPushButton::clicked,this,[this]{forgetStock();});
         info->setStyleSheet("color:#096e70;font-weight:bold;padding:6px;");
         form->addRow(info);
-        mode.addItems({"Grouped copies","Nest separate objects","Tile large design"});
+        mode.addItems({"Grouped copies","Nest separate objects","Tile large design","Contour nesting"});
         form->addRow("Layout",&mode);
         copies.setRange(1,500);copies.setValue(initial.copies);form->addRow("Copies",&copies);
         for(auto *box:{&margin,&overlap,&gap}){
@@ -53,7 +64,7 @@ struct Dialog : QDialog {
         hint.setStyleSheet("background:#e6eef6;padding:8px;");form->addRow(&hint);
         totals.setStyleSheet("background:#19334c;color:white;padding:12px;font-weight:bold;");
         form->addRow(&totals);
-        form->addRow(new QLabel("Estimates use rectangular footprints.\nActual weeding scrap will vary."));
+
         auto *bar=new QHBoxLayout;
         auto *close=new QPushButton("Close");
         bar->addStretch();bar->addWidget(close);bar->addWidget(&costing);bar->addWidget(&batch);bar->addWidget(&preview);
@@ -88,12 +99,22 @@ struct Dialog : QDialog {
         settings.mode=static_cast<Mode>(mode.currentIndex());
         settings.margin=margin.value();settings.copies=copies.value();
         settings.gap=gap.value();settings.overlap=overlap.value();settings.rotate=rotate.isChecked();
+        bool offcut=stock.currentIndex()>0;
+        removeStock.setEnabled(offcut);
+        auto size=offcut?stock.currentData().toSizeF():QSizeF(roll.width,roll.height);
+        settings.width=size.width();settings.height=size.height();
+        info->setText(QString("%1 x %2 mm%3").arg(settings.width).arg(settings.height).arg(settings.mirror?"   /   mirrored":""));
         bool tile=settings.mode==Tiles;
+        rotate.setText(settings.mode==Contours?"Allow 90 / 180 / 270 degrees":"Allow 90 degree rotation");
         overlap.setEnabled(tile);gap.setEnabled(!tile);rotate.setEnabled(!tile);
-        hint.setText(tile?"Rows start at the top left. X and Y give the panel origin on the full design. Empty panels are skipped. Overlap repeats artwork.":
+        hint.setText(settings.mode==Contours?"Pieces move independently. Holes may hold other pieces. Use grouped copies for registered layers.":tile?"Rows start at the top left. X and Y give the panel origin on the full design. Empty panels are skipped. Overlap repeats artwork.":
             settings.mode==Objects?"Each object moves independently. Use grouped copies for logos, layered colours, text or cutouts that must stay together.":
             "Keeps all visible objects together. Copies wrap across rows and additional sheets as needed.");
         plan=make(source,settings);
+        if(offcut&&settings.width>roll.width)plan.error="Offcut exceeds the configured cutter width.";
+        else if(offcut&&settings.mode!=Contours)plan.error="Choose Contour nesting to use a saved offcut.";
+        else if(offcut&&plan.sheets.size()>1)plan.error="This layout needs more than one offcut. Reduce copies or select larger stock.";
+        if(!plan.error.isEmpty())plan.sheets.clear();
         QSignalBlocker guard(panel);panel.clear();
         int id=0;
         for(const auto &s:plan.sheets)panel.addItem(QString("%1 / %2    %3").arg(++id).arg(plan.sheets.size()).arg(s.label));
@@ -111,7 +132,16 @@ struct Dialog : QDialog {
         for(const auto &sheet:plan.sheets){
             if(!std::any_of(sheet.art.begin(),sheet.art.end(),included))continue;
             length+=sheet.length;count++;
-            if(settings.mode==Objects){
+            if(settings.mode==Contours){
+                // Estimate filled area from the actual paths, including compound holes.
+                QImage image(512,512,QImage::Format_Grayscale8);image.fill(0);
+                QPainter painter(&image);
+                painter.scale(512/settings.width,512/sheet.length);
+                for(auto &part:sheet.art)if(included(part)&&!part.stroke)painter.fillPath(part.path,Qt::white);
+                painter.end();
+                int filled=std::count_if(image.constBits(),image.constBits()+512*512,[](uchar value){return value!=0;});
+                footprint+=settings.width*sheet.length*filled/(512.*512);
+            }else if(settings.mode==Objects){
                 for(int i=0;i<sheet.art.size();++i)if(included(sheet.art[i]))
                     footprint+=sheet.boxes[i].width()*sheet.boxes[i].height();
             }else{
@@ -123,9 +153,16 @@ struct Dialog : QDialog {
         totals.setText(QString("Selected pass  /  %1 panels\n%2 mm roll length\n%3 sq m vinyl\n%4% outside footprints\n%5 rotations in full layout")
             .arg(count).arg(length,0,'f',2).arg(area/1e6,0,'f',4)
             .arg(area?qMax(0.,100*(1-footprint/area)):0,0,'f',1).arg(plan.rotations));
+        if(settings.mode==Contours){
+            double saved=plan.baseline-plan.length();
+            totals.setText(QString("Pass     %1 mm  /  Panels %2\nEstimated fill     %3%  /  %4 m² stock\n%5     /     Rotations %6\nSaved vs rows     %7 mm  (%8%)")
+                .arg(length,0,'f',2).arg(count).arg(area?100*footprint/area:0,0,'f',1).arg(area/1e6,0,'f',4)
+                .arg(plan.shelfFallback?"Row layout":"Contour layout").arg(plan.rotations)
+                .arg(saved,0,'f',2).arg(plan.baseline?100*saved/plan.baseline:0,0,'f',1));
+        }
         scene.setSceneRect(0,0,settings.width,s.length);
         scene.addRect(scene.sceneRect(),QPen(Qt::gray,0),QBrush(Qt::white));
-        for(auto box:s.boxes)scene.addRect(box,QPen(QColor("#7291ae"),0,Qt::DashLine));
+        if(settings.mode!=Contours)for(auto box:s.boxes)scene.addRect(box,QPen(QColor("#7291ae"),0,Qt::DashLine));
         bool visible=false;
         for(const auto &part:s.art){
             bool enabled=included(part);
@@ -135,6 +172,9 @@ struct Dialog : QDialog {
         }
         detail.setText(QString("%1 x %2 mm   |   %3").arg(settings.width).arg(s.length,0,'f',2)
             .arg(visible?"Dashed boxes show spacing only":"No paths in this colour on this panel"));
+        if(settings.mode==Contours&&visible)
+            detail.setText(QString("Panel %1 x %2 mm    /    Unused tail %3 mm    /    Savings cover the full layout")
+                .arg(settings.width).arg(s.length).arg(settings.height-s.length,0,'f',2));
         preview.setEnabled(visible);batch.setEnabled(count>0);
         QTimer::singleShot(0,this,[this]{fit();});
     }

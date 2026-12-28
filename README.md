@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.4
+# Omega Vinyl Studio 2.5
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Contour nesting and offcuts in 2.5
+
+Open **Production → Optimize / tile** and choose **Contour nesting**. Use separate objects that can move independently. Choose **Grouped copies** instead for registered layers, loose lettering or separate cutouts that need to stay together.
+
+![Eight interlocked pieces on a saved offcut](docs/nesting.png)
+
+1. Set **Copies**, **Edge margin** and **Spacing** in millimetres. Allow quarter turns to try 0°, 90°, 180° and 270°. Disable rotation for directional material. A piece can fit inside another object's hole, so check the weeding order.
+2. To use leftover vinyl, choose **Save offcut**, name the material and enter the measured usable rectangular width and length. The suggested length uses the unused tail of a single panel when available. Leave room for rollers and loading. Saved pieces are available locally under **Stock**. A job must fit one saved piece within the configured cutter width. Choose **Current material** to resume roll planning.
+3. Review the panel and colour. Estimated fill samples the filled artwork on the selected pass, excluding centrelines. Stock area and costing use the selected width and feed length. Savings compare total feed for the full layout against rectangular nesting with the same settings. In the example above, eight pieces use 184.3 mm instead of 279 mm.
+4. Preview or export the PLT set. The original vector geometry is preserved through placement. Normal weed settings apply. After cutting, **Remove** the consumed offcut from the library and save any measured remainder separately. Preview and export leave the stock list unchanged.
+
+Contour mode supports up to 200 pieces including copies. A conservative grid tests occupied space, reserving clearance around each shape. Open paths and centrelines reserve their rectangles. The optimizer keeps the row layout when the contour search reaches its work limit or fails to improve feed or sheet count without worsening the other. Check the preview and allow for blade offset, calibration and weeding when choosing spacing.
 
 ## Vector cleanup in 2.4
 
@@ -320,10 +333,11 @@ Set the usable roll width and maximum sheet length in Production. Open **Optimiz
 |---|---|
 | Grouped copies | Keeps all visible artwork together, including relative positions across vinyl colours. Repeats wrap onto additional rows and sheets. |
 | Nest separate objects | Each object is an independent piece. Use only for items that can move apart. A separate inner cutout, letter or colour layer can move away from its parent. |
+| Contour nesting | Fits independent shapes into unused spaces and accepts saved rectangular offcuts. See the v2.5 guide above. |
 | Tile large design | Splits a design across the usable panel width and length after margins. X and Y in the panel list are measured from the top left of the full design after mirroring. Set overlap to repeat strips along seams. Closed shapes are clipped at seams. Open strokes are trimmed without closing them. Crossing curves are flattened. |
 
 - The optimizer compares rectangular shelf layouts with and without quarter turns. Disable rotation for directional vinyl. This is a heuristic, with no guarantee of globally optimal packing. Keep sufficient spacing for the tool and weeding. Edge margins reserve space for active blade offset and weed border. One weed border surrounds each panel when enabled.
-- The length estimate adds the used feed of each sheet in the selected pass, including margins. Vinyl area uses full roll width. Estimated waste is the share outside allocated rectangles. Grouped designs include internal gaps and holes in their footprint. For tiles, overlap and blank space within each allocated panel count as used. Allow extra material for machine loading and test cuts.
+- The length estimate adds the used feed of each sheet in the selected pass, including margins. Vinyl area uses full roll width. For rectangular layouts, estimated waste is the share outside allocated rectangles. Grouped designs include internal gaps and holes in their footprint. For tiles, overlap and blank space within each allocated panel count as used. Allow extra material for machine loading and test cuts.
 - Select a colour and panel, then **Preview selected panel** to simulate, export or send it once. **Export PLT set** writes numbered files and panels.csv in a new folder without sending to hardware. Panels with no matching colour are skipped, keeping numbering consistent across passes. Keep the layout unchanged across colours. Check the assembly positions and test with a pen first.
 - Limits include 500 copies, 2,000 nested pieces, 500 tile panels and 500,000 source nodes across copies. Split larger jobs.
 
@@ -383,7 +397,7 @@ Open **Cutter** in the production panel. Duplicate the generic profile, give the
 - Pen draws lines and cubic curves. Nodes moves endpoints or handles. Set sizes in mm. Subtract cuts later objects from the earliest selected object.
 - Import reads basic SVG paths at 96 dpi and traces monochrome or multicolour PNG, BMP or JPEG artwork. SVG text should be outlined first. Default image width is 100 mm. Check geometry before production.
 - Mirror, horizontal copies and individual 3 mm weeding boxes are applied to the output only. Closed contours sort by absolute area for simple nested shapes. Identical point sequences are filtered after quantization. Open contours are allowed.
-- Local recovery and up to 50 history states. Save important work separately. No optical scanning, irregular contour nesting or vendor-specific protocols yet.
+- Local recovery and up to 50 history states. Save important work separately. No optical scanning or vendor-specific protocols yet.
 
 ## Build
 

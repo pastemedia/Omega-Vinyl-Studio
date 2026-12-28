@@ -624,7 +624,7 @@ struct Studio:QMainWindow {
         }
         return art;
     }
-    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false){
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0){
         QVariantList input,enabled;
         for(const auto &part:art){
             for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
@@ -637,7 +637,7 @@ struct Studio:QMainWindow {
         auto opts=jobProfile().options();
         opts["lastBox"]=lastBox;
         opts["lines"]=lines->isChecked()&&printWidth<=0;
-        return js.globalObject().property("prepare").call({js.toScriptValue(input),printWidth>0?printWidth:widthMM.value(),jobHeight,
+        return js.globalObject().property("prepare").call({js.toScriptValue(input),stockWidth>0?stockWidth:(printWidth>0?printWidth:widthMM.value()),jobHeight,
               arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),printWidth<=0&&weed.isChecked(),40,
               js.toScriptValue(enabled),js.toScriptValue(opts)});
     }
@@ -669,13 +669,13 @@ struct Studio:QMainWindow {
             const auto &sheet=plan.sheets[i];
             if(!colour.isEmpty()&&std::none_of(sheet.art.begin(),sheet.art.end(),
                 [&](const material::Part &part){return part.colour.name()==colour;}))continue;
-            auto result=prepareArt(sheet.art,colour,sheet.length,true);
+            auto result=prepareArt(sheet.art,colour,sheet.length,true,0,false,plan.stockWidth);
             if(result.isError())return fail(QString("Panel %1: ").arg(i+1)+result.toString());
             auto name=panelName(i,colour);
             auto bytes=cutting::Plan(result,sheet.length).output(defaultPasses);
             if(bytes.isEmpty())return fail("Invalid path sequence or too many points. Reduce material passes.");
             if(!save(folder.filePath(name),bytes))return fail("Cannot save PLT set.");
-            manifest+=QString("%1,%2,%3,%4\n").arg(name).arg(widthMM.value(),0,'f',2).arg(sheet.length,0,'f',3).arg(sheet.label).toUtf8();
+            manifest+=QString("%1,%2,%3,%4\n").arg(name).arg(plan.stockWidth>0?plan.stockWidth:widthMM.value(),0,'f',2).arg(sheet.length,0,'f',3).arg(sheet.label).toUtf8();
         }
         if(!save(folder.filePath("panels.csv"),manifest))return fail("Cannot save panel list.");
         progress.setValue(plan.sheets.size());
@@ -721,8 +721,8 @@ struct Studio:QMainWindow {
         dialog.output=[&](const material::Plan &plan,int panel,QString colour,bool batch){
             if(!batch){
                 auto &sheet=plan.sheets[panel];
-                auto result=prepareArt(sheet.art,colour,sheet.length,true);
-                showJob(result,false,QString("Panel %1   ").arg(panel+1)+colour,sheet.length,panelName(panel,colour));
+                auto result=prepareArt(sheet.art,colour,sheet.length,true,0,false,plan.stockWidth);
+                showJob(result,false,QString("Panel %1   ").arg(panel+1)+colour,sheet.length,panelName(panel,colour),plan.stockWidth);
                 return;
             }
             QString directory=QFileDialog::getExistingDirectory(&dialog,"Choose parent folder for a new PLT set");
@@ -759,9 +759,9 @@ struct Studio:QMainWindow {
         settings.width=widthMM.value();settings.height=heightMM.value();
         settings.copies=copies.value();settings.gap=gap.value();settings.mirror=mirror.isChecked();
         double minimum=(weed.isChecked()?3.:0.)+jobProfile().offset+0.025;
-        material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this);
+        material::Dialog dialog(visibleArt(),settings,material::roundUp(minimum),this,desktop::folder()+"/offcuts.ini");
         dialog.quote=[&](double feed,QString colour){
-            manageJobs(&dialog,settings.width,feed,"Optimized vinyl pass "+colour);
+            manageJobs(&dialog,dialog.settings.width,feed,"Optimized vinyl pass "+colour);
         };
         panelActions(dialog);
         dialog.exec();
@@ -974,7 +974,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 2.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 2.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1077,7 +1077,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   2.4");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   2.5");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1547,6 +1547,15 @@ int main(int argc,char **argv){
             auto result=window.prepareArt(panel.art,"#0000ff",panel.length,true);
             if(!file.open(QIODevice::ReadOnly)||file.readAll()!=result.property("hpgl").toString().toLatin1())return 59;
             if(!QFile::exists(dir+"/panels.csv")||window.state()!=guided)return 60;
+            tiling.width=110;tiling.mode=material::Contours;tiling.margin=8;
+            auto offcut=material::make({{blue,Qt::blue}},tiling);
+            if(offcut.sheets.size()!=1||offcut.stockWidth!=110)return 224;
+            bool oldWeed=window.weed.isChecked();window.weed.setChecked(true);
+            auto folder=window.exportPanels(offcut,"#0000ff",scratch.path(),&window);
+            window.weed.setChecked(oldWeed);
+            QFile manifest(folder+"/panels.csv"),plot(folder+"/panel-001-0000ff.plt");
+            if(folder.isEmpty()||!manifest.open(QIODevice::ReadOnly)||!manifest.readAll().contains(",110.00,")||
+                !plot.open(QIODevice::ReadOnly)||plot.readAll().count("PU;")<2)return 225;
         }
         QImage logo(240,160,QImage::Format_ARGB32);
         logo.fill(Qt::white);

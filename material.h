@@ -1,4 +1,5 @@
 #pragma once
+#include <bitset>
 #include <QtWidgets>
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,7 @@ struct Sheet {
     QString label;
     double length=0;
 };
-enum Mode { Copies, Objects, Tiles };
+enum Mode { Copies, Objects, Tiles, Contours };
 struct Settings {
     double width=610,height=420,margin=5,gap=5,overlap=10;
     int copies=1;
@@ -23,6 +24,8 @@ struct Plan {
     QVector<Sheet> sheets;
     QString error;
     int rotations=0;
+    double baseline=0,stockWidth=0;
+    bool shelfFallback=false;
     double length() const{
         double sum=0;
         for(const auto &sheet:sheets)sum+=sheet.length;
@@ -206,6 +209,7 @@ inline Plan nest(QVector<Unit> units,const Settings &s){
     }
     return plan;
 }
+#include "contour_pack.inc"
 inline Plan make(const Art &art,Settings s){
     Plan plan;
     if(art.isEmpty()){plan.error="No visible artwork.";return plan;}
@@ -225,12 +229,17 @@ inline Plan make(const Art &art,Settings s){
         return plan;
     }
     QVector<Unit> units;
-    if(s.mode==Objects){
+    if(s.mode==Objects||s.mode==Contours){
         for(const auto &part:art)units.append(Unit{Art{part},part.path.boundingRect()});
     }else units.append(Unit{art,bounds(art)});
     if(units.size()*s.copies>2000){plan.error="Limit nesting to 2000 pieces.";return plan;}
     for(auto &unit:units)if(unit.box.isEmpty()){
         plan.error="A piece has zero width or height. Use grouped copies or tile the design.";return plan;
+    }
+    if(s.mode==Contours){
+        plan=contourPack(units,s);
+        plan.stockWidth=s.width;
+        return plan;
     }
     return nest(units,s);
 }

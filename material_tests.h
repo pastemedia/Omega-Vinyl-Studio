@@ -58,5 +58,36 @@ inline int testMaterial(bool capture){
     QApplication::processEvents();
     if(!dialog.preview.isEnabled()||!dialog.batch.isEnabled()||dialog.plan.sheets.isEmpty())return 56;
     if(capture)dialog.grab().save("layout.png");
+    QPainterPath angle;
+    angle.moveTo(0,0);angle.lineTo(80,0);angle.lineTo(80,18);
+    angle.lineTo(18,18);angle.lineTo(18,65);angle.lineTo(0,65);angle.closeSubpath();
+    Art pieces{{angle,QColor("#087b78")}};
+    s.mode=Contours;s.copies=2;s.width=120;s.height=220;s.gap=3;
+    auto fit=make(pieces,s);
+    if(fit.sheets.size()!=1||fit.length()>=fit.baseline||!fit.rotations)return 215;
+    auto &pair=fit.sheets.first();
+    QPainterPathStroker checkGap;checkGap.setWidth(2*s.gap-.001);
+    if(!pair.boxes[0].intersects(pair.boxes[1])||pair.art[0].path.intersects(pair.art[1].path)||
+       checkGap.createStroke(pair.art[0].path).intersects(pair.art[1].path))return 216;
+    s.rotate=false;
+    if(make(pieces,s).rotations)return 217;
+    s.rotate=true;s.copies=201;
+    if(make(pieces,s).error.isEmpty())return 218;
+    s.copies=8;s.width=220;s.height=420;
+    QTemporaryDir temp;
+    QString library=temp.filePath("stock.ini");
+    Dialog contour(pieces,s,.05,nullptr,library);
+    if(!contour.recordStock("Teal gloss",{210,400})||!contour.preview.isEnabled()||
+        contour.plan.stockWidth!=210||contour.mode.currentIndex()!=Contours)return 219;
+    contour.show();QApplication::processEvents();
+    if(capture)contour.grab().save("nesting.png");
+    Dialog restored(pieces,s,.05,nullptr,library);
+    if(restored.stock.count()!=2)return 220;
+    restored.stock.setCurrentIndex(1);
+    if(restored.plan.length()!=contour.plan.length()||restored.settings.width!=210)return 221;
+    restored.recordStock("Too short",{120,80});
+    if(restored.preview.isEnabled()||restored.batch.isEnabled()||restored.plan.error.isEmpty())return 222;
+    restored.recordStock("Too wide",{230,400});
+    if(restored.preview.isEnabled()||restored.costing.isEnabled())return 223;
     return 0;
 }
