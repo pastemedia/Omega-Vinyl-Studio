@@ -46,15 +46,18 @@ inline exporting::Page svgPage(const Result &result,QSize pixels,double width,QC
     exporting::validate(page,exporting::Svg,300);
     return page;
 }
-inline QString exportPasses(const exporting::Page &page,const QString &parent){
-    QTemporaryDir dir(QDir(parent).filePath("Omega-trace-XXXXXX"));
-    if(!dir.isValid())throw QString("Cannot create the SVG set folder.");
+inline void writePasses(const exporting::Page &page,const QTemporaryDir &dir){
     exporting::writeFile(dir.filePath("all-colours.svg"),page,exporting::Svg,300);
     int index=0;
     for(auto colour:page.colours()){
         auto name=QString("pass-%1-%2.svg").arg(++index,2,10,QChar('0')).arg(colour.mid(1));
         exporting::writeFile(dir.filePath(name),page.separate(colour),exporting::Svg,300);
     }
+}
+inline QString exportPasses(const exporting::Page &page,const QString &parent){
+    QTemporaryDir dir(QDir(parent).filePath("Omega-trace-XXXXXX"));
+    if(!dir.isValid())throw QString("Cannot create the SVG set folder.");
+    writePasses(page,dir);
     dir.setAutoRemove(false);return dir.path();
 }
 }

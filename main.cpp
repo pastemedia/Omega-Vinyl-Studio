@@ -9,6 +9,7 @@
 #include "sticker_dialog.h"
 #include "sticker_tests.h"
 #include "trace_dialog.h"
+#include "batch_trace.h"
 #include "vector_import.h"
 #include "page_import.h"
 #include "import_tests.h"
@@ -501,6 +502,10 @@ struct Studio:QMainWindow {
         if(rendered.cancelled)return;
         if(!rendered.error.isEmpty())return warn(rendered.error);
         traceImage(rendered.image,rendered.width);
+    }
+    void batchProduction(){
+        batchtrace::Dialog dialog(script(":/engine.js"),desktop::folder()+"/batch-trace.ini",this);
+        dialog.exec();
     }
     void importArt(bool traceOnly=false){
         QString file=QFileDialog::getOpenFileName(this,traceOnly?"Image Tracing Studio":"Import",{},
@@ -1008,6 +1013,7 @@ struct Studio:QMainWindow {
         auto *studio=menuBar()->addMenu("&Studio");
         studio->addAction("Project library...",this,[this]{projectLibrary();},QKeySequence("Ctrl+Alt+P"));
         studio->addAction("Cutting Manager...",this,[this]{cuttingManager(this);},QKeySequence("Ctrl+Alt+J"));
+        studio->addAction("Batch Production Studio...",this,[this]{batchProduction();});
         studio->addAction("Production layout...",this,[this]{productionLayout();},QKeySequence("Ctrl+Alt+L"));
         studio->addAction("Export artwork...",this,[this]{exportArtwork();},QKeySequence("Ctrl+E"));
         recent=studio->addMenu("Recent projects");
@@ -1024,7 +1030,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 4.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1129,7 +1135,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.4");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   4.5");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1736,6 +1742,7 @@ int main(int argc,char **argv){
         #include "shape_studio_tests.inc"
         #include "trace_tests.inc"
         #include "trace_studio_tests.inc"
+        #include "batch_trace_tests.inc"
         #include "export_tests.inc"
         #include "layout_tests.inc"
         #include "project_tests.inc"

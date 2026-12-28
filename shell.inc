@@ -107,6 +107,7 @@ void installTraceDock(){
     };
     heading("01    SOURCE");
     button("Image Tracing Studio...",[this]{importArt(true);});
+    button("Batch Production Studio...",[this]{batchProduction();});
     button("Trace clipboard image",[this]{pasteTrace();});
     heading("02    REFINE");
     button("Vector cleanup...",[this]{cleanupVectors();});
@@ -177,7 +178,7 @@ void saveWorkspaces(){
 }
 void installModes(QToolBar *bar){
     setDockOptions(AllowNestedDocks|AllowTabbedDocks|AnimatedDocks);
-    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   4.4");home->setToolTip("Welcome and recent projects");
+    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   4.5");home->setToolTip("Welcome and recent projects");
     bar->addWidget(home);connect(home,&QToolButton::clicked,this,[this]{welcome();});
     for(auto title:{"Design","Trace","Cut"}){
         int index=modes.size();auto *b=new QToolButton;

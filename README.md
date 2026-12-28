@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.4
+# Omega Vinyl Studio 4.5
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,19 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Batch Production Studio in 4.5
+
+Open **Studio → Batch Production Studio** or use the button in the Trace workspace. Convert multiple images to SVG locally without sending a job to the cutter.
+
+![Batch Production Studio showing five completed designs and one damaged input](docs/batch-studio.png)
+
+1. Select **Add images** and choose PNG, JPEG or BMP files. Add more files from other folders if needed. Duplicate paths are skipped. The queue accepts matching filenames from different folders. Each source can be up to 24 megapixels. Tracing uses a working copy up to 1,200 pixels on the longest side.
+2. **Colour logo** detects up to eight colours independently per design. Choose edge-connected background removal, global background removal or keep the original colours. **Auto black and white** chooses a threshold per image. **Pen centrelines** traces strokes and may produce open paths.
+3. Set the image width, minimum island size, smoothing and node tolerance. **Save** stores these settings as a local batch preset. Presets exclude source paths and the output folder. Each design keeps its aspect ratio.
+4. Choose a parent folder and press **Start batch**. Each run creates a new `Omega-batch-…` folder. Each completed design gets a numbered subfolder. With colour separation enabled it contains `all-colours.svg` and aligned `pass-…svg` files. Otherwise it contains `artwork.svg`. Keep the common page origin for separate vinyl passes.
+5. **Pause**, **Cancel batch** and closing a running queue take effect after the current image finishes. **Resume** continues a paused queue in the same session. Completed outputs are retained. Starting another batch creates a new run.
+6. **Open output** opens the current run. Check `report.csv` for each source path, status, output folder, colour count, paths, open strokes, nodes and error details. If an image fails, processing continues. Correct the input at its original location and use **Retry failed** to replace the queue with just the failed rows and run them in a new folder. The report contains local filenames and paths, so review it before sharing.
 
 ## Image Tracing Studio in 4.4
 
@@ -209,7 +222,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
