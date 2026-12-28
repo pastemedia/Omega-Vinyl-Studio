@@ -18,6 +18,7 @@
 #include <QJSEngine>
 #include "plotter.h"
 #include "jog.h"
+#include "console.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 #define NANOSVG_IMPLEMENTATION
@@ -576,6 +577,7 @@ struct Studio:QMainWindow {
     QPushButton *profileButton=nullptr;
     #include "cut_settings.inc"
     #include "plotter.inc"
+    #include "console.inc"
     #include "cutting_centre.inc"
     #include "vinyl_tools.inc"
     void editProfiles(){
@@ -590,10 +592,10 @@ struct Studio:QMainWindow {
         profileButton->setText(materialName.isEmpty()?"Cutter: "+p.name.left(22):materialName.left(18)+"  x"+QString::number(defaultPasses));
         profileButton->setToolTip(p.summary());
     }
-    void cuttingManager(QWidget *owner,const spool::Job *job=nullptr,bool immediate=false){
+    void cuttingManager(QWidget *owner,const spool::Job *job=nullptr,bool immediate=false,bool repeat=false){
         try{
             spool::Queue queue(desktop::folder()+"/transfers.sqlite");
-            int id=job?queue.add(*job):0;
+            int id=repeat?queue.repeatLast():job?queue.add(*job):0;
             if(immediate&&job){
                 transmit(job->data,job->profile,false,job->passes,&queue,id,true);
                 return;
@@ -606,7 +608,7 @@ struct Studio:QMainWindow {
             manager.exec();
         }catch(const QString &error){warn(error);}
     }
-    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false,QString motion={},bool pen=false){
+    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false,QString motion={},bool pen=false,bool advance=false){
         auto decline=[&]{
             if(direct&&queue)queue->finish(id,spool::Cancelled,"Cancelled before sending.");
         };
@@ -631,7 +633,7 @@ struct Studio:QMainWindow {
             message=(pen?"Pen plot":motion)+" on "+port+"?\n"+
                 QString("%1 baud, 8N1, flow %2. HP-GL, %3.\n").arg(profile.baud).arg(cutter::flows()[profile.flow],profile.driver.description())+
                 (pen?QString("Fit the pen and remove the blade. The tool will lower. Passes per path: %1.\n").arg(passes):
-                QString("Remove the tool. Motion includes return to X0 Y0. No tool-down, speed or force commands.\n"))+
+                advance?QString("Verify the cut is finished. Remove the tool. No return to zero.\n"):QString("Remove the tool. Motion includes return to X0 Y0. No tool-down, speed or force commands.\n"))+
                 "Confirm idle machine, lower-left origin and clear media travel. Use the hardware stop to halt movement.";
         }
         QMessageBox prompt(QMessageBox::Warning,pen?"Confirm pen plot":motion.isEmpty()?"Confirm physical cut":"Confirm tool-up motion",message,QMessageBox::Yes|QMessageBox::No,this);
@@ -647,7 +649,12 @@ struct Studio:QMainWindow {
         if(queue)queue->finish(id,error.isEmpty()?spool::Sent:error.contains("cancelled")?spool::Cancelled:spool::Failed,
             error.isEmpty()?QString():error+" Inspect the cutter before re-cutting.");
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
-        QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
+        if(queue){
+            QMessageBox done(QMessageBox::Information,"Transfer","Bytes sent. Wait for the machine to finish and inspect the cut.",QMessageBox::Ok,this);
+            auto *feed=done.addButton("Advance vinyl...",QMessageBox::ActionRole);
+            done.setDefaultButton(QMessageBox::Ok);done.exec();
+            if(done.clickedButton()==feed)advanceAfterCut(queue->read(id));
+        }else QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
     }
     exporting::Layers artworkForExport(bool selected){
         exporting::Layers layers;
@@ -843,14 +850,14 @@ struct Studio:QMainWindow {
         }
         showJob(result,test,chosen,heightMM.value(),"job.plt");
     }
-    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false,const cutter::Profile *trial=nullptr,bool pen=false){
+    void showJob(QJSValue result,bool test,QString chosen,double jobHeight,QString fileName,double printWidth=0,bool calibration=false,const cutter::Profile *trial=nullptr,bool pen=false,QString patternName={}){
         auto profile=trial?*trial:jobProfile();
         if(calibration){profile=profiles.current();profile.scaleX=profile.scaleY=1;profile.offset=profile.overcut=0;profile.speed=profile.force=0;}
         if(result.isError())return warn(result.toString());
         cutting::Plan plan(result,jobHeight);
         int passes=(test||pen)?1:defaultPasses;
         if(plan.output(passes).isEmpty())return warn("Invalid sequence or too many points. Reduce material passes.");
-        QDialog dialog(this);dialog.setWindowTitle(pen?"Pen plot   /   HP-GL   "+chosen:calibration?"Calibration   /   100 mm square":test?"Test cut   /   15 mm square with triangle":"Cut preview | HP-GL   "+chosen);dialog.resize(970,650);
+        QDialog dialog(this);dialog.setWindowTitle(pen?"Pen plot   /   HP-GL   "+chosen:calibration?"Calibration   /   100 mm square":test?"Test cut   /   "+(patternName.isEmpty()?QString("15 mm square with triangle"):patternName):"Cut preview | HP-GL   "+chosen);dialog.resize(970,650);
         QVBoxLayout layout(&dialog);
 
         layout.addWidget(new QLabel(QString("%1 paths before optimisation   |   %2 open contours   |   %3 duplicates removed   |   Origin at lower left")
@@ -1050,7 +1057,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 4.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 5.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1172,7 +1179,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   4.9");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   5.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1302,7 +1309,7 @@ struct Studio:QMainWindow {
         auto *stickers=new QPushButton("Print + contour...");
         connect(stickers,&QPushButton::clicked,this,[this]{printCut();});
         sheetButtons->addWidget(layoutButton);sheetButtons->addWidget(stickers);stack->addLayout(sheetButtons);
-        auto *centre=new QPushButton("Cutting Centre...");
+        auto *centre=new QPushButton("Cutting Console...");
         auto *queueButton=new QPushButton("Cutting Manager...");
         auto *centreRow=new QHBoxLayout;centreRow->addWidget(centre);centreRow->addWidget(queueButton);stack->addLayout(centreRow);
         connect(queueButton,&QPushButton::clicked,this,[this]{cuttingManager(this);});

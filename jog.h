@@ -90,7 +90,7 @@ struct JogPanel:QDialog {
         refresh();
     }
     ~JogPanel() override{device.disconnect(this);if(device.isOpen())device.close();}
-    JogPanel(Profile p,double width,double length,QWidget *parent):QDialog(parent),profile(p),jog(width,length,p.driver){
+    JogPanel(Profile p,double width,double length,QWidget *parent,QPointF suggested={}):QDialog(parent),profile(p),jog(width,length,p.driver){
         setWindowTitle("Plotter control   /   Manual positioning");
         QVBoxLayout *body=new QVBoxLayout(this);
         auto note=[&](QString text,QString style){
@@ -106,6 +106,14 @@ struct JogPanel:QDialog {
         status.setText(p.port.isEmpty()?"Offline preview. Save a port in Connection wizard first.":"Offline preview. Opening the port may toggle control lines.");
         row->addWidget(&status,1);row->addWidget(&link);
         body->addWidget(&position);
+        if(!suggested.isNull()){
+            auto *use=new QPushButton("Stage console target   /   "+xy({qRound(suggested.x()*p.driver.resolution),qRound(suggested.y()*p.driver.resolution)}));
+            use->setAutoDefault(false);body->addWidget(use);
+            connect(use,&QPushButton::clicked,this,[this,suggested]{
+                if(jog.waiting||busy)return;
+                jog.stage({qRound(suggested.x()*profile.driver.resolution),qRound(suggested.y()*profile.driver.resolution)});refresh();
+            });
+        }
         body->addWidget(&pad);
         auto *grid=new QGridLayout(&pad);grid->setContentsMargins(0,0,0,0);
         for(int n:{1,5,10,50,100,250,500})step.addItem(QString::number(n/10.)+" mm",n*p.driver.resolution/10);

@@ -254,9 +254,11 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     progress.setWindowTitle("Cutting Manager   /   "+device.portName());
     progress.setMinimumWidth(480);
     QVBoxLayout layout(&progress);
-    QLabel status("Sending HP-GL"),note("Pause and stop affect new data only. Use the cutter stop for buffered motion.");
+    QLabel status("Sending HP-GL"),note("Progress tracks bytes sent. Check completion at the cutter. Pause and stop affect new data only. Use the cutter stop for buffered motion.");
     note.setWordWrap(true);
     QProgressBar bar;bar.setRange(0,bytes.size());bar.setValue(0);
+    bar.setFormat("%p% sent");bar.setAlignment(Qt::AlignCenter);
+    status.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:10px;");
     QPushButton pause("Pause sending"),stop("Stop sending");
     pause.setObjectName("pauseTransfer");pause.setAutoDefault(false);stop.setAutoDefault(false);
     QHBoxLayout controls;controls.addStretch();controls.addWidget(&pause);controls.addWidget(&stop);
@@ -300,8 +302,8 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         auto ms=elapsed.elapsed();
         if(ms-lastUpdate>=250||written==bytes.size()){
             lastUpdate=ms;
-            status.setText(QString("Sending HP-GL   /   %1 of %2 bytes   /   %3 s elapsed\n%4 bytes/s average.")
-                .arg(written).arg(bytes.size()).arg(ms/1000.,0,'f',1).arg(written*1000/qMax<qint64>(1,ms)));
+            status.setText(QString("HP-GL    /    %1 of %2 bytes    /    %3 s elapsed\n%4 bytes/s average    /    %5 bytes left")
+                .arg(written).arg(bytes.size()).arg(ms/1000.,0,'f',1).arg(written*1000/qMax<qint64>(1,ms)).arg(bytes.size()-written));
         }
         bar.setValue(int(written));
         QTimer::singleShot(0,&loop,pump);

@@ -21,7 +21,7 @@ void updateTitle(){
     QString title=doc.title+(doc.saved==history[cursor]?"":" *");
     tabs.setTabText(activeTab,title);
     tabs.setTabToolTip(activeTab,doc.file);
-    setWindowTitle(title+"    /    Omega Vinyl Studio 4.9");
+    setWindowTitle(title+"    /    Omega Vinyl Studio 5.0");
 }
 void stash(){
     if(activeTab<0)return;

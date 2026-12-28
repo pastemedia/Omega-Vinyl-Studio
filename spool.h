@@ -74,6 +74,12 @@ public:
         auto p=cutter::Profile::fromJson(QJsonDocument::fromJson(row.value(2).toByteArray()).object());
         return {row.value(0).toString(),row.value(1).toByteArray(),p,row.value(3).toDouble(),row.value(4).toDouble(),row.value(5).toInt()};
     }
+    int repeatLast(){
+        auto record=query("SELECT id FROM transfers WHERE state=? ORDER BY stamp DESC,id DESC LIMIT 1",{Sent});
+        if(!record.next())throw QString("No sent cut is available to repeat.");
+        int source=record.value(0).toInt();
+        return add(read(source),source);
+    }
     void prioritize(int id){
         if(query("UPDATE transfers SET priority=(SELECT max(priority)+1 FROM transfers) WHERE id=? AND state=?",
                  {id,Waiting}).numRowsAffected()!=1)throw QString("Select a ready job.");

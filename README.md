@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.9
+# Omega Vinyl Studio 5.0
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,20 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+
+## Cutting Console in 5.0
+
+Choose **Cutting → Cutting Console** (Ctrl+Alt+C). The roll map uses the document width and length. The orange marker is a proposed position measured from the lower-left origin. It does not track the physical carriage.
+
+![Cutting Console with a staged position and sheet margins](docs/console50.png)
+
+- **Position the tool** — Click the map or enter X and Y. Choose **Position tool** to open manual control. Remove the tool, set the machine origin and verify clearance. Open the saved port and choose **Stage console target**. Review and confirm one move. Map clicks alone never send commands.
+- **Place artwork at target** — Enable this to move the lower-left corner of the visible design for this job. All colours share the same reference. Copies, mirroring, compensation and calibration still apply. This leaves the project and machine origin unchanged.
+- **Margin** — The blue band reserves the same minimum clearance on all four sides. The console checks production paths including weed boxes and blade compensation after device rounding. The margin applies to production artwork, independently of manual moves and scrap tests.
+- **Test on scrap** — Preview one square with triangle, circle with diamond or stepped corner pattern. Each uses a 15 mm nominal footprint starting 5 mm from X0 Y0. Check blade depth and pressure on fresh material.
+- **Queue and history** — Review transfers and interrupted jobs. **Queue last cut again** copies the last sent vinyl job with its original settings for review. It never sends automatically. For partial jobs, inspect the work, reset the cutter and use fresh material before a full re-cut.
+- **Advance vinyl** — After a queued or direct vinyl transfer, wait until the cutter has stopped. Inspect the cut, remove the tool and check the end position and origin. Select **Advance vinyl** in the transfer dialog. Enter the extra feed past the greatest cut Y, then review and confirm. This absolute tool-up move retains the final X, respects the saved axis mapping and stays within the job length. It does not return to zero. Reset the origin before another job.
 
 ## HP-GL driver and communication settings in 4.9
 
@@ -28,7 +42,7 @@ The editor and simulation retain the 0.025 mm artwork grid. Output rounds to the
 
 ## Manual plotter control in 4.8
 
-Choose **Cutting → Manual plotter control** or open it from the Cutting Centre. Use this with an idle HP-GL machine configured for absolute coordinates with the matching profile resolution and axes. Check the machine manual first. No model-specific commands are assumed.
+Choose **Cutting → Manual plotter control** or open it from the Cutting Console. Use this with an idle HP-GL machine configured for absolute coordinates with the matching profile resolution and axes. Check the machine manual first. No model-specific commands are assumed.
 
 ![Manual positioning in offline preview](docs/jog48.png)
 
@@ -38,11 +52,11 @@ Choose **Cutting → Manual plotter control** or open it from the Cutting Centre
 4. Review the command and target. Check the readiness box, choose **Send one move** and confirm. The machine controls travel speed. Wait for the holder to stop and verify the position before acknowledging it. The reference depends on your confirmation. There is no live position readback.
 5. If motion is unexpected, **use the machine stop**. Disconnecting cannot stop buffered motion. After a mismatch or interruption, clear the device buffer per its manual and re-establish X0 Y0 before reconnecting. Return to origin and verify the setup before a job.
 
-**Vinyl speed and pressure** — The Cutting Centre loads VS speed and FS force from your active profile or material. Changes apply to the current centre session, including its preview test cut. Choose **Device** to omit a command. Only use values supported by the machine. These numbers are device-specific. The profile and material editors reload the saved values. Pen plots, manual positioning and tool-up checks omit both commands.
+**Vinyl speed and pressure** — The Cutting Console loads VS speed and FS force from your active profile or material. Changes apply to the current centre session, including its preview test cut. Choose **Device** to omit a command. Only use values supported by the machine. These numbers are device-specific. The profile and material editors reload the saved values. Pen plots, manual positioning and tool-up checks omit both commands.
 
 ## Plotter control in 4.7
 
-Use **Cutting → Cutting Centre** (Ctrl+Alt+C) with an HP-GL plotter configured to match the active driver profile. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
+Use **Cutting → Cutting Console** (Ctrl+Alt+C) with an HP-GL plotter configured to match the active driver profile. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
 
 - **Vinyl blade** uses the active cutter and material settings. Review blade depth and make a test cut on scrap.
 - **Pen plot** keeps travel calibration, colour selection, copies and mirroring. It omits blade offset, overcut, weed lines, weed boxes and VS/FS commands. Set pen speed and pressure on the machine. The preview starts at one pass. Use direct send or export a PLT. Pen plots bypass the vinyl job queue.
@@ -217,7 +231,7 @@ The tool supports up to 24,000 flattened input points and 256 bridges. Automatic
 
 ## Smart Cut in 3.4
 
-Open **Preview and cut** or use **Simulate and review** in Cutting Centre. Red lines show repeated artwork edges on the artwork grid (0.025 mm). The scan includes reversed, partial and shared segments across all copies of the active cut job. Choose one vinyl colour per pass for separate sheets.
+Open **Preview and cut** or use **Simulate and review** in Cutting Console. Red lines show repeated artwork edges on the artwork grid (0.025 mm). The scan includes reversed, partial and shared segments across all copies of the active cut job. Choose one vinyl colour per pass for separate sheets.
 
 ![Shared cut warning](docs/smart.png)
 
@@ -278,7 +292,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 5.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -323,7 +337,7 @@ Open **Import / Trace** with **Ctrl+I** and select a bitmap. Choose **Auto logo*
 
 ## Cutting Manager in 2.6
 
-Open **Studio → Cutting Manager** with **Ctrl+Alt+J** or use **Cutting Manager** beside **Cutting Centre**. The local transfer queue is separate from the Production ledger. Sending a job does not mark an order complete or deduct vinyl.
+Open **Studio → Cutting Manager** with **Ctrl+Alt+J** or use **Cutting Manager** beside **Cutting Console**. The local transfer queue is separate from the Production ledger. Sending a job does not mark an order complete or deduct vinyl.
 
 ![Cutting Manager with example jobs](docs/cutting-manager.png)
 
@@ -358,7 +372,7 @@ Open **Path → Vector cleanup** with **Ctrl+Alt+V**. Select paths to limit the 
 - **Duplicates** — Keep the topmost matching object. Reversed paths and closed contours with a different start vertex can match. Compound objects are compared as a whole. Partial overlaps and differently segmented curves are outside this check.
 - **Small objects** — Enable this to remove whole objects whose longest bounding-box side falls below the threshold. This keeps small holes in larger objects intact. Cleanup also strips isolated move points from processed paths.
 - **Nodes and curves** — Reduce nodes on polylines using a maximum chord deviation in millimetres. Smoothing converts gentle bends to cubic curves. Existing Bézier contours retain their original controls. **Protect centrelines** excludes centreline objects from edits.
-- **Apply** — The editor records the cleanup as one undo step. Review the Cutting Centre before sending. Self-intersection detection checks nonadjacent segments of individual contours using flattened curves. It does not resolve intersections or detect collinear overlaps. A warning appears if the scan limit is reached.
+- **Apply** — The editor records the cleanup as one undo step. Review the Cutting Console before sending. Self-intersection detection checks nonadjacent segments of individual contours using flattened curves. It does not resolve intersections or detect collinear overlaps. A warning appears if the scan limit is reached.
 
 **Path → Quick prepare for cutting** uses a 0.2 mm gap, a 0.025 mm reduction tolerance, duplicate removal and centreline protection. Smoothing and small-object removal stay off. Ambiguous joins or unresolved crossings open the preview for review.
 
@@ -401,15 +415,15 @@ Choose **Design → New sign** to start lettering. **Ctrl+Alt+S** opens the sign
 3. Use the two outline widths and the corner join to build backing layers. Extrusion X and Y sweep the outline into a solid vector backing for a 3D appearance. Set both to zero to disable extrusion.
 4. **Inline / frame** adds a narrow band inside the lettering and an optional rounded, double rail, clipped or oval border. Set inline width to zero to switch it off. Narrow details can disappear at larger insets. Check letter counters and bridges.
 5. Choose a colour for each layer on **Vinyl**. **Apply sign** keeps the whole design together. Double-click to revise the settings. The palette on the main canvas changes the face colour.
-6. Use the Cutting Centre to preview and cut each colour separately. The backings are full shapes beneath the face. Cutting all colours on one piece of vinyl can produce unwanted cuts. Use **To paths** to split the result into ordinary paths for individual editing.
+6. Use the Cutting Console to preview and cut each colour separately. The backings are full shapes beneath the face. Cutting all colours on one piece of vinyl can produce unwanted cuts. Use **To paths** to split the result into ordinary paths for individual editing.
 
 Projects containing editable signs require version 2.1 or later. They store both the settings and finished geometry. The saved paths can be displayed and cut without the original font. Editing the wording or font can change the geometry. Effect dimensions are in the sign's original coordinate system, before any canvas scaling or rotation. The designer accepts up to 256 text characters or 6,000 source path elements, with further limits on the generated geometry.
 
-## Cutting Centre in 2.0
+## Cutting Console in 2.0
 
-Open **Cutting → Cutting Centre** with **Ctrl+Alt+C**. Select a vinyl colour or all visible colours. You can check artwork, simulate motion and export HP-GL with the cutter disconnected.
+Open **Cutting → Cutting Console** with **Ctrl+Alt+C**. Select a vinyl colour or all visible colours. You can check artwork, simulate motion and export HP-GL with the cutter disconnected.
 
-![Cutting Centre and artwork preflight](docs/cutting-centre.png)
+![Cutting Console and artwork preflight](docs/cutting-centre.png)
 
 ### Connect and check the cutter
 

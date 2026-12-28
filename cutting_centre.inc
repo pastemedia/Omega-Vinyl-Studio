@@ -58,8 +58,8 @@ cutter::Profile penProfile() const{
 }
 void cuttingCentre(){
     QDialog dialog(this);
-    dialog.setWindowTitle("Cutting Centre   /   Omega Vinyl Studio");
-    dialog.resize(950,575);
+    dialog.setWindowTitle("Cutting Console   /   Omega Vinyl Studio");
+    dialog.resize(1060,650);
     QGridLayout layout(&dialog);layout.setColumnStretch(0,1);layout.setRowStretch(1,1);
     auto *controls=new QVBoxLayout;
     layout.addLayout(controls,0,1,3,1);
@@ -78,13 +78,17 @@ void cuttingCentre(){
     auto *edit=new QPushButton("Cutter profiles...");
     controls->addWidget(connectPort);controls->addWidget(edit);
     auto *manual=new QPushButton("Manual plotter control...");controls->addWidget(manual);
-    connect(manual,&QPushButton::clicked,&dialog,[&]{manualPlotter();});
+
     heading("02    MATERIAL");
     auto *settings=detail();
     auto *presets=new QPushButton("Material presets...");
     auto *blade=new QPushButton("Blade offset calibration...");
     auto *trial=new QPushButton("Preview test cut...");
-    for(auto *button:{presets,blade,trial})controls->addWidget(button);
+    for(auto *button:{presets,blade})controls->addWidget(button);
+    heading("03    TEST ON SCRAP");
+    QComboBox patterns;patterns.setObjectName("testPatterns");
+    patterns.addItems({"15 mm square + triangle","15 mm circle + diamond","15 mm corner ladder"});
+    controls->addWidget(&patterns);controls->addWidget(trial);
     controls->addStretch();
     auto *run=new QPushButton("Simulate and review...");
     run->setStyleSheet("background:#087870;color:white;padding:10px;font-weight:bold;");
@@ -110,19 +114,44 @@ void cuttingCentre(){
     bar->addWidget(new QLabel(QString("%1 × %2 mm   /   Copies %3%4").arg(widthMM.value()).arg(heightMM.value())
         .arg(copies.value()).arg(mirror.isChecked()?"   /   Mirrored":"")));
     layout.addLayout(bar,0,0);
-    struct SheetView:QGraphicsView {
-        using QGraphicsView::QGraphicsView;
-        void resizeEvent(QResizeEvent *event) override{
-            QGraphicsView::resizeEvent(event);
-            fitInView(sceneRect(),Qt::KeepAspectRatio);
-        }
-    };
-    QGraphicsScene canvas;SheetView screen(&canvas);
+    QGraphicsScene canvas;consoleui::RollView screen(&canvas);
+    screen.setObjectName("rollMap");screen.setCursor(Qt::CrossCursor);
+    screen.setToolTip("Click to stage a target. The machine will not move.");
     screen.setRenderHint(QPainter::Antialiasing);screen.setBackgroundBrush(QColor("#dce5ed"));
     screen.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);screen.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     layout.addWidget(&screen,1,0);
     QLabel report;report.setWordWrap(true);report.setTextFormat(Qt::PlainText);
-    layout.addWidget(&report,2,0);
+    auto *foot=new QVBoxLayout;layout.addLayout(foot,2,0);
+    auto *caption=new QLabel("ROLL MAP     /     Click to stage a target from the lower-left origin");
+    caption->setStyleSheet("background:#19334c;color:white;padding:8px;font-weight:bold;");
+    foot->addWidget(caption);
+    QDoubleSpinBox tx,ty,margin;
+    auto *coords=new QHBoxLayout;foot->addLayout(coords);
+    for(auto *box:{&tx,&ty,&margin}){
+        box->setKeyboardTracking(false);box->setSuffix(" mm");
+        box->setMaximum(box==&tx?widthMM.value():box==&ty?heightMM.value():qMin(widthMM.value(),heightMM.value())/2);
+        coords->addWidget(box,1);
+    }
+    tx.setPrefix("X   ");ty.setPrefix("Y   ");margin.setPrefix("Margin   ");
+    margin.setObjectName("clearance");margin.setToolTip("Minimum clearance from every sheet edge for production paths.");
+    auto *stage=new QPushButton("Position tool...");stage->setToolTip("Open manual control, connect, then choose Stage console target.");coords->addWidget(stage);
+    QCheckBox place("Place artwork at target");place.setObjectName("placeAtTarget");
+    place.setToolTip("Move the lower-left of all visible artwork for this job. Leave room for blade compensation and weed borders.");
+    auto *actions=new QHBoxLayout;foot->addLayout(actions);
+    actions->addWidget(&place);actions->addStretch();
+    auto *history=new QPushButton("Queue and history...");
+    auto *repeat=new QPushButton("Queue last cut again...");
+    actions->addWidget(history);actions->addWidget(repeat);
+    foot->addWidget(&report);
+    for(auto *b:dialog.findChildren<QPushButton*>())b->setAutoDefault(false);
+    connect(history,&QPushButton::clicked,&dialog,[&]{cuttingManager(&dialog);});
+    connect(repeat,&QPushButton::clicked,&dialog,[&]{cuttingManager(&dialog,nullptr,false,true);});
+    auto target=[&]{return QPointF(tx.value(),ty.value());};
+    connect(manual,&QPushButton::clicked,&dialog,[&]{manualPlotter();});
+    connect(stage,&QPushButton::clicked,&dialog,[&]{
+        cutter::JogPanel panel(profiles.current(),widthMM.value(),heightMM.value(),&dialog,target());
+        panel.exec();
+    });
     QJSValue job;
     QSpinBox speed,force;
     auto resetTool=[&]{
@@ -144,6 +173,7 @@ void cuttingCentre(){
     auto refresh=[&]{
         bool pen=tool.currentIndex()==1;
         auto p=outputProfile();speed.setEnabled(!pen);force.setEnabled(!pen);
+        patterns.setEnabled(!pen);
         for(auto *b:{presets,blade,trial})b->setEnabled(!pen);
         run->setText(pen?"Review pen plot...":"Simulate and review...");
         bool found=false;
@@ -154,7 +184,10 @@ void cuttingCentre(){
             QString("\nOffset %1 mm   /   Overcut %2 mm\nSpeed %3   /   Force %4   /   Passes %5").arg(p.offset).arg(p.overcut)
             .arg(p.speed?QString::number(p.speed):"device").arg(p.force?QString::number(p.force):"device").arg(defaultPasses));
         if(pen)settings->setText("Pen plot   /   One pass by default\nDevice speed and pressure. No blade compensation, overcut or weed borders.");
-        job=prepareArt(art,colour.currentData().toString(),heightMM.value(),false,0,false,0,pen,&p);
+        screen.target=target();screen.margin=margin.value();
+        caption->setText(place.isChecked()?"ROLL MAP     /     Artwork anchored at the orange target":"ROLL MAP     /     Click to stage a target from the lower-left origin");
+        auto prepared=place.isChecked()?consoleui::placed(art,heightMM.value(),target()):art;
+        job=prepareArt(prepared,colour.currentData().toString(),heightMM.value(),false,0,false,0,pen,&p);
         canvas.clear();canvas.setSceneRect(0,0,widthMM.value(),heightMM.value());
         canvas.addRect(canvas.sceneRect(),QPen(Qt::gray,0),QBrush(Qt::white));
         QString error=job.isError()?job.toString():QString();
@@ -163,7 +196,12 @@ void cuttingCentre(){
         if(error.isEmpty()){
             cutting::Plan plan(job,heightMM.value());
             if(plan.order.isEmpty()||plan.points*(pen?1:defaultPasses)>500000)error="Reduce passes or simplify the artwork.";
-            else if(p.driver.encode(plan.output(1),widthMM.value(),heightMM.value()).isEmpty())error="A path collapses or exceeds the sheet at this device resolution.";
+            else{
+                auto bytes=p.driver.encode(plan.output(1),widthMM.value(),heightMM.value());
+                if(bytes.isEmpty())error="A path collapses or exceeds the sheet at this device resolution.";
+                else if(!consoleui::fits({"Console",bytes,p,widthMM.value(),heightMM.value(),1},margin.value()))
+                    error="A tool path enters the edge margin. Reposition artwork or adjust clearance.";
+            }
             int duplicates=job.property("duplicates").toInt(),open=job.property("open").toInt(),shared=job.property("shared").toInt();
             cutting::SmartCut audit(plan);
             review=duplicates||open||shared||audit.affected;
@@ -185,6 +223,16 @@ void cuttingCentre(){
             "PREFLIGHT    /    Output blocked\n"+error);
         QTimer::singleShot(0,&dialog,[&]{screen.fitInView(canvas.sceneRect(),Qt::KeepAspectRatio);});
     };
+    auto updateTarget=[&]{
+        screen.target=target();screen.viewport()->update();
+        if(place.isChecked())refresh();
+    };
+    for(auto *box:{&tx,&ty})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,updateTarget);
+    screen.stage=[&](QPointF point){
+        QSignalBlocker a(tx),b(ty);tx.setValue(point.x());ty.setValue(point.y());updateTarget();
+    };
+    connect(&place,&QCheckBox::toggled,&dialog,[&]{refresh();});
+    connect(&margin,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,[&]{refresh();});
     for(auto *box:{&speed,&force})
         connect(box,QOverload<int>::of(&QSpinBox::valueChanged),&dialog,[&]{refresh();});
     connect(&tool,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,[&]{refresh();});
@@ -195,8 +243,8 @@ void cuttingCentre(){
     connect(blade,&QPushButton::clicked,&dialog,[&]{bladeCalibration();refresh();});
     connect(trial,&QPushButton::clicked,&dialog,[&]{
         auto p=outputProfile();
-        auto pattern=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(p.options())});
-        showJob(pattern,true,{},heightMM.value(),"test.plt",0,false,&p);
+        auto pattern=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(p.options()),patterns.currentIndex()});
+        showJob(pattern,true,{},heightMM.value(),"test.plt",0,false,&p,false,patterns.currentText());
     });
     connect(run,&QPushButton::clicked,&dialog,[&]{
         bool pen=tool.currentIndex()==1;

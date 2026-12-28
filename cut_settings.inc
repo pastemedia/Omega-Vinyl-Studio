@@ -126,7 +126,7 @@ void manualPlotter(){
 }
 void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
-    menu->addAction("Cutting Centre...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
+    menu->addAction("Cutting Console...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
     menu->addAction("Manual plotter control...",this,[this]{manualPlotter();});
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});

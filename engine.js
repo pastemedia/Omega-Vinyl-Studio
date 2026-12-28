@@ -34,7 +34,20 @@ function toolPath(points,offset,extra,budget) {
     return result;
 }
 
-function testPattern(w,h,options) {
+function testPattern(w,h,options,pattern) {
+    if(pattern===1){
+        var circle=[];
+        for(var i=0;i<64;i++){
+            var a=i*Math.PI/32;
+            circle.push([12.5+7.5*Math.cos(a),h-12.5+7.5*Math.sin(a)]);
+        }
+        circle.push(circle[0]);
+        return prepare([circle,[[8,h-12.5],[12.5,h-17],[17,h-12.5],[12.5,h-8],[8,h-12.5]]],
+                       w,h,1,0,false,false,40,null,options);
+    }
+    if(pattern===2)return prepare([[[5,h-5],[20,h-5],[20,h-20],[15,h-20],[15,h-15],[10,h-15],[10,h-10],[5,h-10],[5,h-5]]],
+                       w,h,1,0,false,false,40,null,options);
+
     // A single 15 mm square with a triangle, 5 mm from the lower-left origin.
     return prepare([[[5,h-5],[20,h-5],[20,h-20],[5,h-20],[5,h-5]],
                     [[8,h-8],[17,h-8],[12.5,h-17],[8,h-8]]],

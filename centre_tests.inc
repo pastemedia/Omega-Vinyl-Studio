@@ -48,6 +48,7 @@
     window.add(badge,"Badge");window.commit();
     #include "plotter_tests.inc"
     #include "jog_tests.inc"
+    #include "console_tests.inc"
     auto checkCentre=[&](QString text,bool enabled){
         bool match=false,button=false;
         QTimer::singleShot(120,&window,[&]{
@@ -56,6 +57,20 @@
                 for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()=="Simulate and review..."&&b->isEnabled()==enabled)button=true;
                 if(app.arguments().contains("--capture")&&text=="Geometry checked")dialog->grab().save("cutting-centre.png");
                 if(text=="Geometry checked"){
+                    auto *view=static_cast<consoleui::RollView*>(dialog->findChild<QGraphicsView*>("rollMap"));
+                    auto *place=dialog->findChild<QCheckBox*>("placeAtTarget");
+                    auto *margin=dialog->findChild<QDoubleSpinBox*>("clearance");
+                    if(!view||!place||!margin){button=false;dialog->reject();return;}
+                    QMouseEvent click(QEvent::MouseButtonPress,view->mapFromScene(QPointF(32,195)),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+                    QApplication::sendEvent(view->viewport(),&click);
+                    if(QLineF(view->target,QPointF(32,35)).length()>1)button=false;
+                    view->stage({32,35});place->setChecked(true);margin->setValue(10);
+                    app.processEvents();
+                    if(app.arguments().contains("--capture"))dialog->grab().save("console50.png");
+                    margin->setValue(45);
+                    for(auto *b:dialog->findChildren<QPushButton*>())
+                        if(b->text()=="Simulate and review..."&&b->isEnabled())button=false;
+                    margin->setValue(10);
                     auto *tool=dialog->findChild<QComboBox*>("outputTool");
                     if(tool)tool->setCurrentIndex(1);
                     bool penReady=false;

@@ -19,7 +19,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+E | Export artwork |
 | Ctrl+Alt+L | Production layout |
 | Ctrl+Alt+P | Project library |
-| Ctrl+Alt+C | Cutting Centre |
+| Ctrl+Alt+C | Cutting Console |
 | Ctrl+Alt+S | Sign designer |
 | Ctrl+Alt+B | Shape and symbol library |
 | Ctrl+Alt+M | Multi-colour production |

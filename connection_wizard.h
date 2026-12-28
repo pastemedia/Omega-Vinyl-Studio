@@ -11,7 +11,7 @@ struct ConnectionWizard:QWizard {
     QWizardPage *diagnostics=new QWizardPage;
     bool passed=false;
     ConnectionWizard(Profile p,QWidget *owner):QWizard(owner),draft(p){
-        setWindowTitle("Cutting Centre   /   Connection wizard");resize(610,435);
+        setWindowTitle("Cutting Console   /   Connection wizard");resize(610,435);
         setWizardStyle(QWizard::ModernStyle);
         auto *setup=new QWizardPage;
         setup->setTitle("Connect a serial or USB serial cutter");
