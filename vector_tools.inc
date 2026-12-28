@@ -139,6 +139,8 @@ void vectorTool(Tool tool){
 }
 void pathTools(){
     auto *menu=menuBar()->addMenu("&Path");
+    menu->addAction("Vector cleanup...",this,[this]{cleanupVectors();},QKeySequence("Ctrl+Alt+V"));
+    menu->addAction("Quick prepare for cutting",this,[this]{cleanupVectors(true);});
     menu->addAction("Freehand...",this,[this]{vectorTool(Tool::Freehand);},QKeySequence("Ctrl+Shift+F"));
     menu->addAction("Nodes and break...",this,[this]{editPath(false);});
     menu->addAction("Join nearest endpoints",this,[this]{joinPaths();},QKeySequence("Ctrl+Shift+J"));

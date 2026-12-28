@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 2.3
+# Omega Vinyl Studio 2.4
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Vector cleanup in 2.4
+
+Open **Path → Vector cleanup** with **Ctrl+Alt+V**. Select paths to limit the operation. With nothing selected, cleanup uses all visible, unlocked vector paths. Editable lettering and signs are skipped. To clean those designs, duplicate one and use **To paths** on the copy first.
+
+![Vector cleanup with synchronized before and after previews](docs/cleanup.png)
+
+- **Inspect** — Drag or zoom either pane to see the same area in both. Orange circles mark open endpoints, red crosses mark self-intersections and green rings locate proposed repairs in the original. Turn on **Show nodes** to inspect the geometry.
+- **Gaps** — Close short gaps in contours or join nearby ends of separate single-contour paths. Joins require matching colour, group, fill rule and stroke type. Ambiguous junctions stay open for manual repair. Disable these options for deliberate openings.
+- **Duplicates** — Keep the topmost matching object. Reversed paths and closed contours with a different start vertex can match. Compound objects are compared as a whole. Partial overlaps and differently segmented curves are outside this check.
+- **Small objects** — Enable this to remove whole objects whose longest bounding-box side falls below the threshold. This keeps small holes in larger objects intact. Cleanup also strips isolated move points from processed paths.
+- **Nodes and curves** — Reduce nodes on polylines using a maximum chord deviation in millimetres. Smoothing converts gentle bends to cubic curves. Existing Bézier contours retain their original controls. **Protect centrelines** excludes centreline objects from edits.
+- **Apply** — The editor records the cleanup as one undo step. Review the Cutting Centre before sending. Self-intersection detection checks nonadjacent segments of individual contours using flattened curves. It does not resolve intersections or detect collinear overlaps. A warning appears if the scan limit is reached.
+
+**Path → Quick prepare for cutting** uses a 0.2 mm gap, a 0.025 mm reduction tolerance, duplicate removal and centreline protection. Smoothing and small-object removal stay off. Ambiguous joins or unresolved crossings open the preview for review.
 
 ## Precision drawing in 2.3
 
