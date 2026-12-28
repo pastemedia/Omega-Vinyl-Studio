@@ -149,7 +149,7 @@ void cuttingCentre(){
         bool found=false;
         for(auto port:QSerialPortInfo::availablePorts())if(port.portName()==p.port)found=true;
         device->setText(profiles.current().name+"\n"+(p.port.isEmpty()?QString("Choose port when sending"):p.port+(found?"   /   Listed":"   /   Offline"))+
-            QString("\n%1 baud   /   8N1   /   Flow %2").arg(p.baud).arg(cutter::flows().at(p.flow)));
+            QString("\n%1 baud   /   8N1   /   Flow %2").arg(p.baud).arg(cutter::flows().at(p.flow))+"\n"+p.driver.description());
         settings->setText((materialName.isEmpty()?"Cutter defaults":materialName)+
             QString("\nOffset %1 mm   /   Overcut %2 mm\nSpeed %3   /   Force %4   /   Passes %5").arg(p.offset).arg(p.overcut)
             .arg(p.speed?QString::number(p.speed):"device").arg(p.force?QString::number(p.force):"device").arg(defaultPasses));
@@ -163,6 +163,7 @@ void cuttingCentre(){
         if(error.isEmpty()){
             cutting::Plan plan(job,heightMM.value());
             if(plan.order.isEmpty()||plan.points*(pen?1:defaultPasses)>500000)error="Reduce passes or simplify the artwork.";
+            else if(p.driver.encode(plan.output(1),widthMM.value(),heightMM.value()).isEmpty())error="A path collapses or exceeds the sheet at this device resolution.";
             int duplicates=job.property("duplicates").toInt(),open=job.property("open").toInt(),shared=job.property("shared").toInt();
             cutting::SmartCut audit(plan);
             review=duplicates||open||shared||audit.affected;

@@ -7,8 +7,9 @@ namespace cutter {
 struct Jog {
     QPoint limit,confirmed,target;
     bool waiting=false;
-    Jog(double width,double length){
-        auto units=[](double mm){return mm>0&&mm<=1000000?int(std::floor(mm*40+1e-7)):0;};
+    Driver driver;
+    Jog(double width,double length,Driver d={}):driver(d){
+        auto units=[this](double mm){return mm>0&&mm<=1000000?int(std::floor(mm*driver.resolution+1e-7)):0;};
         limit={units(width),units(length)};
     }
     bool contains(QPoint p) const{
@@ -20,7 +21,8 @@ struct Jog {
     }
     QByteArray command() const{
         if(waiting||target==confirmed||!contains(target))return {};
-        return "PU;PA;PU"+QByteArray::number(target.x())+","+QByteArray::number(target.y())+";PU;";
+        auto mapped=driver.axes(target);
+        return "PU;PA;PU"+QByteArray::number(mapped.x())+","+QByteArray::number(mapped.y())+";PU;";
     }
     void acknowledge(){
         if(waiting){confirmed=target;waiting=false;}
@@ -38,12 +40,12 @@ struct JogPanel:QDialog {
     QCheckBox ready{"Tool removed, machine idle, origin and travel clear"};
     QPushButton link{"Open port"},send{"Send one move..."},ack{"I verified the target and machine is idle"};
     bool busy=false;
-    static QString xy(QPoint p){
-        return QString("X  %1     Y  %2 mm").arg(p.x()/40.,0,'f',2).arg(p.y()/40.,0,'f',2);
+    QString xy(QPoint p) const{
+        return QString("X  %1     Y  %2 mm").arg(p.x()/double(profile.driver.resolution),0,'f',3).arg(p.y()/double(profile.driver.resolution),0,'f',3);
     }
     void refresh(){
         QSignalBlocker bx(x),by(y);
-        x.setValue(jog.target.x()/40.);y.setValue(jog.target.y()/40.);
+        x.setValue(jog.target.x()/double(profile.driver.resolution));y.setValue(jog.target.y()/double(profile.driver.resolution));
         position.setText("Operator reference     "+xy(jog.confirmed));
         auto bytes=jog.command();
         code.setText(jog.waiting?"Check the physical position before continuing":bytes.isEmpty()?"Select a target within the sheet":QString::fromLatin1(bytes));
@@ -75,12 +77,12 @@ struct JogPanel:QDialog {
     void moveOnce(){
         auto bytes=jog.command();
         if(!send.isEnabled()||bytes.isEmpty())return;
-        auto message=QString("Move on %1 to %2?\nFrom %3. Tool up, absolute HP-GL. Verify the tool is removed and the path is clear. Use the machine stop to halt motion.")
-            .arg(profile.port,xy(jog.target),xy(jog.confirmed));
+        auto message=QString("Move on %1 to %2?\nFrom %3. Tool up, absolute HP-GL. %4 Verify the tool is removed and the path is clear. Use the machine stop to halt motion.")
+            .arg(profile.port,xy(jog.target),xy(jog.confirmed),profile.driver.description());
         if(QMessageBox::warning(this,"Confirm movement",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
         if(!device.isOpen()||!ready.isChecked()||jog.command()!=bytes)return;
         busy=true;refresh();
-        auto failure=transfer(device,bytes,profile.timeout,this);
+        auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block);
         busy=false;
         if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry.");return;}
         jog.waiting=true;
@@ -88,7 +90,7 @@ struct JogPanel:QDialog {
         refresh();
     }
     ~JogPanel() override{device.disconnect(this);if(device.isOpen())device.close();}
-    JogPanel(Profile p,double width,double length,QWidget *parent):QDialog(parent),profile(p),jog(width,length){
+    JogPanel(Profile p,double width,double length,QWidget *parent):QDialog(parent),profile(p),jog(width,length,p.driver){
         setWindowTitle("Plotter control   /   Manual positioning");
         QVBoxLayout *body=new QVBoxLayout(this);
         auto note=[&](QString text,QString style){
@@ -96,7 +98,7 @@ struct JogPanel:QDialog {
             label->setWordWrap(true);label->setFixedWidth(485);label->setStyleSheet(style);
             body->addWidget(label);
         };
-        note("MANUAL POSITIONING     /     HP-GL    40 units per mm\n"+p.name+
+        note("MANUAL POSITIONING     /     HP-GL    "+p.driver.description()+"\n"+p.name+
              QString("     %1     %2 baud    8N1    Flow %3").arg(p.port).arg(p.baud).arg(flows().at(p.flow)),
              "background:#18364d;color:white;font-weight:bold;padding:10px");
         auto *row=new QHBoxLayout;body->addLayout(row);
@@ -106,7 +108,7 @@ struct JogPanel:QDialog {
         body->addWidget(&position);
         body->addWidget(&pad);
         auto *grid=new QGridLayout(&pad);grid->setContentsMargins(0,0,0,0);
-        for(int n:{4,20,40,200,400,1000,2000})step.addItem(QString::number(n/40.)+" mm",n);
+        for(int n:{1,5,10,50,100,250,500})step.addItem(QString::number(n/10.)+" mm",n*p.driver.resolution/10);
         step.setCurrentIndex(2);
         grid->addWidget(new QLabel("Step"),0,0);grid->addWidget(&step,0,1);
         auto button=[&](QString name,int r,int c,auto fn){
@@ -127,12 +129,12 @@ struct JogPanel:QDialog {
         button("Clear target",0,2,[this]{jog.stage(jog.confirmed);refresh();});
         x.setDecimals(3);y.setDecimals(3);
         x.setKeyboardTracking(false);y.setKeyboardTracking(false);
-        x.setMaximum(jog.limit.x()/40.);y.setMaximum(jog.limit.y()/40.);
+        x.setMaximum(jog.limit.x()/double(profile.driver.resolution));y.setMaximum(jog.limit.y()/double(profile.driver.resolution));
         x.setPrefix("X   ");y.setPrefix("Y   ");
         for(auto *box:{&x,&y}){
             box->setSuffix(" mm");
             connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
-                jog.stage({qRound(x.value()*40),qRound(y.value()*40)});refresh();
+                jog.stage({qRound(x.value()*profile.driver.resolution),qRound(y.value()*profile.driver.resolution)});refresh();
             });
         }
         grid->addWidget(new QLabel("Target"),4,0);grid->addWidget(&x,4,1);grid->addWidget(&y,4,2);

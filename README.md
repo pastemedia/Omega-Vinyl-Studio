@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 4.8
+# Omega Vinyl Studio 4.9
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -10,15 +10,31 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
 
+## HP-GL driver and communication settings in 4.9
+
+Open **Cutting → Cutter profiles**. Duplicate a profile for each cutter, give it a unique name and select **Driver and transmission**. Check the machine manual before changing these settings.
+
+![Driver and transmission settings](docs/driver49.png)
+
+- **Resolution** sets the output units per millimetre from 10 to 1000 in increments of 10. Existing profiles default to 40. At 100 units/mm a 10 mm move uses 1000 units. A mismatched resolution can cause excessive travel.
+- **Axes** refer to the sheet. Reverse X or Y to send negative coordinates about the origin, then optionally swap the two axes. Check the sample command shown for a 10 × 5 mm target. Only enable reversal if the machine accepts negative coordinates and has clearance on that side of zero. This setting is separate from mirroring artwork.
+- **Serial write block** sets the maximum number of bytes per write from 16 to 1024. Start with 256. Smaller writes can help older adapters. Match baud and flow control to the cutter. The setting does not change the machine's internal buffer.
+- **Back up profiles** saves the current draft, including ports and driver settings, to JSON. **Restore profiles** replaces the draft after confirmation. Review all settings, then save or cancel. Material presets and queued jobs are stored separately.
+- **Connection wizard** shows USB vendor and product IDs and the serial number when the operating system supplies them. If the port is missing, check the adapter driver and cable, then refresh. For an access error, close other programs using the COM port. A successful access test does not verify the cutter language or settings.
+
+**First run** — Remove the tool, verify the machine origin, and start with a small manual move on each axis. Verify actual travel before framing a job or fitting the tool. The driver settings apply to new PLT files, direct sends, tool-up checks and queued output. Existing queued bytes retain their original mapping. Reprepare the job to change it.
+
+The editor and simulation retain the 0.025 mm artwork grid. Output rounds to the selected device resolution. Higher output resolution cannot restore detail lost on that grid. Lower resolution can merge nearby features. Check small details on scrap. PLT import still assumes standard axes at 40 units/mm. Keep the project file for editing.
+
 ## Manual plotter control in 4.8
 
-Choose **Cutting → Manual plotter control** or open it from the Cutting Centre. Use this with an idle HP-GL machine configured for absolute coordinates at **40 units/mm**, X across the sheet and positive Y along the feed. Check the machine manual first. No model-specific commands are assumed.
+Choose **Cutting → Manual plotter control** or open it from the Cutting Centre. Use this with an idle HP-GL machine configured for absolute coordinates with the matching profile resolution and axes. Check the machine manual first. No model-specific commands are assumed.
 
 ![Manual positioning in offline preview](docs/jog48.png)
 
 1. **Remove the blade or pen.** Set and verify the lower-left origin on the machine. Check roller clearance, available travel, axis directions and media size. Sheet limits come from the document. The software cannot detect hardware limits.
 2. Choose a saved cutter profile with a COM port. Use **Connection wizard** to diagnose access and save port settings. **Open port** may toggle serial control lines. It clears any offline target and sends no positioning command. Verify X0 Y0 again before arming.
-3. Start with a small step. The direction buttons adjust the proposed target. **Feed** increases Y and **Rewind** decreases Y within the sheet. **Origin** targets X0 Y0 without changing the machine origin. **Clear target** restores the last operator reference. Absolute entries round to 0.025 mm. Manual positioning uses raw device coordinates without job calibration.
+3. Start with a small step. The direction buttons adjust the proposed target. **Feed** increases Y and **Rewind** decreases Y within the sheet. **Origin** targets X0 Y0 without changing the machine origin. **Clear target** restores the last operator reference. Absolute entries round to one device unit. Manual positioning uses raw device coordinates without job calibration.
 4. Review the command and target. Check the readiness box, choose **Send one move** and confirm. The machine controls travel speed. Wait for the holder to stop and verify the position before acknowledging it. The reference depends on your confirmation. There is no live position readback.
 5. If motion is unexpected, **use the machine stop**. Disconnecting cannot stop buffered motion. After a mismatch or interruption, clear the device buffer per its manual and re-establish X0 Y0 before reconnecting. Return to origin and verify the setup before a job.
 
@@ -26,7 +42,7 @@ Choose **Cutting → Manual plotter control** or open it from the Cutting Centre
 
 ## Plotter control in 4.7
 
-Use **Cutting → Cutting Centre** (Ctrl+Alt+C) with an HP-GL plotter set to 40 units/mm. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
+Use **Cutting → Cutting Centre** (Ctrl+Alt+C) with an HP-GL plotter configured to match the active driver profile. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
 
 - **Vinyl blade** uses the active cutter and material settings. Review blade depth and make a test cut on scrap.
 - **Pen plot** keeps travel calibration, colour selection, copies and mirroring. It omits blade offset, overcut, weed lines, weed boxes and VS/FS commands. Set pen speed and pressure on the machine. The preview starts at one pass. Use direct send or export a PLT. Pen plots bypass the vinyl job queue.
@@ -201,7 +217,7 @@ The tool supports up to 24,000 flattened input points and 256 bridges. Automatic
 
 ## Smart Cut in 3.4
 
-Open **Preview and cut** or use **Simulate and review** in Cutting Centre. Red lines show repeated artwork edges at plotter resolution (0.025 mm). The scan includes reversed, partial and shared segments across all copies of the active cut job. Choose one vinyl colour per pass for separate sheets.
+Open **Preview and cut** or use **Simulate and review** in Cutting Centre. Red lines show repeated artwork edges on the artwork grid (0.025 mm). The scan includes reversed, partial and shared segments across all copies of the active cut job. Choose one vinyl colour per pass for separate sheets.
 
 ![Shared cut warning](docs/smart.png)
 
@@ -262,7 +278,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 4.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 4.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -686,7 +702,7 @@ Limits are 16 MB, 10,000 paths and 500,000 nodes for vector drawings. PDF/EPS fi
 
 Open **Cutter** in the production panel. Duplicate the generic profile, give the copy a unique name and select a serial port or choose it when sending. Refresh rescans ports. Save activates the selected profile and stores the list in cutters.json under local application data. Cancel discards edits. Project files cannot change these settings.
 
-- Profiles use generic HP-GL at 40 units/mm with a lower-left origin and 8N1. Match baud rate and flow control (none, RTS/CTS or XON/XOFF) to the manual. A saved offline port must be reselected explicitly.
+- Profiles default to generic HP-GL at 40 units/mm with a lower-left origin and 8N1. Match baud rate and flow control (none, RTS/CTS or XON/XOFF) to the manual. A saved offline port must be reselected explicitly.
 - Software blade offset (0–2 mm) advances the holder along each segment and swings it around corners. Preview shows holder motion. Orient the blade along the initial cut direction. Overcut (0–5 mm) repeats the beginning of closed paths only. Both default to zero. Avoid duplicating compensation on the device.
 - VS speed and FS pressure are independent opt-in commands. Values 1–100 are raw parameters. Units and permitted ranges vary by model. Leave each unchecked unless the device manual confirms the command and range. Initialization (IN) may reset device settings.
 - **Test cut** previews a 15 mm square around a triangle, 5 mm from the lower-left origin. It ignores artwork, copies, mirror and weed borders. Preview, PLT export and transmission share the same output. Sending requires explicit confirmation.

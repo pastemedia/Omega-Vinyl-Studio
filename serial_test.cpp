@@ -16,6 +16,7 @@ int main(int argc,char **argv){
     port.close();
     {
         profile.port=name;
+        profile.driver={100,16,true,false,true};
         cutter::JogPanel panel(profile,420,230,nullptr);
         if(!cutter::openPort(panel.device,name,profile).isEmpty())return 14;
         panel.show();panel.refresh();app.processEvents();
@@ -37,9 +38,9 @@ int main(int argc,char **argv){
         if(!panel.jog.waiting||panel.send.isEnabled()||panel.pad.isEnabled())return 18;
         char motion[64];
         int moved=read(master,motion,sizeof motion);
-        if(moved<=0||QByteArray(motion,moved)!="PU;PA;PU400,800;PU;")return 19;
+        if(moved<=0||QByteArray(motion,moved)!="PU;PA;PU-2000,1000;PU;")return 19;
         panel.ack.click();
-        if(panel.jog.confirmed!=QPoint(400,800)||panel.send.isEnabled())return 20;
+        if(panel.jog.confirmed!=QPoint(1000,2000)||panel.send.isEnabled())return 20;
         panel.link.click();
         if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
     }
@@ -61,18 +62,18 @@ int main(int argc,char **argv){
     qint64 received=0;
     auto monitor=QObject::connect(&port,&QSerialPort::bytesWritten,[&](qint64 size){
         received+=size;
-        if(received!=256)return;
+        if(received!=64)return;
         auto *dlg=QApplication::activeModalWidget();
         auto *pause=dlg?dlg->findChild<QPushButton*>("pauseTransfer"):nullptr;
         if(!pause)return;
         pause->click();
         QTimer::singleShot(1150,pause,[&,pause]{
             while((n=read(master,buf,sizeof buf))>0)echoed.append(buf,n);
-            held=echoed==job.left(256);
+            held=echoed==job.left(64);
             pause->click();
         });
     });
-    auto error=cutter::transfer(port,job,1,nullptr);
+    auto error=cutter::transfer(port,job,1,nullptr,64);
     QObject::disconnect(monitor);
     if(!held)return 10;
     if(!error.isEmpty()){qWarning()<<error;return 3;}

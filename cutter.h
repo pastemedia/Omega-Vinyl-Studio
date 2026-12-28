@@ -1,5 +1,6 @@
 #pragma once
 #include <QtWidgets>
+#include "driver.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 
@@ -12,21 +13,22 @@ struct Profile {
     int baud=9600,flow=0,timeout=10;
     double offset=0,overcut=0,scaleX=1,scaleY=1;
     int speed=0,force=0;
+    Driver driver;
     bool valid() const{
-        return !name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
+        return driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
             scaleX>=.9&&scaleX<=1.1&&scaleY>=.9&&scaleY<=1.1&&
             speed>=0&&speed<=100&&force>=0&&force<=100;
     }
     QVariantMap options() const{
-        return {{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY}};
+        return {{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
     }
     QString summary() const{
         return QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
             .arg(name).arg(offset).arg(overcut)
             .arg(speed?"VS"+QString::number(speed):"device")
-            .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4);
+            .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4)+"\n"+driver.description()+QString("   /   %1 B blocks").arg(driver.block);
     }
     static Profile fromJson(QJsonObject o){
         Profile p;
@@ -35,10 +37,19 @@ struct Profile {
         p.speed=o["speed"].toInt(-1);p.force=o["force"].toInt(-1);
         p.offset=o["offset"].toDouble(-1);p.overcut=o["overcut"].toDouble(-1);
         p.scaleX=o["scaleX"].toDouble(1);p.scaleY=o["scaleY"].toDouble(1);
+        int fields=0;
+        for(auto key:{"resolution","block","swapAxes","reverseX","reverseY"})if(o.contains(key))++fields;
+        if(fields!=0&&fields!=5){p.driver.resolution=0;return p;}
+        if(o.contains("resolution"))p.driver.resolution=o["resolution"].toInt(-1);
+        if(o.contains("block"))p.driver.block=o["block"].toInt(-1);
+        for(auto key:{"swapAxes","reverseX","reverseY"})
+            if(o.contains(key)&&!o[key].isBool())p.driver.resolution=0;
+        p.driver.swapAxes=o["swapAxes"].toBool();p.driver.reverseX=o["reverseX"].toBool();p.driver.reverseY=o["reverseY"].toBool();
         return p;
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
+        o["block"]=driver.block;
         o["name"]=name;o["port"]=port;o["baud"]=baud;o["flow"]=flow;o["timeout"]=timeout;
         return o;
     }
@@ -50,12 +61,16 @@ struct Profiles {
     Profile current() const{return list.at(active);}
     bool save(QString file) const{
         QJsonArray rows;
+        QSet<QString> seen;
         for(auto p:list){
-            if(!p.valid())return false;
+            auto key=p.name.trimmed().toCaseFolded();
+            if(!p.valid()||seen.contains(key))return false;
+            seen.insert(key);
             rows.append(p.json());
         }
         QJsonObject root{{"profiles",rows},{"active",active}};
         auto data=QJsonDocument(root).toJson();
+        if(data.size()>256000||list.size()>100||active<0||active>=list.size())return false;
         QSaveFile f(file);
         return f.open(QIODevice::WriteOnly)&&f.write(data)==data.size()&&f.commit();
     }
@@ -64,12 +79,13 @@ struct Profiles {
         if(!f.exists())return true;
         if(!f.open(QIODevice::ReadOnly)||f.size()>256000)return false;
         auto root=QJsonDocument::fromJson(f.readAll()).object();
-        QVector<Profile> loaded;
+        QVector<Profile> loaded;QSet<QString> seen;
         for(auto value:root.value("profiles").toArray()){
             auto o=value.toObject();
             auto p=Profile::fromJson(o);
             if(!p.valid())return false;
-            loaded<<p;
+            if(seen.contains(p.name.trimmed().toCaseFolded()))return false;
+            seen.insert(p.name.trimmed().toCaseFolded());loaded<<p;
         }
         int index=root["active"].toInt(-1);
         if(index<0||index>=loaded.size()||loaded.size()>100)return false;
@@ -81,7 +97,10 @@ struct Editor:QDialog {
     Profiles draft;
     QComboBox profiles,port,baud,flow;
     QLineEdit name;
-    QSpinBox timeout,speed,force;
+    QSpinBox timeout,speed,force,block;
+    QComboBox resolution;
+    QCheckBox swapAxes{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
+    QLabel mapping;
     QDoubleSpinBox offset,overcut;
     QCheckBox useSpeed{"Enable VS speed"},useForce{"Enable FS pressure"};
     QPushButton remove{"Delete"},copy{"Duplicate"};
@@ -98,10 +117,11 @@ struct Editor:QDialog {
         p.name=name.text().trimmed();p.port=port.currentData().toString();
         p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();p.timeout=timeout.value();
         p.offset=offset.value();p.overcut=overcut.value();
+        p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
         p.speed=useSpeed.isChecked()?speed.value():0;p.force=useForce.isChecked()?force.value():0;
     }
     void refresh(){
-        QSignalBlocker block(profiles);
+        QSignalBlocker profileSignals(profiles);
         profiles.clear();
         for(auto p:draft.list)profiles.addItem(p.name);
         profiles.setCurrentIndex(draft.active);
@@ -109,16 +129,58 @@ struct Editor:QDialog {
         name.setText(p.name);ports(p.port);
         baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);timeout.setValue(p.timeout);
         offset.setValue(p.offset);overcut.setValue(p.overcut);
+        block.setValue(p.driver.block);resolution.setCurrentIndex(resolution.findData(p.driver.resolution));
+        swapAxes.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
         useSpeed.setChecked(p.speed>0);speed.setEnabled(p.speed>0);speed.setValue(qMax(1,p.speed));
         useForce.setChecked(p.force>0);force.setEnabled(p.force>0);force.setValue(qMax(1,p.force));
         remove.setEnabled(draft.list.size()>1);copy.setEnabled(draft.list.size()<100);
     }
     explicit Editor(const Profiles &profilesIn,QWidget *owner):QDialog(owner),draft(profilesIn){
-        setWindowTitle("Cutter profiles   /   HP-GL");resize(540,520);
+        setWindowTitle("Cutter profiles   /   HP-GL");resize(590,560);
         auto *layout=new QVBoxLayout(this);
         auto *top=new QHBoxLayout;
         top->addWidget(&profiles,1);top->addWidget(&copy);top->addWidget(&remove);layout->addLayout(top);
-        auto *form=new QFormLayout;layout->addLayout(form);
+        auto *tabs=new QTabWidget;layout->addWidget(tabs);
+        auto *general=new QWidget;tabs->addTab(general,"Connection and blade");
+        auto *form=new QFormLayout(general);
+        auto *driverTab=new QWidget;tabs->addTab(driverTab,"Driver and transmission");
+        auto *driverForm=new QFormLayout(driverTab);
+        for(int n=10;n<=1000;n+=10)resolution.addItem(QString::number(n)+" units/mm",n);
+        driverForm->addRow("HP-GL resolution",&resolution);
+        block.setToolTip("Maximum bytes per serial write. Keep flow control matched to the cutter.");block.setRange(16,1024);block.setSuffix(" bytes");block.setSingleStep(16);
+        driverForm->addRow("Serial write block",&block);
+        auto *axes=new QHBoxLayout;
+        for(auto *box:{&reverseX,&reverseY,&swapAxes})axes->addWidget(box);
+        driverForm->addRow("Sheet axes",axes);
+        mapping.setStyleSheet("background:#e3f3f1;color:#085c58;padding:12px;font-weight:bold");
+        driverForm->addRow(&mapping);
+        auto showMap=[this]{
+            Driver d{resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
+            mapping.setText(d.description()+"\n10 × 5 mm from origin     "+QString::fromLatin1(d.encode("PU400,200;",20,20)));
+        };
+        for(auto *box:{&reverseX,&reverseY,&swapAxes})connect(box,&QCheckBox::toggled,this,showMap);
+        connect(&resolution,QOverload<int>::of(&QComboBox::currentIndexChanged),this,showMap);
+        auto *help=new QLabel("Reversal sends negative coordinates before swapping axes. Confirm the machine accepts them. Remove the tool and check travel with a small move first.");
+        help->setWordWrap(true);driverForm->addRow(help);
+        auto *backup=new QPushButton("Back up profiles...");
+        auto *restore=new QPushButton("Restore profiles...");
+        auto *files=new QHBoxLayout;files->addWidget(backup);files->addWidget(restore);driverForm->addRow(files);
+        connect(backup,&QPushButton::clicked,this,[this]{
+            capture();
+            auto file=QFileDialog::getSaveFileName(this,"Back up cutter profiles","omega-cutters.json","Profiles (*.json)");
+            if(!file.isEmpty()&&!draft.save(file))QMessageBox::warning(this,"Backup","Check profile names, settings and destination.");
+        });
+        connect(restore,&QPushButton::clicked,this,[this]{
+            auto file=QFileDialog::getOpenFileName(this,"Restore cutter profiles",{},"Profiles (*.json)");
+            if(file.isEmpty())return;
+            Profiles imported;
+            if(!QFileInfo(file).isFile()||!imported.load(file)){
+                QMessageBox::warning(this,"Restore","Invalid cutter profile backup.");return;
+            }
+            if(QMessageBox::question(this,"Restore profiles",QString("Replace this draft with %1 profiles? Review the ports and axis settings before saving. Cancel the editor to discard changes.").arg(imported.list.size()),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes){
+                draft=imported;refresh();
+            }
+        });
         name.setMaxLength(60);
         form->addRow("Profile name",&name);
         auto *portsRow=new QHBoxLayout;
@@ -134,7 +196,7 @@ struct Editor:QDialog {
         form->addRow("Software blade offset",&offset);form->addRow("Closed-path overcut",&overcut);
         speed.setRange(1,100);force.setRange(1,100);
         form->addRow(&useSpeed,&speed);form->addRow(&useForce,&force);
-        auto *note=new QLabel("40 units/mm, lower-left origin. Leave software offset and overcut at zero if handled by the cutter. VS and FS are raw command values, not mm/s or grams. Enable each only if the device manual confirms the command and range.");
+        auto *note=new QLabel("Match resolution and axes to the cutter. VS and FS use device-specific values. Check the manual before enabling them.");
         note->setWordWrap(true);note->setStyleSheet("background:#fff2dc;color:#754010;padding:10px;");
         layout->addWidget(note);
         auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel);
@@ -184,7 +246,8 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p){
 }
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
-inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent){
+inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256){
+    if(block<16||block>1024||bytes.isEmpty())return "Invalid transfer size.";
     QDialog progress(parent);
     progress.setObjectName("serialTransfer");
     progress.setWindowModality(Qt::ApplicationModal);
@@ -215,7 +278,7 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         if(done||queued!=written)return;
         if(written==bytes.size()){finish({});return;}
         if(paused)return;
-        auto n=device.write(bytes.constData()+queued,qMin<qint64>(256,bytes.size()-queued));
+        auto n=device.write(bytes.constData()+queued,qMin<qint64>(block,bytes.size()-queued));
         if(n<=0)finish("Serial write failed: "+device.errorString());
         else queued+=n;
     };

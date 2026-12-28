@@ -28,7 +28,7 @@ struct Job {
         int count=0;
         for(int i=header.size();i<data.size();){
             int end=data.indexOf(';',i);
-            if(end<0||end-i>20)throw invalid;
+            if(end<0||end-i>24)throw invalid;
             auto op=data.mid(i,end-i);i=end+1;
             if(op=="PU"){
                 if(!down)throw invalid;
@@ -38,9 +38,10 @@ struct Job {
             if(comma<3||++count>500000)throw invalid;
             bool okX=false,okY=false;
             int x=op.mid(2,comma-2).toInt(&okX),y=op.mid(comma+1).toInt(&okY);
-            if(!okX||!okY||x<0||y<0||x>width*40+1e-6||y>height*40+1e-6||
+            auto mm=profile.driver.sheet(x,y);
+            if(!okX||!okY||mm.x()<0||mm.y()<0||mm.x()>width+1e-7||mm.y()>height+1e-7||
                op.mid(2)!=QByteArray::number(x)+","+QByteArray::number(y))throw invalid;
-            QPointF pt(x/40.,height-y/40.);
+            QPointF pt(mm.x(),height-mm.y());
             if(!started&&op.startsWith("PU")){path.moveTo(pt);started=true;}
             else if(started&&op.startsWith("PD")){path.lineTo(pt);down=true;}
             else throw invalid;

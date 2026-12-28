@@ -16,7 +16,7 @@ QString exportVinyl(const vinyl::Plan &plan,const vinyl::Settings &options,QStri
         if(pass.shape.isEmpty())continue;
         auto result=prepareVinyl(plan,i);
         if(result.isError())return warn(QString("Step %1   ").arg(i+1)+result.toString()),QString();
-        auto bytes=cutting::Plan(result,pass.feed).output(defaultPasses);
+        auto bytes=jobProfile().driver.encode(cutting::Plan(result,pass.feed).output(defaultPasses),plan.width,pass.feed);
         auto name=vinyl::filename(i,pass.colour);
         if(bytes.isEmpty()||!save(folder.filePath(name),bytes))return warn("Check pass count and output space for "+name),QString();
         QStringList fields={QString::number(i+1),name,pass.colour.name(),QString::number(plan.width,'f',2),

@@ -1,5 +1,7 @@
 void checkTravel(QWidget *owner,const cutting::Plan &plan,double width,int passes,cutter::Profile profile){
     cutting::TravelCheck check(plan,width,passes);
+    check.route=profile.driver.encode(check.route,width,plan.height);
+    check.frame=profile.driver.encode(check.frame,width,plan.height);
     if(!check.valid())return warn("Travel check blocked. Check the route, media size and pass count.");
     QDialog dialog(owner);
     dialog.setWindowTitle("Plotter control   /   Tool-up motion");
@@ -9,11 +11,11 @@ void checkTravel(QWidget *owner,const cutting::Plan &plan,double width,int passe
         label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setFixedWidth(470);
         layout.addWidget(label);return label;
     };
-    note("MACHINE CHECK     /     HP-GL     •     40 units per mm")->setStyleSheet("background:#18364d;color:white;padding:12px;font-weight:bold");
+    note("MACHINE CHECK     /     HP-GL     •     "+profile.driver.description())->setStyleSheet("background:#18364d;color:white;padding:12px;font-weight:bold");
     note(QString("%1   /   %2   /   %3 baud   /   Flow %4").arg(profile.name,profile.port.isEmpty()?"Choose port at send":profile.port)
          .arg(profile.baud).arg(cutter::flows().at(profile.flow)));
     auto mm=[](int v){return QString::number(v/40.,'f',3);};
-    note(QString("Holder limits from lower-left origin\nX     %1 to %2 mm\nY     %3 to %4 mm")
+    note(QString("Sheet limits of the route before device rounding\nX     %1 to %2 mm\nY     %3 to %4 mm")
          .arg(mm(check.low.x()),mm(check.high.x()),mm(check.low.y()),mm(check.high.y())))
          ->setStyleSheet("background:#e3f3f1;color:#085c58;padding:10px;font-weight:bold");
     QComboBox mode;

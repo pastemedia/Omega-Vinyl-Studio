@@ -15,7 +15,7 @@ struct ConnectionWizard:QWizard {
         setWizardStyle(QWizard::ModernStyle);
         auto *setup=new QWizardPage;
         setup->setTitle("Connect a serial or USB serial cutter");
-        setup->setSubTitle("Match the settings on the cutter panel. HP-GL, 40 units/mm, 8 data bits, no parity, 1 stop bit.");
+        setup->setSubTitle("Match the settings on the cutter panel. HP-GL, 8N1. "+p.driver.description());
         auto *form=new QFormLayout(setup);
         auto *rescan=new QPushButton("Refresh");
         auto *row=new QHBoxLayout;row->addWidget(&port,1);row->addWidget(rescan);
@@ -57,8 +57,13 @@ struct ConnectionWizard:QWizard {
     void scan(){
         QString previous=port.currentText().isEmpty()?draft.port:port.currentText();
         port.clear();
-        for(auto info:QSerialPortInfo::availablePorts())
-            port.addItem(info.portName(),info.systemLocation()+"   "+info.description()+"   "+info.manufacturer());
+        for(auto info:QSerialPortInfo::availablePorts()){
+            auto desc=info.systemLocation()+"   "+info.description()+"   "+info.manufacturer();
+            if(info.hasVendorIdentifier()&&info.hasProductIdentifier())
+                desc+=QString("\nUSB VID %1   PID %2").arg(info.vendorIdentifier(),4,16,QChar('0')).arg(info.productIdentifier(),4,16,QChar('0')).toUpper();
+            if(!info.serialNumber().isEmpty())desc+="   S/N "+info.serialNumber();
+            port.addItem(info.portName(),desc);
+        }
         port.setCurrentIndex(port.findText(previous));
         if(port.currentIndex()<0)details.setText(port.count()?"Select the cutter port.":"No ports found. Check the cable and USB serial driver.");
     }
