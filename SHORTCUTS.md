@@ -4,6 +4,8 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 
 | Key | Action |
 | --- | --- |
+| Ctrl+Shift+F | Draw a freehand path |
+| Ctrl+Shift+J | Join nearest endpoints |
 | Ctrl+Tab | Next project tab |
 | Ctrl+W | Close project tab |
 | F11 | Toggle full screen |
@@ -31,3 +33,5 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 - Hold Alt while dragging to bypass snapping.
 - Double-click lettering to edit it.
 - Drag from the top or left ruler to add a guide. Right-click a guide to remove it.
+
+- Drag selection corners to resize or the green circle to rotate. Hold Shift for proportional sizing or 15-degree increments. Press Escape to cancel the drag.

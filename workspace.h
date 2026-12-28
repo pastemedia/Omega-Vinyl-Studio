@@ -104,7 +104,50 @@ struct Workspace : Canvas {
         guides[axis].append(value);
         changed();
     }
+    std::function<QRectF()> selectionBox;
+    std::function<void(QTransform)> applySelection;
+    int grip=-1;
+    QRectF original;
+    QTransform pendingTransform;
+    QPointF startPoint;
+    QVector<QPointF> grips(QRectF box) const{
+        auto c=box.center();
+        return {box.topLeft(),box.topRight(),box.bottomRight(),box.bottomLeft(),
+                QPointF(c.x(),box.top()-27/transform().m11())};
+    }
+    void dragGrip(QPointF pos,bool constrain){
+        QTransform t;
+        if(grip==4){
+            auto c=original.center();
+            double angle=QLineF(c,pos).angleTo(QLineF(c,startPoint));
+            if(constrain)angle=std::round(angle/15)*15;
+            t.translate(c.x(),c.y());t.rotate(angle);t.translate(-c.x(),-c.y());
+        }else{
+            auto fixed=grips(original)[(grip+2)%4];
+            auto span=grips(original)[grip]-fixed;
+            auto delta=pos-startPoint;
+            double sx=span.x()?qBound(.001,1+delta.x()/span.x(),1000.):1;
+            double sy=span.y()?qBound(.001,1+delta.y()/span.y(),1000.):1;
+            if(constrain)sx=sy=std::abs(sx-1)>std::abs(sy-1)?sx:sy;
+            t.translate(fixed.x(),fixed.y());t.scale(sx,sy);t.translate(-fixed.x(),-fixed.y());
+        }
+        pendingTransform=t;viewport()->update();
+    }
+    void keyPressEvent(QKeyEvent *e) override{
+        if(grip>=0&&e->key()==Qt::Key_Escape){grip=-1;viewport()->update();return;}
+        Canvas::keyPressEvent(e);
+    }
     void mousePressEvent(QMouseEvent *e) override{
+        if(e->button()==Qt::LeftButton&&selectionBox&&!(e->modifiers()&Qt::ControlModifier)){
+            original=selectionBox();
+            if(!original.isNull()){
+                auto handles=grips(original);
+                for(int k=0;k<handles.size();++k)if(QLineF(mapFromScene(handles[k]),e->pos()).length()<6){
+                    grip=k;pendingTransform.reset();startPoint=mapToScene(e->pos());
+                    e->accept();return;
+                }
+            }
+        }
         if(e->button()==Qt::RightButton){
             QPointF pos=mapToScene(e->pos());
             double best=6/transform().m11();
@@ -119,12 +162,19 @@ struct Workspace : Canvas {
         dragging=e->button()==Qt::LeftButton&&scene()->mouseGrabberItem();
     }
     void mouseMoveEvent(QMouseEvent *e) override{
+        if(grip>=0){dragGrip(mapToScene(e->pos()),e->modifiers()&Qt::ShiftModifier);return;}
         Canvas::mouseMoveEvent(e);
         if(pointer)pointer(mapToScene(e->pos()));
         if(dragging&&scene()->mouseGrabberItem()&&(e->buttons()&Qt::LeftButton)&&snapping&&
            !(e->modifiers()&Qt::AltModifier)&&snapSelection)snapSelection();
     }
     void mouseReleaseEvent(QMouseEvent *e) override{
+        if(grip>=0&&e->button()==Qt::LeftButton){
+            dragGrip(mapToScene(e->pos()),e->modifiers()&Qt::ShiftModifier);
+            grip=-1;
+            if(!pendingTransform.isIdentity()&&applySelection)applySelection(pendingTransform);
+            viewport()->update();return;
+        }
         dragging=false;
         Canvas::mouseReleaseEvent(e);
     }
@@ -178,5 +228,18 @@ struct Workspace : Canvas {
         p->setPen(QPen(QColor("#039ebc"),0,Qt::DashLine));
         for(int axis:{0,1})for(double v:guides[axis])line(axis,v);
         if(pending>=0){p->setPen(QPen(QColor("#ee7033"),0));line(pending,coordinate);}
+        if(!selectionBox)return;
+        QRectF box=grip<0?selectionBox():original;
+        if(box.isNull())return;
+        p->save();
+        if(grip>=0)p->setTransform(pendingTransform,true);
+        auto handles=grips(box);
+        p->setPen(QPen(QColor("#1273c5"),0,Qt::DashLine));p->setBrush(Qt::NoBrush);
+        p->drawRect(box);p->drawLine(QPointF(box.center().x(),box.top()),handles[4]);
+        p->setPen(QPen(QColor("#075b9a"),0));p->setBrush(Qt::white);
+        double size=4.5/transform().m11();
+        for(int i=0;i<4;++i)p->drawRect(QRectF(handles[i]-QPointF(size,size),QSizeF(2*size,2*size)));
+        p->setBrush(QColor("#00bda2"));p->drawEllipse(handles[4],size,size);
+        p->restore();
     }
 };

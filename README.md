@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 1.3
+# Omega Vinyl Studio 1.4
 
 An offline Qt 5 desktop vinyl editor and HP-GL plotter utility. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,30 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Vector editing in 1.4
+
+**On the canvas** select artwork and drag a square corner to resize from the opposite corner. Drag the round green handle above the selection to rotate around its centre. Hold Shift for proportional scaling or 15-degree rotation steps. Escape cancels a handle drag. These handles also work on editable lettering and groups.
+
+**Nodes** opens a single vector object. Zoom with the wheel. Drag a teal anchor to move its attached handles or drag an orange handle to reshape a curve. Choose a mode for the current edit before dragging. Corner moves handles independently. Smooth aligns the opposite handle while preserving its length. Symmetrical matches both lengths. The last two modes require a curve on each side of the anchor. Use Line to cubic on adjacent straight segments first. The resulting geometry is saved with the project.
+
+![Node editor](docs/nodes.png)
+
+### Path menu
+
+| Command | How to use it |
+| --- | --- |
+| Freehand | Drag one stroke. Adjust tolerance in mm and smoothing from 0 to 3, then optionally close it. A new stroke replaces the preview. |
+| Nodes and break | Select an internal teal node on a single contour and choose Break path to create two separate objects immediately. Use Split segment first to add an anchor at a midpoint. |
+| Join nearest endpoints | Select two ungrouped, open, single-contour objects of the same colour. The nearest ends connect with a straight segment if there is a gap. |
+| Reduce nodes | Preview the element counts on one path. Higher tolerance removes more detail. Reduction can flatten curves to straight segments. Check tight corners and holes. |
+| Knife | Drag through one closed object. The cut extends in both directions, leaving the specified gap between two independent pieces. Default gap is 0.2 mm. |
+| Eraser | Draw one or more strokes on a closed shape. Diameter applies to every stroke. Clear strokes resets the preview. |
+| Offset | Select one or more paths. Choose round, bevel or mitre joins, adjust the mitre limit and optionally keep the original. Positive distances expand closed shapes or create an outline around open lines. Negative values inset closed shapes. |
+
+![Knife preview](docs/knife.png)
+
+Convert editable lettering with **To paths** before editing individual contours. Check the cut preview after editing. An open line can look filled on the canvas. Zoom in on small gaps and verify scale with a pen before cutting.
 
 ## Workspace in 1.3
 
@@ -39,7 +63,7 @@ The saved factors scale coordinates from the lower-left origin before blade comp
 ## Design tools in 1.1
 
 - **Design → Shapes and symbols** inserts one of ten vector designs. Set its dimensions and position in the inspector.
-- **Nodes** opens a vector path for editing. Pick the end of a straight segment and choose **Line to cubic**. Click an orange handle and then its new position. **Split segment** adds a midpoint to a line or cubic without changing its shape. Cancel discards the entire edit.
+- **Nodes** opens a vector path for editing. Pick the end of a straight segment and choose **Line to cubic**. Drag an orange handle to its new position. **Split segment** adds a midpoint to a line or cubic without changing its shape. Cancel discards the entire edit.
 - **Design → Text along path** starts editable lettering on a selected baseline. The source is hidden after acceptance so it will not cut. Double-click the text to change the lettering.
 - **Design → Outline** and **Shadow** add a separate backing layer behind one vector path. Choose the vinyl colour and preview the width or horizontal and vertical offsets. These are full backing shapes. Review overlaps before cutting the same colour. For editable text use the lettering dialog's built-in effects.
 - **Design → Rhinestones** places circular holes along a selected path. Set hole diameter and minimum edge gap in millimetres. The preview reports how many fit. Tight corners can skip holes to preserve clearance. Up to 5,000 holes can be generated. The source stays hidden. Check hole size on scrap first.

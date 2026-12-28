@@ -29,6 +29,7 @@ static QString script(const QString &name){
 }
 #include "type_dialog.h"
 #include "design.h"
+#include "vector_edit.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
@@ -54,7 +55,11 @@ struct Shape:QGraphicsPathItem {
 struct Canvas:QGraphicsView {
     std::function<void()> changed;
     using QGraphicsView::QGraphicsView;
-    std::function<void(QPointF)> click;
+    std::function<void(QPointF)> click,drag,release;
+    void mouseMoveEvent(QMouseEvent *e) override{
+        if(drag&&(e->buttons()&Qt::LeftButton)){drag(mapToScene(e->pos()));return;}
+        QGraphicsView::mouseMoveEvent(e);
+    }
     void mousePressEvent(QMouseEvent *e) override{
         if(click&&e->button()==Qt::LeftButton){click(mapToScene(e->pos()));e->accept();return;}
         QGraphicsView::mousePressEvent(e);
@@ -64,6 +69,7 @@ struct Canvas:QGraphicsView {
         if(transform().m11()*k>.05&&transform().m11()*k<150)scale(k,k);
     }
     void mouseReleaseEvent(QMouseEvent *e) override{
+        if(release&&e->button()==Qt::LeftButton){release(mapToScene(e->pos()));return;}
         QGraphicsView::mouseReleaseEvent(e);
         changed();
     }
@@ -266,6 +272,7 @@ struct Studio:QMainWindow {
         if(dialog.exec()==QDialog::Accepted&&dialog.result.error.isEmpty())
             setTextObject(existing,dialog.result.object,guide);
     }
+    #include "vector_tools.inc"
     void editPath(bool create){
         if(!create&&!requirePaths())return;
         Shape *source=nullptr;
@@ -279,7 +286,7 @@ struct Studio:QMainWindow {
         dlg.setWindowTitle(create?"Draw path":"Move nodes and curve handles");
         dlg.resize(820,620);
         QVBoxLayout layout(&dlg);
-        layout.addWidget(new QLabel(create?"Click to add points. Curve adds two control points and an endpoint.":"Click a node, then click its new location. Orange points control curves."));
+        layout.addWidget(new QLabel(create?"Click to add points. Curve adds two control points and an endpoint.":"Drag teal anchors or orange handles. Choose a handle mode before dragging."));
         QGraphicsScene local;local.setSceneRect(scene.sceneRect());
         Canvas editor(&local);editor.changed=[]{};layout.addWidget(&editor);
         QCheckBox curve("Curve for next three clicks"),closed("Close contour");
@@ -289,6 +296,8 @@ struct Studio:QMainWindow {
         connect(&buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);
         connect(&buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
         int picked=-1;
+        QComboBox mode;mode.addItems({"Corner","Smooth","Symmetrical"});
+        QVector<QPainterPath> pieces;
         QVector<QPointF> pending;
         auto redraw=[&]{
             local.clear();local.addRect(local.sceneRect(),QPen(Qt::lightGray,0));
@@ -313,32 +322,34 @@ struct Studio:QMainWindow {
                     if(pending.size()==3){path.cubicTo(pending[0],pending[1],pending[2]);pending.clear();}
                 }else path.lineTo(p);
                 buttons.button(QDialogButtonBox::Ok)->setEnabled(pending.isEmpty()&&!path.isEmpty());
-            }else if(picked<0){
+            }else{
+                picked=-1;
                 double best=10/editor.transform().m11();
-                for(int k=0;k<path.elementCount();k++){
-                    auto a=path.elementAt(k);
-                    double distance=QLineF(QPointF(a.x,a.y),p).length();
+                for(int k=path.elementCount()-1;k>=0;--k){
+                    double distance=QLineF(path.elementAt(k),p).length();
                     if(distance<best){picked=k;best=distance;}
                 }
-            }else{
-                int first=picked,last=picked;
-                while(first>0&&!path.elementAt(first).isMoveTo())--first;
-                while(last+1<path.elementCount()&&!path.elementAt(last+1).isMoveTo())++last;
-                auto a=path.elementAt(first),b=path.elementAt(last);
-                if((picked==first||picked==last)&&a.x==b.x&&a.y==b.y){
-                    path.setElementPositionAt(first,p.x(),p.y());path.setElementPositionAt(last,p.x(),p.y());
-                }else path.setElementPositionAt(picked,p.x(),p.y());
-                picked=-1;
             }
             redraw();
         };
         if(!create){
+            editor.drag=[&](QPointF point){
+                if(picked<0)return;
+                curves::move(path,picked,point,mode.currentIndex());redraw();
+            };
             auto *row=new QHBoxLayout;layout.insertLayout(1,row);
-            auto *hint=new QLabel("Select a segment endpoint");
+            row->addWidget(&mode);
+            auto *hint=new QLabel("Pick an endpoint");
+            auto *split=new QPushButton("Break path");row->addWidget(split);
+            connect(split,&QPushButton::clicked,&dlg,[&,hint]{
+                pieces=curves::split(path,picked);
+                if(pieces.isEmpty()){hint->setText("Pick an internal anchor on one contour.");return;}
+                dlg.accept();
+            });
             for(bool bend:{false,true}){
                 auto *button=new QPushButton(bend?"Line to cubic":"Split segment");
                 row->addWidget(button);
-                connect(button,&QPushButton::clicked,&dlg,[&,bend]{
+                connect(button,&QPushButton::clicked,&dlg,[&,bend,hint]{
                     if(picked<1||path.elementAt(picked).isMoveTo()||(bend&&!path.elementAt(picked).isLineTo())){
                         hint->setText(bend?"Pick the end of a straight line":"Pick an endpoint or handle");return;
                     }
@@ -350,8 +361,15 @@ struct Studio:QMainWindow {
             row->addWidget(hint);row->addStretch();
         }
         redraw();
-        QTimer::singleShot(0,&dlg,[&]{editor.fitInView(local.sceneRect(),Qt::KeepAspectRatio);});
+        QTimer::singleShot(0,&dlg,[&]{
+            if(!create){
+                auto box=path.controlPointRect();double pad=qMax(1.,qMax(box.width(),box.height())*.1);
+                local.setSceneRect(box.adjusted(-pad,-pad,pad,pad));
+            }
+            editor.fitInView(local.sceneRect(),Qt::KeepAspectRatio);
+        });
         if(dlg.exec()!=QDialog::Accepted||path.isEmpty())return;
+        if(!pieces.isEmpty())return replacePieces(source,pieces,"Broken path");
         if(closed.isChecked())path.closeSubpath();
         if(source){source->setPos(0,0);source->setPath(path);}
         else{scene.clearSelection();add(path,"Pen");}
@@ -841,7 +859,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 1.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 1.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -943,7 +961,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   1.3");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   1.4");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -997,13 +1015,18 @@ struct Studio:QMainWindow {
             QTransform t;t.translate(x.value(),y.value());t.rotate(angle.value());
             t.scale(b.width()?w.value()/b.width():1,b.height()?h.value()/b.height():1);
             t.translate(-b.x(),-b.y());
+            view.applySelection(t);
+            angle.setValue(0);
+        });
+        view.selectionBox=[this]{return bounds();};
+        view.applySelection=[this](QTransform t){
             for(auto *i:items(true)){
                 auto p=t.map(i->mapToScene(i->path()));
                 if(i->type.active())i->type.transform(i->sceneTransform()*t);
                 i->setPos(0,0);i->setPath(p);
             }
-            angle.setValue(0);commit();
-        });
+            commit();
+        };
         auto *layerDock=new QDockWidget("Layers  /  Cut visibility",this);
         layerDock->setObjectName("layers");layerDock->setWidget(&layers);
         layers.setMinimumHeight(82);
@@ -1088,18 +1111,8 @@ struct Studio:QMainWindow {
             colour(c);
         });
         action("Weld",[this]{combine(0);});action("Subtract",[this]{combine(1);});action("Intersect",[this]{combine(2);});
-        action("Offset",[this]{
-            if(!requirePaths())return;
-            bool ok;double mm=QInputDialog::getDouble(this,"Offset","Distance (mm)",2,-100,100,2,&ok);
-            if(!ok||!mm)return;
-            QPainterPathStroker stroke;stroke.setWidth(2*std::abs(mm));stroke.setJoinStyle(Qt::RoundJoin);
-            for(auto *i:items(true)){
-                auto p=i->path(),edge=stroke.createStroke(p);
-                auto result=mm>0?p.united(edge):p.subtracted(edge);
-                if(!result.isEmpty())i->setPath(result);
-            }
-            commit();
-        });
+        action("Offset",[this]{vectorTool(Tool::Offset);});
+        pathTools();
         addToolBarBreak();
         workspaceTools();
         designTools();
@@ -1482,6 +1495,7 @@ int main(int argc,char **argv){
             if(!window.view.dark||!window.navigator||!window.navigator->scene())return 169;
             window.setDark(false);
         }
+        #include "vector_tests.inc"
         return 0;
     }
     desktop::Preferences startup;
