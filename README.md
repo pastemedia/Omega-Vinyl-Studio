@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.0
+# Omega Vinyl Studio 7.1
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter connectivity in 7.1
+
+Open a direct or queued vinyl cut. In **Cutting controller → Output**, select the path to your machine. Serial is the default for every job. Selecting a destination never changes a prepared plot or the saved serial port.
+
+- **Serial / USB adapter** refreshes available COM ports every two seconds in setup. If a profile specifies a port, only that port is offered. Use **Connection wizard** to change the binding. A matching USB serial number identifies the bridge, not the attached cutter.
+- **Direct TCP / RAW** sends the prepared byte stream to one IPv4 address and port (often 9100). Use only a trusted network and a documented raw plotter service. Traffic is unencrypted. A connection check opens and closes that endpoint without sending plot bytes.
+- **Windows printer / RAW** submits the plot to an installed hardware queue with the Windows spooler. This requires a pass-through queue and a cutter that accepts the selected HP-GL or DMPL commands directly. Ordinary graphical printer drivers and virtual file printers are unsuitable. Check the queue in Devices and Printers if output stalls.
+- **Check connection** verifies access only. Verify the physical destination and language, then use **Save destination** to remember the address or queue for this profile. Choose **Use for this run** and confirm the job. Registration, jogging, pen plots, calibration and test commands still use serial. Serial pacing, adapter enforcement and buffer queries do not apply to RAW output.
+- F12 requests cancellation after the current system call. A slow printer or network can delay cancellation. Use the physical stop for motion. Sent means the host accepted the data. A Windows job can print later. Check the spooler and cutter before restarting. Omega never retries a failed RAW transfer or switches it to another device automatically.
+
+![Output selection](docs/connections71.png)
 
 ## Advanced cutting engine in 7.0
 
@@ -87,7 +99,7 @@ Open **Studio → Cutting Manager** (Ctrl+Alt+J), select a ready job and choose 
 
 ## Plotter Compatibility Centre in 6.3
 
-Open **Cutting → Plotter Compatibility Centre** (Ctrl+Alt+K). Choose the model or enter its name. Copy language, resolution, baud and flow from the machine or its manual. The list provides setup guidance for Graphtec, Roland, GCC and other families. A listing does not certify a model. Omega requires a serial or USB serial port with 8N1 and HP-GL or experimental DMPL mode 2. GP-GL, proprietary USB printer interfaces and other command modes are unsupported.
+Open **Cutting → Plotter Compatibility Centre** (Ctrl+Alt+K). Choose the model or enter its name. Copy language, resolution, baud and flow from the machine or its manual. The list provides setup guidance for Graphtec, Roland, GCC and other families. A listing does not certify a model. Serial controls require an 8N1 serial or USB serial port with HP-GL or experimental DMPL mode 2. GP-GL, proprietary USB printer interfaces and other command modes are unsupported.
 
 1. Review the offline move and save a new profile. This activates it, clears the material preset and leaves the port unassigned. Optional speed, force and tool tap are off.
 2. Use **Connection wizard**. Refresh before and after connecting an idle USB adapter to identify new ports. Check port access sends no commands. Opening a port can toggle control lines.
@@ -528,7 +540,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -986,7 +998,7 @@ ctest --test-dir build -C Release --output-on-failure
 windeployqt --release --no-compiler-runtime build\Release\OmegaVinylStudio.exe
 ```
 
-For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, Qml, Concurrent, Sql, SQLite driver and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen.
+For 32-bit, use the x86 Qt kit, -A Win32 and a separate build directory. On Linux, install Qt 5.15 Widgets, PrintSupport, Network, Qml, Concurrent, Sql, SQLite driver and SerialPort development packages, build with CMake and run CTest using QT_QPA_PLATFORM=offscreen. Network tests require a loopback listener. No external devices are contacted.
 
 Tests cover material packing, tile clipping, colour-specific PLT sets, DXF units and polylines, HP-GL round trips, tracing, mirroring, copies, duplicate removal, clipping prevention, project restoration, undo and preview. When Ghostscript is detected, tests also render a generated multipage PDF and cropped EPS. The Linux VirtualSerial test uses a pseudo-terminal to check byte integrity, timeout, cancellation and disconnect handling. No physical cutter is used.
 

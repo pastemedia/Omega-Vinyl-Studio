@@ -64,7 +64,7 @@ public:
         // Keep existing transfer snapshots untouched when upgrading older databases.
         query("CREATE TABLE IF NOT EXISTS work(job INTEGER PRIMARY KEY,due INTEGER DEFAULT 0,"
               "outcome INTEGER DEFAULT 0,stock TEXT,usedWidth REAL,usedLength REAL,started INTEGER DEFAULT 0)");
-        query("UPDATE transfers SET state=?,detail='App closed during transfer. Inspect the cutter before re-cutting.' WHERE state=?",
+        query("UPDATE transfers SET state=?,detail='App closed during transfer. Inspect the cutter before re-cutting. ' || coalesce(detail,'') WHERE state=?",
               {Interrupted,Sending});
     }
     static QString now(){return QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");}
@@ -143,16 +143,16 @@ public:
         if(query("UPDATE transfers SET priority=(SELECT max(priority)+1 FROM transfers) WHERE id=? AND state=?",
                  {id,Waiting}).numRowsAffected()!=1)throw QString("Select a ready job.");
     }
-    void start(int id,const cutter::Profile &p){
+    void start(int id,const cutter::Profile &p,QString destination={}){
         auto job=read(id);
         job.inspect();
-        if(!p.valid()||p.port.isEmpty()||p.options()!=job.profile.options()||
+        if(!p.valid()||(p.port.isEmpty()&&destination.isEmpty())||p.options()!=job.profile.options()||
             station(p).isEmpty())throw QString("Check the job state and cutter settings.");
         atomic([&]{
             query("INSERT OR IGNORE INTO work(job) VALUES(?)",{id});
-            if(query("UPDATE transfers SET state=?,profile=?,stamp=? WHERE id=? AND state=? "
+            if(query("UPDATE transfers SET state=?,profile=?,stamp=?,detail=? WHERE id=? AND state=? "
                      "AND (SELECT due FROM work WHERE job=?)<=?",
-                     {Sending,encode(p),now(),id,Waiting,id,clockNow()}).numRowsAffected()!=1)
+                     {Sending,encode(p),now(),destination,id,Waiting,id,clockNow()}).numRowsAffected()!=1)
                 throw QString("Job is scheduled or no longer ready.");
             query("UPDATE work SET started=1 WHERE job=?",{id});
         });

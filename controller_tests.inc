@@ -24,6 +24,13 @@
     if(setup.send.isEnabled())return 764;
     setup.preset.setCurrentIndex(0);
     if(setup.verified.isChecked()||setup.block.value()!=p.driver.block||setup.delay.value()!=p.delayMs)return 765;
+    setup.ready.setChecked(true);
+    setup.setOutput({plotout::Tcp,"127.0.0.1",9100});
+    if(setup.ready.isChecked()||setup.send.isEnabled()||setup.preset.isEnabled()||!setup.ready.isEnabled())return 914;
+    setup.ready.setChecked(true);
+    if(!setup.send.isEnabled()||setup.buffered())return 915;
+    setup.setOutput({});
+    if(setup.ready.isChecked()||setup.send.isEnabled()||!setup.preset.isEnabled())return 916;
     setup.reject();
     sample64.profile.dmpl=true;
     consoleui::RunSetup dm(sample64,2,nullptr);

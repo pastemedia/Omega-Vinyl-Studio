@@ -93,3 +93,13 @@
         if(manager.table.rowCount()!=0)return 901;
     }
 }
+{
+    spool::Queue db(scratch.filePath("raw71.sqlite"));
+    cutter::Profile p;
+    spool::Job job{"Network sample","IN;PA;PU400,400;PD800,800;PU;",p,30,30,1};
+    int id=db.add(job);
+    try{db.start(id,p);return 917;}catch(const QString &){}
+    db.start(id,p,"TCP 127.0.0.1:9100");
+    if(!db.read(id).profile.port.isEmpty())return 918;
+    db.finish(id,spool::Sent,"TCP test");
+}

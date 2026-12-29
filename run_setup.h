@@ -1,5 +1,6 @@
 #pragma once
 #include "console.h"
+#include "plot_output.h"
 
 namespace consoleui {
 struct RunSetup:QDialog {
@@ -13,7 +14,30 @@ struct RunSetup:QDialog {
     QComboBox ports,preset;
     QSpinBox block,delay;
     QCheckBox verified{"My cutter manual confirms ESC . B during cutting"};
-    bool buffered() const{return preset.currentIndex()==3;}
+    plotout::Destination destination;
+    QPushButton choose{"Output..."};
+    QTimer scan;
+    bool serial() const{return destination.kind==plotout::Serial;}
+    bool buffered() const{return serial()&&preset.currentIndex()==3;}
+    void rescan(){
+        if(!serial()||ports.view()->isVisible()||QApplication::activeModalWidget()!=this)return;
+        QString selected=ports.currentIndex()<0?job.profile.port:ports.currentText();
+        auto oldId=ports.currentData().toString();
+        QSignalBlocker guard(ports);
+        ports.clear();
+        for(auto port:QSerialPortInfo::availablePorts())
+            if(job.profile.port.isEmpty()||job.profile.port==port.portName())
+                ports.addItem(port.portName(),cutter::adapterId(port));
+        ports.setCurrentIndex(selected.isEmpty()?-1:ports.findText(selected));
+        if(ports.currentIndex()<0||oldId!=ports.currentData().toString())ready.setChecked(false);
+        refresh();
+    }
+    void setOutput(plotout::Destination to){
+        destination=to;ready.setChecked(false);preset.setCurrentIndex(0);applyPreset();
+        ports.setVisible(serial());preset.setEnabled(serial());
+        choose.setText(serial()?"Output...":"Change output...");
+        refresh();
+    }
     void applyPreset(){
         int index=preset.currentIndex();
         verified.setChecked(false);
@@ -31,8 +55,13 @@ struct RunSetup:QDialog {
         auto port=ports.currentText();
         bool listed=ports.currentIndex()>=0;
         bool match=listed&&cutter::matchesAdapter(job.profile,ports.currentData().toString());
-        connection.setText(!listed?"Port offline. Check the cable and reopen setup.":!match?"USB adapter mismatch. Check Connection wizard.":
+        connection.setText(!listed?"Choose a connected port. Ports refresh automatically.":!match?"USB adapter mismatch. Check Connection wizard.":
             QString("%1    /    %2 baud    /    8N1    /    %3 flow").arg(port).arg(job.profile.baud).arg(cutter::flows().at(job.profile.flow)));
+        if(!serial()){
+            match=destination.valid();
+            connection.setText(destination.label()+"\nRAW output   /   Serial settings inactive");
+        }else if(listed&&!ports.currentData().toString().isEmpty())
+            connection.setText(connection.text()+"\nUSB   "+ports.currentData().toString());
         tail.clear();info.rate=speed.value();info.feed=0;
         extra.setEnabled(feed.isChecked());
         target.setText("Automatic feed off. Wait for the machine to finish before unloading.");
@@ -78,7 +107,17 @@ struct RunSetup:QDialog {
             if(job.profile.port.isEmpty()||job.profile.port==port.portName())ports.addItem(port.portName(),cutter::adapterId(port));
         ports.setCurrentIndex(job.profile.port.isEmpty()?-1:ports.findText(job.profile.port));
         ports.setPlaceholderText(job.profile.port.isEmpty()?"Select a port":job.profile.port);
-        side->addWidget(&ports);side->addWidget(&connection);
+        auto *output=new QHBoxLayout;side->addLayout(output);
+        output->addWidget(&ports,1);output->addWidget(&choose);choose.setAutoDefault(false);
+        side->addWidget(&connection);
+        connect(&choose,&QPushButton::clicked,this,[this]{
+            ready.setChecked(false);
+            auto identity=QJsonArray{spool::station(job.profile),job.profile.model,job.profile.language(),job.profile.adapter};
+            auto key="plotOutput/"+QString::fromLatin1(QJsonDocument(identity).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding));
+            plotout::Selector selector(this,key,job.profile.language(),destination);
+            if(selector.exec()==QDialog::Accepted)setOutput(selector.destination());
+        });
+        connect(&scan,&QTimer::timeout,this,&RunSetup::rescan);scan.start(2000);
         side->addWidget(heading("02    MOTION ESTIMATE"));
         auto *row=new QHBoxLayout;row->addWidget(new QLabel("Estimated cut speed"));
         speed.setRange(1,5000);speed.setValue(100);speed.setSuffix(" mm/s");row->addWidget(&speed);side->addLayout(row);

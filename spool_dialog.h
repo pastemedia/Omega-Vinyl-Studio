@@ -147,7 +147,7 @@ struct Manager:QDialog {
         scene.clear();route.clear();selected=0;
         send.setText("Cutting controller...");schedule.setEnabled(false);measure.setEnabled(false);first.setEnabled(false);send.setEnabled(false);cancel.setEnabled(false);copy.setEnabled(false);route.setEnabled(false);
         details.setText("Use Add to cutter queue from a cut preview to save prepared paths here.");
-        note.setText("Sent means the serial transfer finished. Check the cutter before loading another job.");
+        note.setText("Sent means the host accepted the output. Check the cutter before loading another job.");
         if(table.selectedItems().isEmpty())return;
         selected=table.item(table.currentRow(),0)->text().toInt();
         auto record=db.one("SELECT state,detail,source,coalesce(due,0),outcome,stock,usedLength FROM transfers LEFT JOIN work ON job=id WHERE id=?",{selected});
