@@ -1,6 +1,7 @@
 // Linux-only integration test. All traffic is confined to a new pseudo-terminal.
 #include "jog.h"
 #include "connection_wizard.h"
+#include "communication.h"
 #include <fcntl.h>
 #include <future>
 #include <poll.h>
@@ -53,6 +54,45 @@ int main(int argc,char **argv){
     if(!checkReply("CUTTER-63\r","CUTTER-63")||!checkReply("OI;\r","echoed")||
        !checkReply(QByteArray(130,'X'),"Unexpected"))return 48;
     port.close();
+    {
+        auto simulated=profile;simulated.name="Virtual cutter    /    Test session";
+        cutter::Terminal terminal(simulated,nullptr);
+        terminal.show();app.processEvents();
+        terminal.ports.clear();terminal.ports.addItem(name);terminal.ports.setCurrentIndex(0);
+        terminal.link.click();
+        if(!terminal.device.isOpen()||terminal.once.isEnabled()||read(master,&probe,1)>0)return 50;
+        auto spin=[&](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+        terminal.permit.setChecked(true);terminal.once.click();spin(60);
+        if(receive(3)!="OI;"||write(master,"VIRTUAL-66\r",11)!=11)return 62;
+        spin(60);
+        if(!terminal.identity.text().contains("VIRTUAL-66"))return 63;
+        terminal.mode.setCurrentIndex(1);terminal.permit.setChecked(true);terminal.once.click();
+        spin(50);
+        if(receive(3)!="OS;"||!terminal.pending||terminal.once.isEnabled())return 51;
+        if(write(master,"1",1)!=1)return 52;
+        spin(40);
+        if(!terminal.pending||write(master,"6\r\n",3)!=3)return 53;
+        spin(40);
+        if(terminal.pending||!terminal.status.text().contains("0x10"))return 54;
+        terminal.mode.setCurrentIndex(2);
+        if(terminal.permit.isChecked()||terminal.once.isEnabled())return 55;
+        terminal.permit.setChecked(true);terminal.interval.setValue(500);terminal.watch.click();spin(50);
+        if(receive(3)!=QByteArray("\x1b.B",3)||write(master,"1024\r",5)!=5)return 56;
+        spin(150);
+        if(!terminal.status.text().contains(QChar(':'))||!terminal.buffer.text().contains(QChar(':')))return 65;
+        if(app.arguments().contains("--capture"))terminal.grab().save("/tmp/terminal66-live.png");
+        spin(500);
+        if(!terminal.buffer.text().contains("1024")||receive(3)!=QByteArray("\x1b.B",3))return 57;
+        if(write(master,"BAD\r",4)!=4)return 58;
+        spin(100);
+        if(terminal.device.isOpen()||terminal.monitoring||terminal.pending||terminal.next.isActive())return 59;
+        terminal.link.click();
+        if(!terminal.device.isOpen()||terminal.permit.isChecked()||read(master,&probe,1)>0)return 60;
+        terminal.permit.setChecked(true);terminal.once.click();spin(2100);
+        if(terminal.device.isOpen()||!terminal.state.text().contains("timed out")||receive(3)!=QByteArray("\x1b.B",3))return 61;
+        terminal.inspect.click();
+        if(!terminal.review||terminal.result()!=QDialog::Rejected)return 64;
+    }
     {
         profile.port=name;profile.allowTap=true;profile.speed=8;profile.force=15;
         profile.driver={100,16,true,false,true};

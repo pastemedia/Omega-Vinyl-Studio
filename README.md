@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.5
+# Omega Vinyl Studio 6.6
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Communication terminal in 6.6
+
+Open **Cutting → Communication terminal** (Ctrl+Alt+T) with an idle cutter. Opening a port may toggle control lines. The terminal is separate from cutting transfers and never inserts a query into a running job.
+
+1. Match baud and flow to the machine. **Rescan** looks for the saved USB adapter by VID, PID and serial number. Verify the attached cutter before opening the suggested port. An unbound profile requires manual identification.
+2. Check the manual before enabling each HP-GL query. **Identity** sends `OI;`. **Status** sends `OS;` and displays the returned byte in decimal and hexadecimal. Interpret flags using the model manual. **Free buffer** sends the three bytes `1B 2E 42` (ESC . B) on supported interfaces. A buffer reading does not establish motion or job completion. DMPL permits port and settings checks only.
+3. Query once or start periodic status or buffer readings. Each reading shows its local time. The interval starts after a complete reply and respects the configured command delay. Stop monitor lets the outstanding reply finish. Unexpected input, invalid replies, serial errors and a 1.8-second timeout close the session. Reopening never restarts monitoring. Copy the timestamped log before closing if needed. It retains up to 300 lines in memory.
+4. **Save connection** applies the tested port and communication settings to the active profile. Write block and command delay affect future transfers. Nonzero delay disables the manual tool tap. Existing queue entries retain their saved settings.
+5. After a fault, stop the cutter, clear buffered work and inspect the material. Choose **Inspect interrupted jobs** to open Cutting Manager with the inspection filter. Reset the origin on fresh media before queueing a complete replacement. No partial stream is replayed.
+
+![Communication terminal with simulated responses](docs/terminal66.png)
 
 ## Cut & Plot in 6.5
 
@@ -475,7 +487,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 6.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

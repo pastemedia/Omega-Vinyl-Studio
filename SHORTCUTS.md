@@ -15,6 +15,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+X | Cut & Plot |
 | Ctrl+Alt+H | Plotter dashboard |
 | Ctrl+Alt+K | Plotter Compatibility Centre |
+| Ctrl+Alt+T | Communication terminal |
 | Ctrl+Shift+F | Draw a freehand path |
 | Ctrl+Shift+J | Join nearest endpoints |
 | Ctrl+Alt+J | Open Cutting Manager |
