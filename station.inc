@@ -55,7 +55,7 @@ bool selectStock(QString name){
 QString stationCheck(){
     stationFeed->setValue(0);
     const double w=widthMM.value(),h=heightMM.value();
-    auto result=prepareArt(visibleArt(),{},h,false);
+    auto result=sheetCut();
     if(result.isError())return result.toString();
     cutting::Plan plan(result,h);
     auto p=jobProfile();p.name=p.name.left(60);

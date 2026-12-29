@@ -152,11 +152,18 @@ true;
     // First edge has three grid intervals. The vertical edge gives more clearance.
     var seam=fineContour([[0,0],[99,3],[99,95],[0,0]],40,{starts:0});
     check(String(seam[0])==="99,49");
-    [5,6].forEach(function(pattern){
+    var triangle=[[0,0],[12,37],[23,0],[0,0]];
+    var shifted=fineContour(triangle,40,{starts:0});
+    check(String(shifted[0])==="12,0"&&String(shifted[4])==="12,0");
+    check(String(shifted.slice(1,4))===String(triangle.slice(0,3)));
+    var narrow=[[0,0],[9,10],[18,0],[0,0]];
+    check(String(fineContour(narrow,40,{starts:0}))===String(narrow));
+    [5,6,7].forEach(function(pattern){
         for(var cell=0;cell<9;cell++){
             var opts={offset:.25,overcut:1,fine:true,speed:8,force:10};
             var trial=testPattern(85,85,opts,pattern,cell);
             check(trial.open===0&&trial.paths.length===3&&trial.detail.small===3);
+            if(pattern===7)check(trial.detail.starts===3);
             check(trial.detail.pivots>0&&trial.detail.limited>0);
             check(trial.hpgl.indexOf("IN;PA;VS8;FS10;")===0);
             var lowX=cell%3*1000,lowY=Math.floor(cell/3)*1000;

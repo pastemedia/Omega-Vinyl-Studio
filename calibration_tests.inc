@@ -64,6 +64,52 @@
     if(!window.materialFine()||!window.calibrationLog().first().contains("Clean cut")||
        !window.calibrationLog().first().contains("5 mm"))return 906;
     if(savedMaterials.value("Trial vinyl/force").toInt()!=24||savedMaterials.value("Gloss vinyl/offset").toDouble()!=.3)return 833;
+    {
+        auto profile=window.jobProfile();
+        auto options=profile.options();options["fine"]=true;
+        auto sample=window.js.globalObject().property("testPattern").call({85,85,window.js.toScriptValue(options),7,4});
+        if(sample.isError())return 851;
+        cutting::Plan route(sample,85);
+        auto encoded=route.header;
+        for(int index:route.order)encoded+=route.paths[index].code.repeated(8);
+        if(route.order.size()!=3||route.output(8)!=encoded||!route.output(9).isEmpty())return 852;
+    }
+    bool checkedPasses=false;
+    QTimer::singleShot(60,&window,[&]{
+        auto *dialog=qobject_cast<QDialog*>(app.activeModalWidget());
+        if(!dialog)return;
+        auto *table=dialog->findChild<QTableWidget*>("couponGrid");
+        auto *start=dialog->findChild<QSpinBox*>("firstPass");
+        auto *save=dialog->findChild<QPushButton*>("saveTrial");
+        auto *rating=dialog->findChild<QComboBox*>("trialInspection");
+        dialog->findChild<QComboBox*>("trialMode")->setCurrentIndex(2);
+        dialog->findChild<QComboBox*>("trialPattern")->setCurrentIndex(5);
+        dialog->findChild<QCheckBox*>("trialFine")->setChecked(true);
+        if(save->isEnabled()||!start->isEnabled()){dialog->reject();return;}
+        rating->setCurrentIndex(1);
+        start->setValue(6);
+        if(!table->item(0,2)->text().contains("Passes 8")||rating->currentIndex()!=0){dialog->reject();return;}
+        start->setValue(1);
+        if(!save->isEnabled()||rating->currentIndex()!=1){dialog->reject();return;}
+        dialog->findChild<QLineEdit*>("trialMaterial")->setText("Precision vinyl");
+        if(app.arguments().contains("--capture"))dialog->grab().save("precision82.png");
+        QTimer::singleShot(60,dialog,[&]{
+            auto *sim=qobject_cast<QDialog*>(app.activeModalWidget());
+            if(!sim||sim==dialog)return;
+            for(auto *label:sim->findChildren<QLabel*>())
+                if(label->text().contains("6 knife lifts"))checkedPasses=true;
+            if(auto *inspect=sim->findChild<QCheckBox*>("inspectPath"))inspect->click();
+            if(app.arguments().contains("--capture"))sim->grab().save("corner82.png");
+            sim->reject();
+        });
+        dialog->findChild<QPushButton*>("previewTrial")->click();
+        if(!checkedPasses){dialog->reject();return;}
+        save->click();
+    });
+    window.calibrationLab();
+    if(!checkedPasses||window.defaultPasses!=2||window.materialName!="Precision vinyl"||
+        window.jobProfile().force!=23||!window.materialFine()||window.sheetCut().isError())return 850;
+    if(!window.selectStock("Trial vinyl"))return 853;
     bool restored=false;
     auto originalMachine=window.profiles;
     auto corrupted=originalMachine.current();

@@ -38,7 +38,7 @@ void materials(){
     form.addRow("VS speed",&speed);form.addRow("FS pressure",&force);
     form.addRow("Blade offset",&offset);form.addRow("Overcut",&overcut);
     form.addRow("Passes per path",&passes);
-    QCheckBox fine("Fine detail in console and production workspace");
+    QCheckBox fine("Fine detail for vinyl cutting");
     fine.setObjectName("materialFine");form.addRow(&fine);
     auto load=[&](QString name){
         auto p=jobProfile();
@@ -180,7 +180,7 @@ void manualPlotter(){
     double w=widthMM.value(),h=heightMM.value();
     cutter::JogPanel panel(profiles.current(),w,h,this);
     try{
-        auto result=prepareArt(visibleArt(),{},h,false);
+        auto result=sheetCut();
         panel.setBoundary(inspectedBounds(result,profile,w,h),h);
     }catch(const QString &error){panel.setBoundary({},h,error);}
     panel.exec();

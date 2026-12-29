@@ -446,7 +446,7 @@ struct Preview:QWidget {
         connect(&list,&QListWidget::currentRowChanged,this,[this]{highlight();if(inspect.isChecked())inspectPath();});
         inspect.setObjectName("inspectPath");
         inspect.setToolTip("Magnify the selected path. Dashed orange shows the design, blue the holder path and the ring the entry point.");
-        if(!fixed)side->addWidget(&inspect);
+        side->addWidget(&inspect);
         connect(&inspect,&QCheckBox::toggled,this,[this](bool on){
             if(on&&list.currentRow()<0)list.setCurrentRow(0);
             else inspectPath();
@@ -527,6 +527,7 @@ struct Preview:QWidget {
         }
         auto *summary=new QHBoxLayout;
         summary->addWidget(&stats);summary->addStretch();summary->addWidget(&stock);summary->addStretch();
+        legend.setMinimumWidth(315);
         summary->addWidget(&legend);
         layout->addLayout(summary);layout->addWidget(&status);
         position.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:7px;");
