@@ -96,7 +96,7 @@ struct JogPanel:QDialog {
             .arg(lo.y()/u,0,'f',2).arg((jog.limit.y()-hi.y())/u,0,'f',2).arg(travel,0,'f',2));
     }
     void counters(){
-        traffic.setText(QString("%1    /    TX %2 B    /    RX %3 B").arg(device.isOpen()?"PORT OPEN":"OFFLINE").arg(tx).arg(rx));
+        traffic.setText(QString("TX %1 B    /    RX %2 B    /    %3").arg(tx).arg(rx).arg(device.isOpen()?device.portName():"No connection"));
     }
     QByteArray command() const{
         if(jog.waiting||profile.dmpl||!profile.valid())return {};
@@ -125,6 +125,54 @@ struct JogPanel:QDialog {
     QString xy(QPoint p) const{
         return QString("X  %1     Y  %2 mm").arg(p.x()/double(profile.driver.resolution),0,'f',3).arg(p.y()/double(profile.driver.resolution),0,'f',3);
     }
+    QPushButton expand,lift{"Lift tool   Alt+L"},advance{"Roll +Y"},rewind{"Roll −Y"};
+    QPushButton mark{"Mark park"},recall{"Stage park"};
+    QDoubleSpinBox feed;
+    QLabel phase,delta;
+    QPoint park;
+    bool marked=false;
+    bool canStage() const{
+        return !busy&&!jog.waiting&&!profile.dmpl&&action.currentIndex()==Travel;
+    }
+    void propose(QPoint target){
+        if(!canStage())return;
+        ready.setChecked(false);
+        if(!jog.stage(target)){
+            jog.stage(jog.confirmed);refresh();
+            code.setText("Outside sheet limits. Target cleared.");return;
+        }
+        refresh();
+    }
+    void roll(int direction){
+        int units=qRound(feed.value()*profile.driver.resolution);
+        propose(jog.confirmed+QPoint(0,direction*units));
+    }
+    void stageLift(){
+        if(busy||jog.waiting||profile.dmpl)return;
+        ready.setChecked(false);action.setCurrentIndex(Lift);refresh();
+    }
+    void shortcut(int key,std::function<void()> fn){
+        auto *binding=new QShortcut(QKeySequence(Qt::ALT|key),this);
+        binding->setAutoRepeat(false);
+        connect(binding,&QShortcut::activated,this,[this,fn]{
+            if(!busy&&!jog.waiting&&!profile.dmpl)fn();
+        });
+    }
+    void operatorState(){
+        bool active=canStage();
+        lift.setEnabled(!busy&&!jog.waiting&&!profile.dmpl);
+        for(auto *button:{&advance,&rewind,&mark})button->setEnabled(active);
+        recall.setEnabled(active&&marked);
+        feed.setEnabled(active);
+        recall.setToolTip(marked?xy(park):"Mark a verified position first");
+        auto difference=jog.target-jog.confirmed;
+        delta.setText(action.currentIndex()==Travel?"Move by    "+xy(difference):action.currentText());
+        QString state=busy?"SENDING":jog.waiting?"VERIFY AT CUTTER":!device.isOpen()?"OFFLINE PREVIEW":
+            ready.isChecked()?"CONFIRM TO SEND":command().isEmpty()?"PORT OPEN":"STAGED";
+        phase.setText(state);
+        QString bg=busy||jog.waiting?"#9a460e":device.isOpen()?"#087870":"#415d74";
+        phase.setStyleSheet("background:"+bg+";color:white;font-weight:bold;padding:8px;");
+    }
     void refresh(){
         QSignalBlocker bx(x),by(y);
         if(map.target!=jog.target){
@@ -141,14 +189,14 @@ struct JogPanel:QDialog {
         relative.setVisible(!map.tracing);
         if(map.tracing)describeRoute();
         hint.setText(map.tracing?"Dashed line shows approach and return. Check roller clearance before tracing.":
-            "Click in Jog mode to stage a target. Work zero is local. The cutter origin stays unchanged.");
+            "Alt + arrows stage jogs. Alt + 1–4 select steps. Roll buttons replace the target from the verified reference. Work zero is local.");
         pad.setEnabled(idle&&travel);map.setEnabled(idle&&(travel||map.tracing));map.setCursor(travel?Qt::CrossCursor:Qt::ArrowCursor);
         action.setEnabled(idle);
         speed.setEnabled(idle&&profile.speed&&action.currentIndex()==Settings);
         force.setEnabled(idle&&profile.force&&action.currentIndex()==Settings);
         map.current=jog.confirmed;map.target=jog.target;map.zero=zero;map.update();
         relative.setText("Target from work zero    "+xy(jog.target-zero));
-        counters();
+        counters();operatorState();
         send.setText(map.tracing?"Trace boundary...":travel?"Send one move...":"Send command...");
         ready.setText(action.currentIndex()==Tap?"Scrap loaded, tool clear, holder idle, hands away":"Tool removed, machine idle, origin and travel clear");
         if(!travel&&!jog.waiting&&bytes.isEmpty())code.setText(action.currentIndex()==Tap?
@@ -170,7 +218,7 @@ struct JogPanel:QDialog {
         if(device.isOpen()){QSignalBlocker block(device);device.close();}
         if(jog.waiting)reason+=" Position unverified. Stop and inspect the machine.";
         record(reason);reconnect=true;
-        jog.confirmed=jog.target=zero={};jog.waiting=false;
+        marked=false;park={};jog.confirmed=jog.target=zero={};jog.waiting=false;
         action.setCurrentIndex(Travel);
         ready.setChecked(false);
         status.setText(reason+" Verify X0 Y0 on the machine before reconnecting.");
@@ -184,7 +232,7 @@ struct JogPanel:QDialog {
         busy=true;auto error=openPort(device,profile.port,profile,true);busy=false;
         if(!error.isEmpty()){resetLink(error);return;}
         record("Opened "+profile.port+"   /   Verify machine zero");
-        tx=rx=0;jog.target={};action.setCurrentIndex(Travel);
+        tx=rx=0;marked=false;park=zero=jog.target={};ready.setChecked(false);action.setCurrentIndex(Travel);
         status.setText("Port open. Verify the holder is at X0 Y0. No position feedback.");
         refresh();
     }
@@ -219,14 +267,15 @@ struct JogPanel:QDialog {
     }
     ~JogPanel() override{device.disconnect(this);if(device.isOpen())device.close();}
     JogPanel(Profile p,double width,double length,QWidget *parent,QPointF suggested={}):QDialog(parent),profile(p),jog(width,length,p.driver){
-        setWindowTitle("Plotter dashboard   /   HP-GL");resize(1020,665);
+        setWindowTitle("Plotter Control Panel   /   HP-GL");resize(1110,720);
         auto *columns=new QHBoxLayout(this);
         auto *left=new QVBoxLayout;
         columns->addLayout(left,1);
         auto *body=new QVBoxLayout;columns->addLayout(body);
         auto *title=new QLabel("TRAVEL MAP    /    +Y feed, +X right");
         title->setStyleSheet("background:#18364d;color:white;font-weight:bold;padding:10px");
-        left->addWidget(title);
+        auto *head=new QHBoxLayout;left->addLayout(head);
+        head->addWidget(title,1);head->addWidget(&expand);fullScreenButton(this,&expand);
         map.limit=jog.limit;map.setMinimumSize(340,200);map.setCursor(Qt::CrossCursor);
         map.stage=[this](QPoint pt){if(!busy&&action.currentIndex()==Travel&&jog.stage(pt))refresh();};
         left->addWidget(&map,1);
@@ -235,10 +284,30 @@ struct JogPanel:QDialog {
         bounds.setText("No cut boundary supplied.");left->addWidget(&bounds);
         left->addWidget(new QLabel("●  Reference     □  Work zero     ⊕  Target"));
         left->addWidget(&relative);
+        auto *rollBar=new QHBoxLayout;left->addLayout(rollBar);
+        feed.setRange(.1,5000);feed.setDecimals(1);feed.setValue(100);feed.setSuffix(" mm");
+        feed.setToolTip("Absolute Y travel from the verified reference. Replaces the staged target.");
+        rollBar->addWidget(new QLabel("Roll from reference"));rollBar->addWidget(&feed,1);
+        rollBar->addWidget(&rewind);rollBar->addWidget(&advance);
+        auto *parkBar=new QHBoxLayout;left->addLayout(parkBar);
+        parkBar->addWidget(&delta,1);parkBar->addWidget(&mark);parkBar->addWidget(&recall);
+        for(auto *b:{&mark,&recall,&advance,&rewind,&lift})b->setAutoDefault(false);
+        connect(&feed,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
+            if(canStage())propose(jog.confirmed);
+        });
+        connect(&advance,&QPushButton::clicked,this,[this]{roll(1);});
+        connect(&rewind,&QPushButton::clicked,this,[this]{roll(-1);});
+        connect(&mark,&QPushButton::clicked,this,[this]{
+            if(!canStage())return;
+            park=jog.confirmed;marked=true;record("Park saved   /   "+xy(park));propose(park);
+        });
+        connect(&recall,&QPushButton::clicked,this,[this]{if(marked)propose(park);});
+        connect(&lift,&QPushButton::clicked,this,[this]{stageLift();});
         hint.setWordWrap(true);left->addWidget(&hint);
         traffic.setStyleSheet("background:#18364d;color:white;padding:10px;font-weight:bold");
-        left->addWidget(&traffic);
-        log.setReadOnly(true);log.setMaximumBlockCount(120);log.setFixedHeight(92);
+        auto *stateBar=new QHBoxLayout;left->addLayout(stateBar);
+        stateBar->addWidget(&phase);stateBar->addWidget(&traffic,1);
+        log.setReadOnly(true);log.setMaximumBlockCount(120);log.setFixedHeight(72);
         log.setStyleSheet("background:#f4f8fa;color:#21435b;border:1px solid #cad9e2;");
         left->addWidget(&log);record("Offline preview   /   No commands sent");
         connect(&device,&QSerialPort::bytesWritten,this,[this](qint64 n){tx+=n;counters();});
@@ -249,14 +318,16 @@ struct JogPanel:QDialog {
             label->setWordWrap(true);label->setFixedWidth(485);label->setStyleSheet(style);
             body->addWidget(label);
         };
-        note("MACHINE CONTROL     /     HP-GL    "+p.driver.description()+"\n"+p.name+(p.model.isEmpty()?QString():"   /   "+p.model)+
+        note("PLOTTER CONTROL     /     HP-GL    "+p.driver.description()+"\n"+p.name+(p.model.isEmpty()?QString():"   /   "+p.model)+
              QString("     %1     %2 baud    8N1    Flow %3").arg(p.port).arg(p.baud).arg(flows().at(p.flow)),
              "background:#18364d;color:white;font-weight:bold;padding:10px");
         auto *row=new QHBoxLayout;body->addLayout(row);
         status.setWordWrap(true);status.setTextFormat(Qt::PlainText);
         status.setText(p.port.isEmpty()?"Offline preview. Save a port in Connection wizard first.":"Offline preview. Opening the port may toggle control lines.");
         row->addWidget(&status,1);row->addWidget(&link);
-        body->addWidget(&position);
+        auto *reference=new QHBoxLayout;body->addLayout(reference);
+        reference->addWidget(&position,1);reference->addWidget(&lift);
+        position.setWordWrap(true);
         auto *modes=new QHBoxLayout;body->addLayout(modes);
         action.addItems({"Jog / feed","Lift tool","Down + up test","Speed / force","Trace boundary"});
         modes->addWidget(&action,1);
@@ -291,20 +362,40 @@ struct JogPanel:QDialog {
         grid->addWidget(new QLabel("Step"),0,0);grid->addWidget(&step,0,1);
         auto button=[&](QString name,int r,int c,auto fn){
             auto *b=new QPushButton(name);b->setAutoDefault(false);grid->addWidget(b,r,c);
-            connect(b,&QPushButton::clicked,this,fn);
+            connect(b,&QPushButton::clicked,this,fn);return b;
         };
-        auto shift=[&](QString name,int r,int c,QPoint axis){
-            button(name,r,c,[this,axis]{
-                if(!jog.stage(jog.target+axis*step.currentData().toInt())){
-                    jog.stage(jog.confirmed);refresh();code.setText("Outside sheet limits. Target cleared.");return;
-                }
-                refresh();
-            });
+        for(int i=0;i<3;++i)grid->setColumnStretch(i,1);
+        auto shift=[&](QString name,int r,int c,QPoint axis,int key){
+            auto nudge=[this,axis]{propose(jog.target+axis*step.currentData().toInt());};
+            auto *b=button(name,r,c,nudge);
+            b->setMinimumHeight(48);
+            b->setStyleSheet("QPushButton{background:#17506b;color:white;font-size:16px;font-weight:bold;border:0;border-radius:4px;}"
+                             "QPushButton:hover{background:#087870;}QPushButton:pressed{background:#102f46;}"
+                             "QPushButton:disabled{background:#8797a3;}");
+            shortcut(key,nudge);
         };
-        shift("Feed  +Y",1,1,{0,1});shift("Rewind  −Y",3,1,{0,-1});
-        shift("Left  −X",2,0,{-1,0});shift("Right  +X",2,2,{1,0});
-        button("Origin  0, 0",2,1,[this]{jog.stage({});refresh();});
-        button("Clear target",0,2,[this]{jog.stage(jog.confirmed);refresh();});
+        shift("Feed  +Y",1,1,{0,1},Qt::Key_Up);shift("Rewind  −Y",3,1,{0,-1},Qt::Key_Down);
+        shift("Left  −X",2,0,{-1,0},Qt::Key_Left);shift("Right  +X",2,2,{1,0},Qt::Key_Right);
+        auto increment=[&](QString title,int r,int c,int index,int key){
+            auto choose=[this,index]{
+                if(!canStage())return;
+                step.setCurrentIndex(index);
+            };
+            button(title,r,c,choose);shortcut(key,choose);
+        };
+        increment("Fine   0.1 mm",1,0,0,Qt::Key_1);
+        increment("Normal   1 mm",1,2,2,Qt::Key_2);
+        increment("Coarse   10 mm",3,0,4,Qt::Key_3);
+        increment("Roll   100 mm",3,2,7,Qt::Key_4);
+        auto origin=[this]{propose({});};
+        auto clear=[this]{propose(jog.confirmed);};
+        button("Origin  0, 0",2,1,origin);shortcut(Qt::Key_Home,origin);
+        button("Clear target",0,2,clear);shortcut(Qt::Key_Backspace,clear);
+        shortcut(Qt::Key_End,[this]{propose(zero);});
+        shortcut(Qt::Key_L,[this]{stageLift();});
+        connect(&step,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{
+            ready.setChecked(false);refresh();
+        });
         x.setDecimals(3);y.setDecimals(3);
         x.setKeyboardTracking(false);y.setKeyboardTracking(false);
         x.setMaximum(jog.limit.x()/double(profile.driver.resolution));y.setMaximum(jog.limit.y()/double(profile.driver.resolution));
@@ -316,9 +407,9 @@ struct JogPanel:QDialog {
             });
         }
         grid->addWidget(new QLabel("Target"),4,0);grid->addWidget(&x,4,1);grid->addWidget(&y,4,2);
-        button("Set work zero",5,0,[this]{zero=jog.confirmed;refresh();});
-        button("Go to zero",5,1,[this]{jog.stage(zero);refresh();});
-        button("Reset zero",5,2,[this]{zero={};refresh();});
+        button("Set work zero",5,0,[this]{zero=jog.confirmed;propose(zero);});
+        button("Go to zero",5,1,[this]{propose(zero);});
+        button("Reset zero",5,2,[this]{zero={};propose(jog.confirmed);});
         code.setWordWrap(true);
         send.setStyleSheet("QPushButton{background:#087870;color:white;font-weight:bold;padding:9px}QPushButton:disabled{background:#637d8e}");
         code.setStyleSheet("background:#e3f3f1;color:#085c58;padding:9px;font-weight:bold");body->addWidget(&code);

@@ -24,6 +24,25 @@
     panel.map.stage({9600,4800});
     if(panel.command()!="PU;PA;PU9600,4800;PU;")return 820;
     if(app.arguments().contains("--capture"))panel.grab().save("control54.png");
+    panel.setBoundary(QRectF(25,35,320,145),230);
+    app.processEvents();
+    if(app.arguments().contains("--capture"))panel.grab().save("panel69.png");
+    auto invoke=[&](int key){
+        for(auto *binding:panel.findChildren<QShortcut*>()){
+            if(binding->key()!=QKeySequence(Qt::ALT|key))continue;
+            if(binding->autoRepeat())return false;
+            binding->activated();return true;
+        }
+        return false;
+    };
+    if(!invoke(Qt::Key_1)||!invoke(Qt::Key_Right)||panel.jog.target!=QPoint(9604,4800))return 861;
+    if(!invoke(Qt::Key_4)||!invoke(Qt::Key_Up)||panel.jog.target!=QPoint(9604,8800))return 862;
+    if(!invoke(Qt::Key_Up)||!panel.jog.target.isNull()||!panel.command().isEmpty())return 863;
+    if(!invoke(Qt::Key_L)||panel.command()!="PU;"||panel.send.isEnabled()||panel.advance.isEnabled())return 864;
+    panel.action.setCurrentIndex(cutter::JogPanel::Travel);
+    panel.expand.click();app.processEvents();
+    if(!panel.isFullScreen())return 865;
+    panel.expand.click();app.processEvents();
     panel.action.setCurrentIndex(cutter::JogPanel::Tap);
     if(!panel.command().isEmpty()||panel.pad.isEnabled()||panel.map.isEnabled())return 821;
     panel.action.setCurrentIndex(cutter::JogPanel::Lift);

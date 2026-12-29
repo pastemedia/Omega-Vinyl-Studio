@@ -1,5 +1,7 @@
 # Keyboard shortcuts
-F11 toggles full screen in cutting setup and serial transfer windows.
+F11 toggles full screen in the Plotter Control Panel, cutting setup and serial transfer windows.
+
+In the HP-GL panel, Alt + arrows stage jogs. Alt + 1, 2, 3 or 4 selects 0.1, 1, 10 or 100 mm. Alt + Home stages machine zero, Alt + End stages local work zero, Alt + Backspace clears the target and Alt + L stages tool lift. These shortcuts never send a command.
 
 
 During an active serial transfer, F12 stops further sending. Use the physical machine stop for buffered motion.
@@ -13,7 +15,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+3 | Cut workspace |
 | Ctrl+Alt+W | Production workspace |
 | Ctrl+Alt+X | Cut & Plot |
-| Ctrl+Alt+H | Plotter dashboard |
+| Ctrl+Alt+H | Plotter Control Panel |
 | Ctrl+Alt+K | Plotter Compatibility Centre |
 | Ctrl+Alt+T | Communication terminal |
 | Ctrl+Shift+F | Draw a freehand path |

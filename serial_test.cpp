@@ -175,6 +175,33 @@ int main(int argc,char **argv){
         if(write(master,"OK",2)!=2||!panel.device.waitForReadyRead(500)||panel.rx!=2)return 32;
         for(auto *b:panel.findChildren<QPushButton*>())if(b->text()=="Set work zero")b->click();
         if(panel.zero!=panel.jog.confirmed)return 33;
+        panel.mark.click();
+        panel.feed.setValue(15.5);panel.x.setValue(44);panel.ready.setChecked(true);
+        panel.advance.click();
+        if(panel.jog.target!=QPoint(1000,3550)||panel.ready.isChecked()||panel.send.isEnabled()||
+           panel.command()!="PU;PA;PU-3550,1000;PU;"||read(master,&probe,1)>0)return 91;
+        auto confirmMove=[&]{
+            panel.ready.setChecked(true);
+            QTimer::singleShot(25,&panel,[]{
+                auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if(prompt)prompt->button(QMessageBox::Yes)->click();
+            });
+            panel.send.click();
+        };
+        confirmMove();
+        if(receive(moved)!="PU;PA;PU-3550,1000;PU;"||!panel.jog.waiting||panel.advance.isEnabled()||
+           panel.lift.isEnabled()||panel.recall.isEnabled()||!panel.phase.text().contains("VERIFY"))return 92;
+        panel.roll(-1);panel.stageLift();
+        if(panel.jog.target!=QPoint(1000,3550)||read(master,&probe,1)>0)return 93;
+        panel.ack.click();panel.recall.click();
+        if(panel.jog.target!=QPoint(1000,2000)||panel.send.isEnabled())return 94;
+        panel.rewind.click();
+        if(panel.command()!=expectedMove)return 95;
+        confirmMove();
+        if(receive(moved)!=expectedMove||!panel.jog.waiting)return 96;
+        panel.ack.click();
+        panel.feed.setValue(100);panel.rewind.click();
+        if(!panel.command().isEmpty()||panel.send.isEnabled()||!panel.code.text().contains("Outside"))return 97;
         for(int mode:{cutter::JogPanel::Lift,cutter::JogPanel::Settings,cutter::JogPanel::Tap}){
             panel.action.setCurrentIndex(mode);
             if(panel.send.isEnabled()||panel.map.isEnabled())return 34;
@@ -207,7 +234,7 @@ int main(int argc,char **argv){
         panel.link.click();
         if(panel.action.currentIndex()!=cutter::JogPanel::Travel||panel.link.text()!="Reconnect"||
            panel.send.isEnabled()||read(master,&probe,1)>0)return 44;
-        if(!panel.zero.isNull())return 37;
+        if(panel.marked||panel.recall.isEnabled()||!panel.zero.isNull())return 37;
         if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
     }
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;

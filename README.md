@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.8
+# Omega Vinyl Studio 6.9
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,17 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter Control Panel in 6.9
+
+Open **Cutting → Plotter Control Panel** (Ctrl+Alt+H) with an HP-GL profile. Press F11 for full screen. Verify the lower-left machine origin, tool removal, roller clearance and axis mapping before opening the port. Opening may toggle control lines. DMPL operators should use the machine panel.
+
+- **Jog** with the direction pad or Alt + arrows. Repeated presses build a target on the map. Alt + 1, 2, 3 or 4 selects 0.1, 1, 10 or 100 mm. Alt + Backspace clears the target.
+- **Roll from reference** stages a single feed or rewind from the verified reference, replacing any pending X/Y target. Enter 0.1–5000 mm. Travel outside the sheet clears the target. Check the actual direction at the machine with a small step first.
+- **Set work zero** saves the verified position as a local reference. Alt + End stages this point. Alt + Home stages absolute X0 Y0. Neither changes the machine origin. **Mark park** remembers a separate verified point for **Stage park**. Opening or disconnecting a session clears both marks.
+- **Lift tool** (Alt + L) stages PU for a supported pen or blade holder. Staging sends nothing. Review the command, check the safety box and confirm Send. Wait for the machine to finish before acknowledging. Port state and TX/RX counts cannot confirm position or tool height. Use the hardware stop for buffered motion.
+
+![Plotter Control Panel](docs/panel69.png)
 
 ## Machine Calibration Studio in 6.8
 
@@ -88,7 +99,7 @@ Choose **Cutting → Material presets → Small lettering** and save the preset,
 
 ## Plotter dashboard in 6.1
 
-Open **Cutting → Plotter dashboard** (Ctrl+Alt+H) with an HP-GL profile. Confirm the absolute origin, driver axes, resolution and travel limits at the machine. Remove the tool before testing motion. Opening a serial port may toggle control lines.
+Open **Cutting → Plotter Control Panel** (Ctrl+Alt+H) with an HP-GL profile. Confirm the absolute origin, driver axes, resolution and travel limits at the machine. Remove the tool before testing motion. Opening a serial port may toggle control lines.
 
 - **Jog / feed** stages relative steps from 0.1 to 500 mm or an absolute X/Y target. Work zero is a local reference. The cutter origin stays unchanged.
 - **Trace boundary** stages a pen-up rectangle around the prepared cut, followed by a return to the operator reference. The main dashboard uses all visible colours and current cut settings. For nested work use **Production workspace → Plotter** for the current panel and displayed layer selection. Check the full travel including approach and return. Hover over the command preview to inspect HP-GL.
@@ -172,7 +183,7 @@ Open **Cutting → Plotter Driver Manager**. This manages Omega’s serial plott
 
 ## Manual plotter control in 5.4
 
-Open **Cutting → Plotter dashboard** with an HP-GL profile. Check absolute coordinates, driver axes, units, travel and origin against the machine manual. With the tool removed and machine idle, verify X0 Y0 before connecting. Opening a port may change control lines.
+Open **Cutting → Plotter Control Panel** with an HP-GL profile. Check absolute coordinates, driver axes, units, travel and origin against the machine manual. With the tool removed and machine idle, verify X0 Y0 before connecting. Opening a port may change control lines.
 
 ![Manual plotter control](docs/control54.png)
 
@@ -257,7 +268,7 @@ The editor and simulation retain the 0.025 mm artwork grid. Output rounds to the
 
 ## Manual plotter control in 4.8
 
-Choose **Cutting → Plotter dashboard** or open it from the Cutting Console. Use this with an idle HP-GL machine configured for absolute coordinates with the matching profile resolution and axes. Check the machine manual first. No model-specific commands are assumed.
+Choose **Cutting → Plotter Control Panel** or open it from the Cutting Console. Use this with an idle HP-GL machine configured for absolute coordinates with the matching profile resolution and axes. Check the machine manual first. No model-specific commands are assumed.
 
 ![Manual positioning in offline preview](docs/jog48.png)
 
@@ -507,7 +518,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 6.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

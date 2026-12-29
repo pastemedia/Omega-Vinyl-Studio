@@ -192,7 +192,7 @@ void cuttingTools(){
     menu->addAction("Cutting Console...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
     menu->addAction("Weeding Studio...",this,[this]{weedingStudio();});
     menu->addAction("Roll production...",this,[this]{rollProduction(jobProfile(),{});});
-    menu->addAction("Plotter dashboard...",this,[this]{manualPlotter();},QKeySequence("Ctrl+Alt+H"));
+    menu->addAction("Plotter Control Panel...",this,[this]{manualPlotter();},QKeySequence("Ctrl+Alt+H"));
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Communication terminal...",this,[this]{communicationTerminal();},QKeySequence("Ctrl+Alt+T"));
