@@ -61,6 +61,7 @@ public:
         connectFile(file);
         query("CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY,title TEXT,plot BLOB,profile BLOB,"
               "width REAL,height REAL,passes INTEGER,state INTEGER,stamp TEXT,detail TEXT,source INTEGER,priority INTEGER DEFAULT 0)");
+        query("CREATE TABLE IF NOT EXISTS paused_queues(station TEXT PRIMARY KEY)");
         // Keep existing transfer snapshots untouched when upgrading older databases.
         query("CREATE TABLE IF NOT EXISTS work(job INTEGER PRIMARY KEY,due INTEGER DEFAULT 0,"
               "outcome INTEGER DEFAULT 0,stock TEXT,usedWidth REAL,usedLength REAL,started INTEGER DEFAULT 0)");
@@ -90,7 +91,21 @@ public:
         });
         return first;
     }
-    int repeatCopies(int source,int count){
+    bool paused(const QString &name){
+        return one("SELECT count(*) FROM paused_queues WHERE station=?",{name}).value(0).toInt()!=0;
+    }
+    void setPaused(const QString &name,bool pause){
+        if(name.isEmpty())throw QString("Choose one cutter queue.");
+        query(pause?"INSERT OR IGNORE INTO paused_queues(station) VALUES(?)":
+                    "DELETE FROM paused_queues WHERE station=?",{name});
+    }
+    bool needsRecovery(int source){
+        auto row=one("SELECT state,coalesce(started,0) FROM transfers LEFT JOIN work ON job=id WHERE id=?",{source});
+        int state=row.value(0).toInt();
+        return state==Interrupted||((state==Cancelled||state==Failed)&&row.value(1).toInt());
+    }
+    int repeatCopies(int source,int count,bool verified=false){
+        if(!verified&&needsRecovery(source))throw QString("Inspect the previous transfer before queuing a full re-cut.");
         auto state=one("SELECT state FROM transfers WHERE id=?",{source}).value(0).toInt();
         if(state==Sending||state==Waiting||count<1||count>50)
             throw QString("Select a finished or interrupted transfer and choose 1–50 copies.");
@@ -107,10 +122,16 @@ public:
         });
         return first;
     }
-    int repeatLast(int count=1){
-        auto record=query("SELECT id FROM transfers WHERE state=? ORDER BY stamp DESC,id DESC LIMIT 1",{Sent});
-        if(!record.next())throw QString("No sent cut is available to repeat.");
-        int source=record.value(0).toInt();
+    int repeatLast(int count=1,QString machine={}){
+        int source=0;
+        {
+            auto record=query("SELECT id,profile FROM transfers WHERE state=? ORDER BY stamp DESC,id DESC",{Sent});
+            while(record.next()){
+                if(!machine.isEmpty()&&station(cutter::Profile::fromJson(QJsonDocument::fromJson(record.value(1).toByteArray()).object()))!=machine)continue;
+                source=record.value(0).toInt();break;
+            }
+        }
+        if(!source)throw QString("No sent cut is available for this selection.");
         return repeatCopies(source,count);
     }
     static qint64 clockNow(){return QDateTime::currentSecsSinceEpoch();}
@@ -146,6 +167,8 @@ public:
     void start(int id,const cutter::Profile &p,QString destination={}){
         auto job=read(id);
         job.inspect();
+        if(paused(station(job.profile))||paused(station(p)))
+            throw QString("Cutter queue paused. Resume it in Cutting Manager before sending.");
         if(!p.valid()||(p.port.isEmpty()&&destination.isEmpty())||p.options()!=job.profile.options()||
             station(p).isEmpty())throw QString("Check the job state and cutter settings.");
         atomic([&]{

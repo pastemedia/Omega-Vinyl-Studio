@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.2
+# Omega Vinyl Studio 7.3
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,17 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Professional Cut Spooler in 7.3
+
+Open **Cutting Manager** (Ctrl+Alt+J). The board shows all saved cutter profiles and queues with pending work. Click a cutter row to filter jobs and history. Choose **All cutters** to return to the full list. The serial column checks the saved COM port and any USB binding every two seconds without opening it. A listed port cannot confirm physical readiness or the status of a Windows or TCP destination.
+
+- **Pause queue** holds new vinyl sends on the selected cutter profile across restarts. **Resume queue** releases that hold without starting jobs. Other profiles remain available. A direct cut submitted to a paused queue stays there. Move to front sets priority. Assign / schedule changes the destination or local release time. Release never starts motion.
+- The board stays visible during serial and RAW output. Omega monitors all queues together and sends one confirmed job at a time. Sending describes a host transfer. Sent does not verify the physical cut. Pause sending affects subsequent serial blocks only. F12 requests cancellation. Inspect the machine and any pending Windows jobs. Use the physical stop for buffered motion.
+- **Review re-cut** requires confirmation of a stopped machine, cleared buffers and inspection of the partial cut before creating a new full job. Set the origin on fresh vinyl and confirm the run separately. No mid-path resume is attempted. Record usage to resolve an inspection flag.
+- **Repeat last sent** in the manager follows the cutter filter. With All cutters selected it uses the latest sent job across the shop. Re-cuts retain the original prepared path data.
+
+![Multi-cutter queue board](docs/spooler73.png)
 
 ## Plotter Driver Library in 7.2
 
@@ -550,7 +561,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

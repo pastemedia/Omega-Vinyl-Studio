@@ -95,7 +95,7 @@ QString transfer(Destination to,const QByteArray &data,int seconds,State &state)
     return {};
 }
 
-Result run(QWidget *owner,Destination to,QByteArray data,int seconds){
+Result run(QWidget *owner,Destination to,QByteArray data,int seconds,std::function<QWidget*(QWidget*)> monitor){
     State state;
     struct Progress:QDialog {
         std::function<void()> requestStop;
@@ -110,6 +110,7 @@ Result run(QWidget *owner,Destination to,QByteArray data,int seconds){
     QProgressBar bar;bar.setRange(0,data.size());layout->addWidget(&bar);
     QPushButton stop("Stop sending   F12");
     stop.setAutoDefault(false);stop.setShortcut(QKeySequence(Qt::Key_F12));layout->addWidget(&stop);
+    if(monitor)layout->addWidget(monitor(&progress));
     QFutureWatcher<QString> task;
     QEventLoop loop;QTimer tick;
     progress.requestStop=[&]{

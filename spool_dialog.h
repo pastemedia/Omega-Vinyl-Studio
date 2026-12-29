@@ -1,5 +1,6 @@
 #pragma once
 #include "spool_report.h"
+#include "spool_board.h"
 
 namespace spool {
 struct Manager:QDialog {
@@ -10,6 +11,44 @@ struct Manager:QDialog {
     QGraphicsView preview{&scene};
     QLabel stats,details,note;
     QComboBox filter,route,machine;
+    Board board;
+    QPushButton hold{"Pause queue"};
+    void gate(){
+        send.setEnabled(false);
+        if(!selected||!route.isEnabled()||route.currentIndex()<0)return;
+        auto job=db.read(selected);
+        int i=route.currentData().toInt();
+        bool paused=db.paused(station(job.profile))||(i>=0&&db.paused(station(profiles.list.at(i))));
+        auto due=db.one("SELECT coalesce(due,0) FROM transfers LEFT JOIN work ON job=id WHERE id=?",{selected}).value(0).toLongLong();
+        bool scheduled=due>Queue::clockNow();
+        send.setText(paused?"Queue paused":scheduled?"On hold":"Cutting controller...");
+        send.setEnabled(!paused&&!scheduled);
+    }
+    bool reviewRecovery(){
+        if(!db.needsRecovery(selected))return true;
+        QDialog dialog(this);dialog.setObjectName("recoveryCheck");dialog.setWindowTitle("Verify interrupted job");
+        QVBoxLayout body(&dialog);
+        auto job=db.read(selected);
+        QLabel heading(QString("FULL RE-CUT    /    #%1    /    ").arg(selected)+job.title);
+        heading.setTextFormat(Qt::PlainText);heading.setWordWrap(true);
+        heading.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:12px;");
+        body.addWidget(&heading);
+        auto *notice=new QLabel("A partial transfer may have moved the blade. Recovery creates a new job from the beginning. No commands are sent now.");
+        notice->setWordWrap(true);notice->setMinimumWidth(415);body.addWidget(notice);
+        QCheckBox idle("Cutter stopped and tool lifted"),clear("Machine buffer and any Windows print queue checked and cleared"),
+                  stock("Partial cut inspected and fresh material and origin planned");
+        QDialogButtonBox buttons(QDialogButtonBox::Cancel);
+        auto *accept=buttons.addButton("Queue full re-cut",QDialogButtonBox::AcceptRole);
+        accept->setEnabled(false);accept->setAutoDefault(false);
+        for(auto *box:{&idle,&clear,&stock}){
+            body.addWidget(box);
+            connect(box,&QCheckBox::toggled,&dialog,[&]{accept->setEnabled(idle.isChecked()&&clear.isChecked()&&stock.isChecked());});
+        }
+        body.addWidget(&buttons);
+        connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+        connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+        return dialog.exec()==QDialog::Accepted&&accept->isEnabled();
+    }
     QTimer releaseTimer;
     qint64 nextDue=0;
     QPushButton schedule{"Assign / schedule..."},measure{"Record usage..."},report{"Daily report..."};
@@ -22,12 +61,23 @@ struct Manager:QDialog {
     QSpinBox copies;
     QPushButton repeat{"Repeat last sent"};
     int selected=0;
-    Manager(Queue &store,cutter::Profiles cutters,QWidget *owner):QDialog(owner),db(store),profiles(cutters){
-        setWindowTitle("Cutting Manager   /   Omega Vinyl Studio");resize(1160,620);
+    Manager(Queue &store,cutter::Profiles cutters,QWidget *owner):QDialog(owner),db(store),profiles(cutters),board(store,cutters){
+        setWindowTitle("Cutting Manager   /   Omega Vinyl Studio");resize(1180,750);
         auto *layout=new QGridLayout(this);
         layout->setColumnStretch(0,3);layout->setColumnStretch(1,2);layout->setRowStretch(2,1);
         stats.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:14px;");
-        layout->addWidget(&stats,0,0,1,2);
+        auto *overview=new QVBoxLayout;layout->addLayout(overview,0,0,1,2);
+        auto *header=new QHBoxLayout;overview->addLayout(header);header->addWidget(&stats,1);header->addWidget(&hold);
+        overview->addWidget(&board);
+        hold.setAutoDefault(false);hold.setToolTip("Select a cutter row. Pausing prevents new jobs on that queue until resumed.");
+        connect(&board,&QTableWidget::cellClicked,this,[this](int row,int){
+            auto name=board.item(row,0)->text();int index=machine.findData(name);
+            if(index>=0)machine.setCurrentIndex(index);
+        });
+        connect(&hold,&QPushButton::clicked,this,[this]{safe([&]{
+            auto name=machine.currentData().toString();db.setPaused(name,!db.paused(name));refresh(selected);
+        });});
+        connect(&route,QOverload<int>::of(&QComboBox::activated),this,[this]{safe([&]{gate();});});
         filter.addItems({"Queue and history","Ready to send","Needs inspection","Transfer history","Scheduled"});
         auto *selectors=new QHBoxLayout;
         machine.addItem("All cutters",QString());
@@ -43,7 +93,7 @@ struct Manager:QDialog {
                 safe([&]{
                     auto savedRoute=route.currentData();
                     int focus=selected;refresh(focus);
-                    if(selected==focus&&route.findData(savedRoute)>=0)route.setCurrentIndex(route.findData(savedRoute));
+                    if(selected==focus&&route.findData(savedRoute)>=0){route.setCurrentIndex(route.findData(savedRoute));gate();}
                 });
         });
         releaseTimer.start(1000);
@@ -83,11 +133,12 @@ struct Manager:QDialog {
             db.finish(selected,Cancelled,"Cancelled before sending.");refresh();
         });});
         connect(&copy,&QPushButton::clicked,this,[this]{safe([&]{
-            auto next=db.repeatCopies(selected,copies.value());
+            if(!reviewRecovery())return;
+            auto next=db.repeatCopies(selected,copies.value(),true);
             copies.setValue(1);showAll(next);
         });});
         connect(&repeat,&QPushButton::clicked,this,[this]{safe([&]{
-            auto next=db.repeatLast(copies.value());
+            auto next=db.repeatLast(copies.value(),machine.currentData().toString());
             copies.setValue(1);showAll(next);
         });});
         connect(&send,&QPushButton::clicked,this,[this]{safe([&]{
@@ -104,6 +155,12 @@ struct Manager:QDialog {
     }
     void refresh(int focus=0){
         auto now=Queue::clockNow();
+        auto chosen=machine.currentData().toString();
+        board.reload(chosen);
+        if(chosen.isEmpty()){QSignalBlocker lock(board);board.setCurrentCell(-1,-1);}
+        for(const auto &key:board.rows.keys())if(machine.findData(key)<0)machine.addItem(key,key);
+        hold.setEnabled(!chosen.isEmpty());hold.setText(chosen.isEmpty()?"Select a cutter":db.paused(chosen)?"Resume queue":"Pause queue");
+        repeat.setToolTip(chosen.isEmpty()?"Last sent job across all cutters":"Last sent job on "+chosen);
         auto rows=db.query("SELECT id,title,state,profile,stamp,coalesce(due,0),coalesce(outcome,0),coalesce(started,0),priority "
                            "FROM transfers LEFT JOIN work ON job=id ORDER BY state<>0,CASE WHEN state=0 AND due>? THEN due ELSE 0 END,"
                            "CASE WHEN state=0 THEN priority ELSE 0 END DESC,CASE WHEN state=0 THEN id ELSE -id END",{now});
@@ -118,27 +175,29 @@ struct Manager:QDialog {
             int state=rows.value(2).toInt(),outcome=rows.value(6).toInt();
             qint64 due=rows.value(5).toLongLong();
             bool scheduled=state==Waiting&&due>now;
+            bool paused=state==Waiting&&board.rows.value(name).paused;
             bool examine=!outcome&&(state==Failed||state==Interrupted||(state==Cancelled&&rows.value(7).toInt()));
             if(scheduled){++held;if(!nextDue||due<nextDue)nextDue=due;}
             else if(state==Waiting)++ready;
             if(state==Sent)++sent;
             if(examine)++inspect;
             int mode=filter.currentIndex();
-            if((mode==1&&(state!=Waiting||scheduled))||(mode==2&&!examine)||(mode==3&&state==Waiting)||(mode==4&&!scheduled))continue;
+            if((mode==1&&(state!=Waiting||scheduled||paused))||(mode==2&&!examine)||(mode==3&&state==Waiting)||(mode==4&&!scheduled))continue;
             int row=table.rowCount();table.insertRow(row);
             if(rows.value(0).toInt()==focus)current=row;
             QString status=scheduled?"Scheduled":stateName(state);
+            if(paused&&!scheduled)status="Paused";
             if(state==Waiting&&rows.value(8).toInt()>0)status+=" ↑";
             if(outcome)status=outcomes().value(outcome);
             QStringList values{rows.value(0).toString(),rows.value(1).toString(),status,name,
                 scheduled?QDateTime::fromSecsSinceEpoch(due).toString("yyyy-MM-dd HH:mm"):rows.value(4).toString()};
             for(int col=0;col<values.size();++col){
                 auto *cell=new QTableWidgetItem(values[col]);cell->setToolTip(values[col]);
-                if(col==2)cell->setForeground(QColor(state==Sent?"#087870":state==Waiting?"#1759a0":"#994422"));
+                if(col==2)cell->setForeground(QColor(state==Sent?"#087870":paused?"#994422":state==Waiting?"#1759a0":"#994422"));
                 table.setItem(row,col,cell);
             }
         }
-        stats.setText(QString("CUTTING MANAGER     /     %1 ready       %2 scheduled       %3 sent       %4 to inspect")
+        stats.setText(QString("CUT SPOOLER     /     %1 waiting       %2 scheduled       %3 sent       %4 to inspect")
             .arg(ready).arg(held).arg(sent).arg(inspect));
         if(table.rowCount())table.selectRow(current);
         showItem();
@@ -165,6 +224,8 @@ struct Manager:QDialog {
             .arg(job.title).arg(job.width).arg(job.height).arg(job.passes).arg(job.profile.wire(job.data).size()).arg(job.profile.summary()));
         if(source&&state==Waiting)note.setText(QString("Full re-cut of #%1. Inspect any partial cut and reset the origin on fresh media before sending.").arg(source));
         else if(!record.value(1).toString().isEmpty())note.setText(record.value(1).toString());
+        if(state==Waiting&&db.paused(station(job.profile)))
+            note.setText("Queue paused. Select this cutter above and choose Resume queue to allow new sends.");
         if(held)send.setText("On hold");
         if(held)note.setText("Scheduled for "+QDateTime::fromSecsSinceEpoch(record.value(3).toLongLong()).toString("yyyy-MM-dd HH:mm")+
             ". Confirm sending manually when ready.");
@@ -177,7 +238,8 @@ struct Manager:QDialog {
             const auto &p=profiles.list[i];
             if(p.options()==job.profile.options()&&p.json()!=job.profile.json())route.addItem(label(p),i);
         }
-        route.setEnabled(state==Waiting);send.setEnabled(state==Waiting&&!held);copy.setEnabled(state!=Waiting&&state!=Sending);
+        route.setEnabled(state==Waiting);gate();copy.setEnabled(state!=Waiting&&state!=Sending);
+        copy.setText(db.needsRecovery(selected)?"Review re-cut...":"Queue re-cut");
     }
     void fit(){
         if(scene.items().isEmpty())return;

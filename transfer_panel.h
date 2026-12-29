@@ -14,6 +14,7 @@ struct RunInfo {
     QSizeF sheet;
     double cut=0,travel=0,feed=0;
     int lifts=0,rate=100;
+    std::function<QWidget*(QWidget*)> monitor;
     RunInfo()=default;
     RunInfo(QPainterPath p,double width,double height):path(p),sheet(width,height){
         QPointF last(0,height);
@@ -79,6 +80,7 @@ struct TransferPanel:QDialog {
             job->setMinimumWidth(280);job->setAlignment(Qt::AlignTop|Qt::AlignLeft);job->setWordWrap(true);job->setTextFormat(Qt::PlainText);
             job->setStyleSheet("background:#e0efef;color:#105752;padding:12px;font-weight:bold;font-size:14px;");
             grid->addWidget(job,1,3);
+            if(run->monitor)grid->addWidget(run->monitor(this),6,0,1,4);
         }
         bar.setRange(0,int(bytes));bar.setValue(0);bar.setFormat("%p% transmitted");bar.setAlignment(Qt::AlignCenter);
         bar.setStyleSheet("QProgressBar{border:1px solid #aac0ce;background:#edf4fa;color:#132f48;font-weight:bold;height:38px;}QProgressBar::chunk{background:#66d3bc;}");

@@ -643,10 +643,14 @@ struct Studio:QMainWindow {
         int block=profile.driver.block,delay=profile.delayMs;
         bool buffered=false;
         if(queue){
-            auto job=queue->read(id);job.profile=profile;
+            auto job=queue->read(id);
+            if(queue->paused(spool::station(job.profile))||queue->paused(spool::station(profile)))
+                return warn(QString("Cutter queue paused. Job #%1 remains queued. Resume in Cutting Manager.").arg(id));
+            job.profile=profile;
             consoleui::RunSetup setup(job,id,this);
             if(setup.exec()!=QDialog::Accepted)return decline();
             port=setup.ports.currentText();full=setup.isFullScreen();run=setup.info;
+            run.monitor=[this,queue](QWidget *parent){return spool::monitor(*queue,profiles,parent);};
             block=setup.block.value();delay=setup.delay.value();
             buffered=setup.buffered();mode=setup.preset.currentText();
             ports.clear();
@@ -665,7 +669,7 @@ struct Studio:QMainWindow {
                 confirm.setTextFormat(Qt::PlainText);confirm.setDefaultButton(QMessageBox::No);
                 if(confirm.exec()!=QMessageBox::Yes)return decline();
                 queue->start(id,profile,to.label());
-                auto result=plotout::run(this,to,payload,profile.timeout);
+                auto result=plotout::run(this,to,payload,profile.timeout,run.monitor);
                 bool success=result.error.isEmpty();
                 QString report=to.label()+QString("\n%1/%2 bytes accepted by host. ").arg(result.bytes).arg(payload.size())+
                     (success?"Verify physical completion at the cutter.":result.error+" No retry. Inspect the cutter and clear pending jobs before restarting.");
@@ -1142,7 +1146,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 7.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 7.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1264,7 +1268,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   7.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   7.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

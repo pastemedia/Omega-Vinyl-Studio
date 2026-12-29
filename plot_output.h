@@ -31,7 +31,7 @@ struct Result {
     int bytes=0;
 };
 QString transfer(Destination to,const QByteArray &data,int seconds,State &state);
-Result run(QWidget *owner,Destination to,QByteArray data,int seconds);
+Result run(QWidget *owner,Destination to,QByteArray data,int seconds,std::function<QWidget*(QWidget*)> monitor={});
 struct Selector:QDialog {
     QComboBox mode,printers;
     QLineEdit address;

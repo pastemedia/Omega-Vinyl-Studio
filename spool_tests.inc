@@ -37,7 +37,23 @@
         if(manager.table.currentRow()!=0||manager.selected!=key+1)return 235;
         manager.cancel.click();manager.filter.setCurrentIndex(2);
         if(manager.table.rowCount()!=2||manager.send.isEnabled()||!manager.copy.isEnabled())return 233;
-        manager.copy.click();
+        if(db.needsRecovery(manager.selected)){
+            bool guarded=false;
+            QTimer::singleShot(30,&manager,[&]{
+                auto *d=qobject_cast<QDialog*>(app.activeModalWidget());
+                if(!d||d->objectName()!="recoveryCheck")return;
+                auto *buttons=d->findChild<QDialogButtonBox*>();
+                for(auto *b:buttons->buttons())if(buttons->buttonRole(b)==QDialogButtonBox::AcceptRole){
+                    guarded=!b->isEnabled();
+                    for(auto *box:d->findChildren<QCheckBox*>())box->setChecked(true);
+                    if(b->isEnabled())b->click();else d->reject();
+                    return;
+                }
+                d->reject();
+            });
+            manager.copy.click();
+            if(!guarded)return 940;
+        }else manager.copy.click();
         if(manager.selected<=pending||db.read(manager.selected).data!=job.data||!manager.send.isEnabled())return 234;
         db.finish(manager.selected,Failed,"No serial ports found.");
         if(db.one("SELECT state FROM transfers WHERE id=?",{manager.selected}).value(0).toInt()!=Failed)return 236;
@@ -102,4 +118,52 @@
     db.start(id,p,"TCP 127.0.0.1:9100");
     if(!db.read(id).profile.port.isEmpty())return 918;
     db.finish(id,spool::Sent,"TCP test");
+}
+{
+    using namespace spool;
+    QString file=scratch.filePath("fleet73.sqlite");
+    cutter::Profiles fleet;
+    auto a=fleet.current();a.name="Lettering";a.port="COM31";
+    auto b=a;b.name="Window graphics";b.port="COM32";
+    auto c=a;c.name="Roll production";c.port="COM33";
+    fleet.list={a,b,c};
+    Job job{"Shop hours","IN;PA;PU400,400;PD3200,400;PD3200,2200;PD400,2200;PD400,400;PU;PU800,800;PD1500,1650;PD1850,1150;PD2250,1780;PD2850,800;PD800,800;PU;",a,90,65,1};
+    int paused=0,lost=0;
+    {
+        Queue db(file);
+        int sent=db.add(job);db.start(sent,a);db.finish(sent,Sent);
+        paused=db.add(job);
+        job.title="Door lettering";int priority=db.add(job);db.prioritize(priority);
+        db.setPaused(a.name,true);
+        try{db.start(paused,a);return 941;}catch(const QString &){}
+        try{db.start(paused,b);return 942;}catch(const QString &){}
+        job.profile=b;job.title="Frosted panel";
+        auto second=db.add(job);
+        try{db.start(second,a);return 943;}catch(const QString &){}
+        db.start(second,b);db.finish(second,Sent);
+        if(station(db.read(db.repeatLast(1,a.name)).profile)!=a.name)return 944;
+        job.title="Window logo";int future=db.add(job);db.plan(future,b,Queue::clockNow()+3600);
+        job.profile=c;job.title="Fleet stripes";lost=db.add(job);db.start(lost,c);
+        Board board(db,fleet);board.reload();
+        if(board.rows[c.name].sending.isEmpty()||board.rows[b.name].scheduled!=1)return 945;
+    }
+    {
+        Queue db(file);
+        if(!db.paused(a.name)||db.paused(b.name)||!db.needsRecovery(lost))return 946;
+        try{db.repeatCopies(lost,1);return 947;}catch(const QString &){}
+        job.profile=b;job.title="Entrance graphics";db.add(job);
+        Manager m(db,fleet,nullptr);m.show();app.processEvents();
+        if(m.board.rows[a.name].ready!=3||!m.board.rows[a.name].next.contains("Door lettering")||
+           m.board.rows[c.name].inspect!=1||m.board.rowCount()!=3)return 948;
+        if(app.arguments().contains("--capture"))m.grab().save("spooler73.png");
+        m.filter.setCurrentIndex(1);
+        if(m.table.rowCount()!=1||m.table.item(0,3)->text()!=b.name)return 951;
+        m.filter.setCurrentIndex(0);
+        m.machine.setCurrentIndex(m.machine.findData(a.name));
+        if(m.send.isEnabled()||!m.hold.isEnabled()||m.table.rowCount()!=4)return 949;
+        m.hold.click();
+        if(db.paused(a.name)||!m.send.isEnabled())return 950;
+        db.start(paused,a);db.finish(paused,Sent);
+        m.reject();
+    }
 }
