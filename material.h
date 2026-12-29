@@ -24,7 +24,7 @@ struct Plan {
     QVector<Sheet> sheets;
     QString error;
     int rotations=0;
-    double baseline=0,stockWidth=0;
+    double baseline=0,stockWidth=0,rowLength=0;
     bool shelfFallback=false;
     double length() const{
         double sum=0;
@@ -185,6 +185,7 @@ inline Pack pack(const QVector<Unit> &units,const Settings &s,int strategy){
     return result;
 }
 #include "roll_rows.inc"
+#include "gap_pack.inc"
 inline Plan nest(QVector<Unit> units,const Settings &s){
     Plan plan;
     std::stable_sort(units.begin(),units.end(),[](const Unit &a,const Unit &b){
@@ -199,6 +200,14 @@ inline Plan nest(QVector<Unit> units,const Settings &s){
     if(s.rotate)for(int strategy:{1,2}){
         auto option=pack(units,s,strategy);
         if(!option.placements.isEmpty()&&(best.placements.isEmpty()||option.total<best.total))best=option;
+    }
+    if((s.mode==Objects||s.mode==Copies)&&!best.placements.isEmpty()){
+        plan.rowLength=best.total;
+        for(bool vertical:{true,false}){
+            auto option=gapPack(units,s,vertical);
+            if(option.placements.size()==best.placements.size()&&option.lengths.size()<=best.lengths.size()&&
+               option.total<best.total-1e-7)best=option;
+        }
     }
     if(best.placements.isEmpty()){plan.error="A piece exceeds the usable area. Try rotation or panel tiling.";return plan;}
     for(double length:best.lengths){

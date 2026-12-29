@@ -123,6 +123,7 @@ struct Dialog : QDialog {
     void draw(){
         scene.clear();preview.setEnabled(false);batch.setEnabled(false);costing.setEnabled(false);
         if(delay.isActive())return;
+        detail.setStyleSheet({});
         if(!plan.error.isEmpty()||panel.currentIndex()<0){totals.setText("No layout");detail.setText(plan.error);return;}
         const auto &s=plan.sheets[panel.currentIndex()];
         auto selected=colour.currentData().toString();
@@ -150,7 +151,7 @@ struct Dialog : QDialog {
         }
         double area=length*settings.width;
         feed=length;costing.setEnabled(count>0);
-        totals.setText(QString("Selected pass  /  %1 panels\n%2 mm roll length\n%3 sq m vinyl\n%4% outside footprints\n%5 rotations in full layout")
+        totals.setText(QString("Selected pass  /  Panels %1\n%2 mm roll length\n%3 sq m vinyl\n%4% outside footprints\n%5 rotations in full layout")
             .arg(count).arg(length,0,'f',2).arg(area/1e6,0,'f',4)
             .arg(area?qMax(0.,100*(1-footprint/area)):0,0,'f',1).arg(plan.rotations));
         if(settings.mode==Contours){
@@ -172,6 +173,12 @@ struct Dialog : QDialog {
         }
         detail.setText(QString("%1 x %2 mm   |   %3").arg(settings.width).arg(s.length,0,'f',2)
             .arg(visible?"Dashed boxes show spacing only":"No paths in this colour on this panel"));
+        if(plan.rowLength>plan.length()+1e-7&&visible){
+            detail.setStyleSheet("background:#d7f0eb;color:#07584f;font-weight:bold;padding:9px;");
+            detail.setText(detail.text()+QString("\nFull layout   %1 → %2 mm    /    %3 mm saved vs rows (%4%)")
+                .arg(plan.rowLength,0,'f',2).arg(plan.length(),0,'f',2).arg(plan.rowLength-plan.length(),0,'f',2)
+                .arg(100*(1-plan.length()/plan.rowLength),0,'f',1));
+        }
         if(settings.mode==Contours&&visible)
             detail.setText(QString("Panel %1 x %2 mm    /    Unused tail %3 mm    /    Savings cover the full layout")
                 .arg(settings.width).arg(s.length).arg(settings.height-s.length,0,'f',2));

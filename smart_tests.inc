@@ -209,7 +209,8 @@
     cutting::Plan plan(job,950);
     auto original=plan.output(2);
     cutting::RouteOptions choices(plan,{},160,2,80,280,130,15,0);
-    if(choices.rows.size()!=7||choices.groups!=18||choices.fastest<0||choices.leastFeed<0)return 1012;
+    if(choices.rows.size()!=8||choices.lettering!=7||choices.groups!=18||choices.fastest<0||choices.leastFeed<0)return 1012;
+    if(choices.rows[choices.lettering].travel>choices.rows[4].travel+1e-6)return 1444;
     if(choices.rows[5].reverse>choices.rows[4].reverse+1e-6)return 1021;
     for(const auto &r:choices.rows){
         auto sorted=r.order;std::sort(sorted.begin(),sorted.end());
@@ -222,10 +223,14 @@
            r.reverse<choices.rows[choices.leastFeed].reverse-1e-6)return 1014;
         for(int i=0;i<18;++i)for(int j=18;j<36;++j)if(plan.paths[j].box.contains(plan.paths[i].box)){
             int gap=r.order.indexOf(j)-r.order.indexOf(i);
-            if(gap<=0||((r.name=="Grouped roll feed"||r.name=="Keep details together")&&gap!=1))return 1015;
+            if(gap<=0||((r.name=="Grouped roll feed"||r.name=="Keep details together"||r.name=="Smart lettering")&&gap!=1))return 1015;
         }
     }
     if(plan.output(2)!=original||choices.rows.first().reverse<=choices.rows[choices.leastFeed].reverse)return 1016;
+    if(app.arguments().contains("--capture")){
+        cutting::RouteDialog review(choices,0,2,nullptr);
+        review.table.setCurrentCell(choices.lettering,0);review.show();app.processEvents();review.grab().save("routes101.png");
+    }
     cutting::RouteOptions denied(plan,{},160,2,80,280,130,15,1);
     if(denied.fastest!=-1||denied.leastFeed!=-1)return 1017;
     cutting::Preview demo(plan,150,false,true);
@@ -255,4 +260,19 @@
     QTimer::singleShot(60,&demo,[&]{if(auto *d=qobject_cast<QDialog*>(app.activeModalWidget()))d->reject();});
     demo.findChild<QPushButton*>("compareRoutes")->click();
     if(plan.output(2)!=keep)return 1020;
+}
+
+{
+    // Open strokes have distinct entry and exit points. Reversing group order
+    // must preserve the original direction and bytes of every stroke.
+    auto job=js.evaluate("prepare([[[10,90],[11,90]],[[10,75],[11,75]],[[12,45],[13,45]],[[35,85],[36,85]],[[80,75],[81,75]],[[85,50],[86,50]],[[42,30],[43,30]]],100,100,1,0,false,false,40)");
+    if(job.isError())return 1446;
+    cutting::Plan plan(job,100);
+    cutting::RouteOptions options(plan,{},80,1,100,300,100,0,0);
+    if(options.lettering<0)return 1447;
+    auto smart=options.rows[options.lettering];
+    if(smart.travel>=options.rows[4].travel-.01)return 1448;
+    auto raw=plan.output(1);
+    cutting::optimiseDetail(plan);
+    for(auto &path:plan.paths)if(!raw.contains(path.code)||!plan.output(1).contains(path.code))return 1449;
 }

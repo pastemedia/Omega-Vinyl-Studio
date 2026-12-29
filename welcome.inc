@@ -7,7 +7,7 @@ void welcome(bool startup=false){
     auto *logo=new QLabel;logo->setPixmap(QPixmap(":/branding/omega.png").scaled(58,58,Qt::KeepAspectRatio,Qt::SmoothTransformation));
     actions->addWidget(logo);
     auto *heading=new QLabel("Omega Vinyl Studio");heading->setStyleSheet("font-size:23px;font-weight:bold;color:white;");
-    actions->addWidget(heading);actions->addWidget(new QLabel("DESKTOP    /    VERSION 10.0"));actions->addSpacing(16);
+    actions->addWidget(heading);actions->addWidget(new QLabel("DESKTOP    /    VERSION 10.1"));actions->addSpacing(16);
     int choice=0;
     auto button=[&](QString name,QString icon,int action){
         auto *b=new QPushButton(commandIcon(icon),name);b->setAutoDefault(false);

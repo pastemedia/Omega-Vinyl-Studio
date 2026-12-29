@@ -9,6 +9,38 @@ inline int testMaterial(bool capture){
     Art art{rect(30,40,30,70,Qt::red),rect(35,45,10,10,Qt::blue)};
     Settings s;
     s.width=110;s.height=180;s.gap=5;s.copies=4;s.rotate=false;
+    {
+        Settings stock=s;stock.copies=1;stock.mode=Objects;
+        Art parts{rect(0,0,60,80,Qt::red),rect(0,0,35,38,Qt::green),rect(0,0,35,37,Qt::blue)};
+        auto packed=make(parts,stock);
+        if(packed.length()!=90||packed.rowLength!=132||packed.sheets.size()!=1||packed.rotations)return 1441;
+        auto boxes=packed.sheets.first().boxes;
+        if(boxes.size()!=3||boxes[2]!=QRectF(70,48,35,37))return 1442;
+        // Three tags share a roll. Each tag and its cutouts must move as one.
+        Art tags;
+        for(auto size:{QSizeF(60,80),QSizeF(35,38),QSizeF(35,37)}){
+            QPainterPath path;
+            path.addRoundedRect(QRectF(QPointF(),size),4,4);
+            double x=size.width()/2,y=size.height()*.57;
+            path.addEllipse(QPointF(x,5),2,2);
+            double r=size.width()*.34;
+            path.addEllipse(QPointF(x,y),r,r);
+            path.addEllipse(QPointF(x,y),r*.86,r*.86);
+            for(int i=-1;i<=1;++i){
+                double h=i==0?r*.98:r*.54;
+                path.addRoundedRect(x+r*.34*i-r*.1,y-h/2,r*.2,h,1,1);
+            }
+            tags<<Part{path,QColor("#087870")};
+        }
+        Dialog sample(tags,stock,.05,nullptr);
+        sample.mode.setCurrentIndex(Objects);sample.calculate();
+        if(!sample.detail.text().contains("31.8%")||sample.plan.length()!=90)return 1445;
+        if(capture){
+            sample.show();QApplication::processEvents();sample.fit();sample.grab().save("layout101.png");
+        }
+        stock.gap=6;
+        if(make(parts,stock).length()<=90)return 1443;
+    }
     auto unturned=make(art,s);
     if(!unturned.error.isEmpty()||unturned.length()!=155||unturned.sheets.size()!=1||
        unturned.sheets[0].art.size()!=8||unturned.occupied()!=8400)return 40;

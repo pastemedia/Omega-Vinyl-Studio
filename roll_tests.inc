@@ -4,7 +4,7 @@
     QPainterPath outer;outer.addRoundedRect(0,0,105,60,6,6);
     material::Art source{{outer,Qt::black}};
     auto mix=material::make(source,spec);
-    if(mix.length()!=180||mix.baseline!=200||mix.rotations==0||mix.rotations==5)return 661;
+    if(mix.length()!=135||mix.rowLength!=180||mix.baseline!=200||mix.rotations!=1)return 661;
     for(int count=1;count<44;++count){
         spec.copies=count;
         auto plan=material::make(source,spec);

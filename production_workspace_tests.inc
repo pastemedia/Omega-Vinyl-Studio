@@ -24,7 +24,7 @@
         auto colour=model.colours(0).at(j);
         auto result=shop.prepareArt(model.pass(0,colour),{},queued.height,true,queued.width,false,0,false,&queued.profile,-1,false,true);
         cutting::Plan preview(result,queued.height);
-        preview.optimize();
+        cutting::optimiseDetail(preview);
         if(queued.data!=queued.profile.driver.encode(preview.output(queued.passes),queued.width,queued.height))return 726;
     }
     if(jobs.size()!=2||jobs.first().height!=jobs.last().height||jobs.first().data==jobs.last().data)return 709;

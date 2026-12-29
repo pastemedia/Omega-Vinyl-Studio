@@ -483,7 +483,7 @@ void cuttingCentre(){
             if(plan.order.isEmpty()||plan.points*(pen?1:defaultPasses)>500000)error="Reduce passes or simplify the artwork.";
             else{
                 int passes=pen?1:defaultPasses;
-                if(fine.isChecked()&&!pen)plan.optimize();
+                if(fine.isChecked()&&!pen)cutting::optimiseDetail(plan);
                 double w=widthMM.value(),h=heightMM.value();
                 auto bytes=p.driver.encode(plan.output(passes),w,h);
                 if(bytes.isEmpty())error="A path collapses or exceeds the sheet at this device resolution.";
@@ -505,7 +505,10 @@ void cuttingCentre(){
             }
             int duplicates=job.property("duplicates").toInt(),open=job.property("open").toInt(),shared=job.property("shared").toInt();
             cutting::SmartCut audit(plan);
-            review=duplicates||open||shared||audit.affected;
+            int deviceMatches=job.property("deviceRepeats").toInt();
+            review=duplicates||open||shared||audit.affected||deviceMatches;
+            if(deviceMatches)results<<QString("Check %1 matching paths at %2 units/mm. Both retained. Source order %3")
+                .arg(deviceMatches).arg(p.driver.resolution).arg(job.property("deviceExamples").toVariant().toStringList().join(", "));
             results<<QString("Paths %1   /   Open contours %2   /   Duplicates removed %3").arg(plan.paths.size()).arg(open).arg(duplicates);
             if(fine.isChecked()&&!pen){
                 auto info=job.property("detail");

@@ -12,7 +12,7 @@ QVector<spool::Job> workspaceJobs(const rollstudio::Layout &model,const cutter::
                 auto result=prepareArt(model.pass(i,colour),{},sheet.length,true,width,false,0,false,&profile,-1,false,fine);
                 if(result.isError())throw result.toString();
                 cutting::Plan route(result,sheet.length);
-                if(fine)route.optimize();
+                if(fine)cutting::optimiseDetail(route);
                 if(route.order.isEmpty()||route.points*defaultPasses>500000)throw QString("Check paths and pass count.");
                 auto bytes=profile.driver.encode(route.output(defaultPasses),width,sheet.length);
                 total+=bytes.size();
