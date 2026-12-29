@@ -29,9 +29,12 @@
         gridChecked=blocked&&clean&&notes->text()=="Clean corners"&&preview->isEnabled()&&table->item(2,0)->text().contains("VS 11");
         mode->setCurrentIndex(0);
         table->setCurrentCell(2,0);
-        if(app.arguments().contains("--capture"))dialog->grab().save("calibration55.png");
+        gridChecked=gridChecked&&!table->item(2,0)->icon().isNull();
+        if(app.arguments().contains("--capture"))dialog->grab().save("calibration68.png");
         dialog->findChild<QLineEdit*>("trialNotes")->setText("Liner intact");
         dialog->findChild<QLineEdit*>("trialMaterial")->setText("Trial vinyl");
+        dialog->findChild<QPushButton*>("snapshotTrial")->click();
+        dialog->findChild<QTabWidget*>()->setCurrentIndex(0);
         dialog->findChild<QPushButton*>("saveTrial")->click();
     });
     window.calibrationLab();
@@ -39,6 +42,30 @@
        window.defaultPasses!=1||!window.calibrationLog().value(0).contains("Liner intact"))return 832;
     savedMaterials.sync();
     if(savedMaterials.value("Trial vinyl/force").toInt()!=24||savedMaterials.value("Gloss vinyl/offset").toDouble()!=.3)return 833;
+    bool restored=false;
+    auto originalMachine=window.profiles;
+    auto corrupted=originalMachine.current();
+    if(window.readCalibration(QJsonObject{{"speed",42}},corrupted)||corrupted.speed!=originalMachine.current().speed)return 840;
+    auto changedMachine=corrupted;changedMachine.port="COM999";
+    if(window.machineLogKey(changedMachine)==window.machineLogKey(corrupted))return 841;
+    QTimer::singleShot(60,&window,[&]{
+        auto *dialog=qobject_cast<QDialog*>(app.activeModalWidget());
+        if(!dialog)return;
+        auto *list=dialog->findChild<QListWidget*>("machinePresets");
+        if(!list||list->count()!=1){dialog->reject();return;}
+        dialog->findChild<QTabWidget*>()->setCurrentIndex(2);
+        if(app.arguments().contains("--capture"))dialog->grab().save("presets68.png");
+        auto *apply=dialog->findChild<QPushButton*>("applyCalibration");
+        if(!apply->isEnabled()){dialog->reject();return;}
+        QTimer::singleShot(20,&window,[&]{
+            if(auto *box=qobject_cast<QMessageBox*>(app.activeModalWidget()))box->button(QMessageBox::Yes)->click();
+        });
+        apply->click();restored=true;
+    });
+    window.calibrationLab();
+    if(!restored||!window.materialName.isEmpty()||window.profiles.current().force!=24||
+       qAbs(window.profiles.current().offset-.25)>.001||window.profiles.current().port!=originalMachine.current().port)return 842;
+    window.profiles=originalMachine;window.profiles.save(window.profileFile);
     window.materialName="Gloss vinyl";window.materialSettings=oldMaterial;
     auto before=window.profiles;
     QTimer::singleShot(60,&window,[&]{
@@ -52,5 +79,18 @@
     });
     window.calibrate();
     if(qAbs(window.profiles.current().scaleY-500./495)>.00001||!window.calibrationLog().value(0).contains("495"))return 834;
+    auto scale=window.profiles.current().scaleY;
+    QTimer::singleShot(60,&window,[&]{
+        auto *wizard=qobject_cast<QWizard*>(app.activeModalWidget());
+        if(!wizard)return;
+        wizard->currentPage()->findChild<QComboBox*>()->setCurrentIndex(4);
+        wizard->next();
+        wizard->findChild<QCheckBox*>("driftMeasured")->setChecked(true);
+        wizard->findChild<QDoubleSpinBox*>("sideDrift")->setValue(-3);
+        wizard->findChild<QCheckBox*>("recordOnly")->setChecked(true);
+        wizard->accept();
+    });
+    window.calibrate();
+    if(window.profiles.current().scaleY!=scale||!window.calibrationLog().value(0).contains("-1.50 mm per metre"))return 843;
     window.profiles=before;window.profiles.save(window.profileFile);window.displayProfile();
 }

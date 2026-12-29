@@ -47,7 +47,7 @@ void compatibilityCentre(){
     right->addWidget(&symptom);right->addWidget(&help);
     right->addWidget(title("04    CALIBRATION    /    THIS MACHINE SETUP"));
     QListWidget records;records.setWordWrap(true);records.setAlternatingRowColors(true);right->addWidget(&records,1);
-    QPushButton scale("Calibrate travel..."),blade("Calibration lab..."),close("Close");
+    QPushButton scale("Calibrate travel..."),blade("Machine Calibration Studio..."),close("Close");
     auto *bottom=new QHBoxLayout;bottom->addWidget(&scale);bottom->addWidget(&blade);bottom->addStretch();bottom->addWidget(&close);
     right->addLayout(bottom);
     for(auto *button:dialog.findChildren<QPushButton*>())button->setAutoDefault(false);

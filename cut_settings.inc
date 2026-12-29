@@ -104,13 +104,15 @@ void calibrate(){
     auto *note=new QLabel(p.summary()+"\n\nLoad scrap 120 mm wide with 20 mm extra feed. Fit a pen. The reference bypasses calibration, material presets and knife compensation. Set safe device defaults first.");
     note->setWordWrap(true);layout->addWidget(note);
     QComboBox span;
-    for(int mm:{100,250,500,1000})span.addItem(QString("100 × %1 mm reference").arg(mm),mm);
+    for(int mm:{100,250,500,1000,2000,5000})span.addItem(QString("100 × %1 mm reference").arg(mm),mm);
     layout->addWidget(&span);
+    auto *guide=new QLabel("For long runs, check the gap between the left rail and the vinyl edge at each 250 mm mark. Subtract the starting gap from the final gap. Check roller alignment if the gap changes.");
+    guide->setWordWrap(true);layout->addWidget(guide);
     auto *plot=new QPushButton("Preview pen reference...");layout->addWidget(plot);
     connect(plot,&QPushButton::clicked,&wizard,[&]{
         int h=span.currentData().toInt()+20;
         if(widthMM.value()<120||heightMM.value()<h)return warn(QString("Set media to at least 120 × %1 mm.").arg(h));
-        auto result=js.evaluate(QString("prepare([[[10,10],[110,10],[110,%1],[10,%1],[10,10]]],120,%2,1,0,false,false,40)").arg(h-10).arg(h));
+        auto result=js.globalObject().property("travelReference").call({h-20});
         showJob(result,true,"Travel reference",h,"calibration.plt",120,true,nullptr,true);
     });
     wizard.addPage(start);
@@ -121,26 +123,49 @@ void calibrate(){
         box->setRange(91,111);box->setSuffix(" mm");box->setValue(100);
     }
     form->addRow("Measured width",&horizontal);form->addRow("Measured height",&vertical);
+    QDoubleSpinBox drift;drift.setRange(-500,500);drift.setSuffix(" mm");drift.setObjectName("sideDrift");
+    QCheckBox measured("I measured the change in edge gap");
+    measured.setObjectName("driftMeasured");
+    form->addRow(&measured);form->addRow("End gap minus start gap",&drift);
+    drift.setEnabled(false);
+    QCheckBox logOnly("Record measurements only, keep current scale");
+    logOnly.setObjectName("recordOnly");
+    form->addRow(&logOnly);
     QLineEdit tracking;tracking.setMaxLength(120);tracking.setPlaceholderText("Side drift or return gap in mm");
     form->addRow("Tracking notes",&tracking);
-    QLabel factors;form->addRow(&factors);
+    QLabel factors;factors.setObjectName("correction");form->addRow(&factors);
+    auto reading=[&]{
+        return measured.isChecked()?QString("Edge drift %1 mm   /   %2 mm per metre")
+            .arg(drift.value(),0,'f',2).arg(drift.value()*1000/span.currentData().toInt(),0,'f',2):QString("Edge drift unmeasured");
+    };
     connect(&span,QOverload<int>::of(&QComboBox::currentIndexChanged),&wizard,[&]{
         int n=span.currentData().toInt();
-        vertical.setRange(n*.91,n*1.11);vertical.setValue(n);horizontal.setValue(100);tracking.clear();
+        vertical.setRange(n*.91,n*1.11);vertical.setValue(n);horizontal.setValue(100);tracking.clear();drift.setValue(0);measured.setChecked(false);
     });
     auto show=[&]{
-        factors.setText(QString("X × %1     Y × %2\nFinish replaces this cutter's calibration.\nEqual nominal and measured sizes reset the scale.")
-            .arg(100/horizontal.value(),0,'f',5).arg(span.currentData().toInt()/vertical.value(),0,'f',5));
+        drift.setEnabled(measured.isChecked());
+        factors.setText(reading()+"\n"+(logOnly.isChecked()?"Finish saves a record only.":
+            QString("X × %1     Y × %2\nFinish replaces this cutter's scale. Nominal sizes reset it.\nScale correction cannot remove sideways drift.")
+            .arg(100/horizontal.value(),0,'f',5).arg(span.currentData().toInt()/vertical.value(),0,'f',5)));
     };
+    connect(&span,QOverload<int>::of(&QComboBox::currentIndexChanged),&wizard,show);
+    connect(&drift,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&wizard,show);
+    connect(&measured,&QCheckBox::toggled,&wizard,show);
+    connect(&logOnly,&QCheckBox::toggled,&wizard,show);
     for(auto *box:{&horizontal,&vertical})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&wizard,show);
     show();wizard.addPage(measure);
     if(wizard.exec()!=QDialog::Accepted)return;
+    if(logOnly.isChecked()){
+        calibrationLog(p.name+"   /   "+span.currentText()+QString("   /   Measured %1 × %2 mm   /   Scale unchanged   /   ")
+            .arg(horizontal.value()).arg(vertical.value())+reading()+"   /   "+tracking.text());
+        return;
+    }
     auto next=profiles;auto &profile=next.list[next.active];
     profile.scaleX=100/horizontal.value();profile.scaleY=span.currentData().toInt()/vertical.value();
     if(!next.save(profileFile))return warn("Could not save calibration.");
     profiles=next;displayProfile();
     calibrationLog(p.name+"   /   "+span.currentText()+QString("   /   Measured %1 × %2 mm   /   X × %3   Y × %4   /   ")
-        .arg(horizontal.value()).arg(vertical.value()).arg(profile.scaleX).arg(profile.scaleY)+tracking.text());
+        .arg(horizontal.value()).arg(vertical.value()).arg(profile.scaleX).arg(profile.scaleY)+reading()+"   /   "+tracking.text());
 }
 QRectF inspectedBounds(QJSValue result,const cutter::Profile &profile,double width,double height){
     if(result.isError())throw result.toString();
@@ -175,7 +200,7 @@ void cuttingTools(){
     menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});
     menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
-    menu->addAction("Calibration lab...",this,[this]{calibrationLab();});
+    menu->addAction("Machine Calibration Studio...",this,[this]{calibrationLab();});
     menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
     menu->addAction("Preview and cut...",this,[this]{preview();});
     menu->addAction("Material presets...",this,[this]{materials();});

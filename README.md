@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.7
+# Omega Vinyl Studio 6.8
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Machine Calibration Studio in 6.8
+
+Open **Cutting → Machine Calibration Studio**. Each tile shows a magnified view of the encoded pen-down or blade-down paths. The orange dot marks the first start. Select a tile and preview it before sending a single sample on scrap. Compare corner sharpness, closure and liner condition. Only use speed and pressure commands supported by the cutter.
+
+- **Save machine preset** stores the selected cell’s blade offset, overcut, speed, pressure and current X/Y scale under the active cutter setup. Enter a unique name first. Saving sends no commands.
+- **Machine presets** compares saved values with the cutter defaults. Applying a preset replaces those six settings, clears the active material and resets passes to one. The port, adapter binding, communication settings and prepared jobs stay unchanged. A different profile name, model, port, adapter, language or axis setup has a separate library.
+- **Pen travel and tracking** adds 2 m and 5 m references. Remove the blade, fit a pen and load 120 mm width plus 20 mm extra length beyond the selected span. Check available travel before sending. Compare the edge gap along the left rail at the 250 mm marks. Enter the final gap minus the starting gap to calculate signed drift per metre. Use **Record measurements only** to preserve scale while checking roller alignment. Scale correction alone cannot fix sideways drift.
+
+![Machine Calibration Studio](docs/calibration68.png)
 
 ## Transmission controls in 6.7
 
@@ -61,7 +71,7 @@ Open **Cutting → Plotter Compatibility Centre** (Ctrl+Alt+K). Choose the model
 1. Review the offline move and save a new profile. This activates it, clears the material preset and leaves the port unassigned. Optional speed, force and tool tap are off.
 2. Use **Connection wizard**. Refresh before and after connecting an idle USB adapter to identify new ports. Check port access sends no commands. Opening a port can toggle control lines.
 3. For HP-GL only, if the manual supports Output Identification, remove the tool and choose **Query identification**. After confirmation Omega sends only `OI;` and waits up to 1.5 seconds for a text line. Verify any reply against the machine label. A reply does not validate motion or units. Some cutters do not answer.
-4. Check axis direction and scale with a pen on scrap. The centre shows recent calibration records for the active profile name, model, serial connection, protocol and axis settings. Changing those settings starts a separate history. Older untagged records remain in Calibration lab.
+4. Check axis direction and scale with a pen on scrap. The centre shows recent calibration records for the active profile name, model, serial connection, protocol and axis settings. Changing those settings starts a separate history. Older untagged records remain in Machine Calibration Studio.
 
 ![Compatibility Centre](docs/compat63.png)
 
@@ -154,7 +164,7 @@ Open **Cutting → Plotter Driver Manager**. This manages Omega’s serial plott
 
 ![Calibration grid](docs/calibration55.png)
 
-1. Open **Cutting → Calibration lab**. Load at least 85 × 85 mm of fresh scrap. Check the blade depth and machine settings. Keep the same lower-left origin for all nine tests. Cell 1 is at the lower left and cell 9 at the upper right. The numbers are screen labels only.
+1. Open **Cutting → Machine Calibration Studio**. Load at least 85 × 85 mm of fresh scrap. Check the blade depth and machine settings. Keep the same lower-left origin for all nine tests. Cell 1 is at the lower left and cell 9 at the upper right. The numbers are screen labels only.
 2. Choose a square with triangle, circle with diamond or stepped corners. Use **Blade offset × overcut** with hardware compensation disabled. Move right for more offset and up for more overcut. Inspect rounded corners, hooks and gaps at closure.
 3. **Speed × pressure** requires a supported HP-GL setup with VS and FS enabled. The active settings are the upper limits. The step sizes determine the lower trials. Start at cell 1. Check weeding and the liner after each cut.
 4. Preview and confirm each cell separately. A Previewed label tracks positions opened during this session. Check the scrap because opening a preview does not confirm a cut. Never reuse a cut position. Change scrap when changing grids. Enter observations and choose **Record result**. **Save new material and apply** creates a one-pass preset using that cell. Saved results include the latest 200 entries on this computer.
@@ -497,7 +507,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 6.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

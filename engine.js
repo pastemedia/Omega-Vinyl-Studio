@@ -423,3 +423,13 @@ function trace(rows){
     });
     return out;
 }
+
+// Uncorrected pen geometry. Short witness marks sit outside the two rails.
+function travelReference(span){
+    if([100,250,500,1000,2000,5000].indexOf(span)<0)throw Error("Unsupported travel length");
+    var paths=[[[10,10],[110,10],[110,span+10],[10,span+10],[10,10]]];
+    for(var y=250;y<span;y+=250){
+        paths.push([[4,y+10],[8,y+10]],[[112,y+10],[116,y+10]]);
+    }
+    return prepare(paths,120,span+20,1,0,false,false,40);
+}

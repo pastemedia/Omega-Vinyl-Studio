@@ -140,4 +140,10 @@ true;
     var nested=job62([large,inner],{fine:true});
     check(nested.bounds[0][0]===360&&nested.bounds[1][0]===120);
 })();
+var longRun=travelReference(5000);
+check(longRun.paths.length===39&&longRun.open===38&&longRun.hpgl.indexOf("PU400,200400;")>=0);
+check(travelReference(100).paths.length===1);
+var badSpan=false;
+try{travelReference(5001);}catch(e){badSpan=true;}
+check(badSpan);
 true;
