@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 5.7
+# Omega Vinyl Studio 5.8
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutting production in 5.8
+
+![Machine queues and release times](docs/production58.png)
+
+Open **Studio → Cutting Manager** with **Ctrl+Alt+J**. Each cutter profile has its own queue view. Choose **All cutters** for a shop-wide view. Omega transmits one job at a time.
+
+1. Select a waiting job and choose **Assign / schedule**. Save its original connection or a compatible profile. The prepared paths, scale, blade settings and pass count stay fixed. A one-time change in the routing dropdown applies only at dispatch unless saved through this dialog.
+2. Select **Hold until local time** to release the job for review later. **Scheduled** lists held jobs. Clear the hold to release early. **Move to front** prioritises a ready job. Neither release nor priority sends commands. Verify the port, cutter, origin and material before confirming a send.
+3. The transfer window displays job ID, profile, serial port, progress and throughput. Pause or resume the active transfer, or use F12 to stop sending. Buffered motion may continue. Use the machine stop when needed.
+4. Check **Needs inspection** for failures, interruptions and transfers stopped during sending. Inspect the machine and clear buffered commands according to its manual. **Queue re-cut** creates a new full job linked to the original. Reset the origin on fresh stock before sending it. Never resume from an assumed blade position.
+5. Choose **Record usage** after physical inspection. Mark a sent job completed, record scrap or a partial cut, or confirm no vinyl was used. Enter stock width and actual feed in millimetres, including setup waste. Multiple passes use the same sheet. Editing replaces the measurement for that transfer. Production inventory remains separate.
+6. **Daily report** uses the local transfer date and current cutter filter, across all final transfer states. Export CSV for job IDs, source jobs, outcomes, dimensions and area. Unrecorded jobs are excluded from usage totals. The scrap figure includes all entered stock on scrap or partial jobs.
+
+![Daily vinyl usage report](docs/daily58.png)
 
 ## Plotter Driver Manager in 5.7
 
@@ -379,7 +394,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 5.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 5.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -433,7 +448,7 @@ Open **Studio → Cutting Manager** with **Ctrl+Alt+J** or use **Cutting Manager
 3. Choose the saved connection or another profile with matching scale, blade offset, overcut, speed and force. Create profiles in **Cutter profiles**. To change tool settings, prepare a new job from the artwork. Each send requires a separate confirmation. Verify the machine, loaded media, blade clearance and origin.
 4. Progress measures serial bytes written. **Pause sending** holds new blocks and suspends the stall timer. **Resume sending** continues the same connection. **Stop sending** cancels further output. Buffered motion can continue after pausing or stopping. **Use the cutter's hardware stop to halt motion.** A Sent record confirms software transfer only.
 5. Check **Needs inspection** after a disconnect or interrupted session. Inspect the cutter, clear any buffered job according to its manual and reset the origin on fresh material. **Queue re-cut** creates a separate ready job from the complete saved plot. It starts from the beginning after confirmation. There is no automatic retry or mid-path recovery.
-6. Totals cover all recorded jobs and the bytes in successful transfers. History and plot data remain in transfers.sqlite under local application data. The Production database backup does not include this file. Close the app before copying it.
+6. The header counts ready, scheduled, sent and uninspected problem jobs for the selected cutter. History and plot data remain in transfers.sqlite under local application data. The Production database backup does not include this file. Close the app before copying it.
 
 ## Contour nesting and offcuts in 2.5
 

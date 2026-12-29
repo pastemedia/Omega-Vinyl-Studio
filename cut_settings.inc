@@ -8,7 +8,7 @@ cutter::Profile jobProfile() const{
     if(!materialName.isEmpty()){
         if(!p.dmpl){p.speed=materialSettings.speed;p.force=materialSettings.force;}
         p.offset=materialSettings.offset;p.overcut=materialSettings.overcut;
-        p.name+=" / "+materialName;
+        p.station=p.name;p.name+=" / "+materialName;
     }
     return p;
 }

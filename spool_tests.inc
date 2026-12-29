@@ -46,4 +46,50 @@
         job.data=cutting::Plan(prepared,90).output(2);job.width=110;job.height=90;job.passes=2;
         if(job.data.isEmpty()||db.read(db.add(job)).data!=job.data)return 238;
     }
+    {
+        Queue db(file);
+        try{db.plan(1,other,0);return 890;}catch(const QString &){}
+        try{db.plan(4,different,0);return 891;}catch(const QString &){}
+        db.plan(4,other,Queue::clockNow()+3600);
+        db.recordUsage(1,1,"Matte",610,100);
+        db.recordUsage(1,1,"Matte",610,200);
+        db.recordUsage(2,2,"=sample, blue",610,50);
+        try{db.recordUsage(pending,1,"Gloss",300,900);return 892;}catch(const QString &){}
+        try{db.recordUsage(4,1,"Gloss",300,900);return 893;}catch(const QString &){}
+    }
+    {
+        Queue db(file);
+        try{db.start(4,other);return 894;}catch(const QString &){}
+        Daily report(db,QDate::currentDate(),other.name);
+        if(report.rows.size()!=2||report.completed!=1||qAbs(report.area-.1525)>.00001||
+           qAbs(report.scrap-.0305)>.00001||report.feed!=250||!report.csv().contains("'=sample, blue"))return 895;
+        Manager manager(db,routes,nullptr);
+        manager.show();manager.refresh(4);app.processEvents();
+        if(manager.send.isEnabled()||!manager.schedule.isEnabled()||manager.selected!=4)return 896;
+        if(manager.send.text()!="On hold"||!report.csv().contains("0.152500"))return 902;
+        if(app.arguments().contains("--capture"))manager.grab().save("production58.png");
+        bool verifiedReport=false;
+        QTimer::singleShot(80,&manager,[&]{
+            if(auto *page=qobject_cast<QDialog*>(app.activeModalWidget())){
+                auto *rows=page->findChild<QTableWidget*>();
+                verifiedReport=rows&&rows->rowCount()==5;
+                if(app.arguments().contains("--capture"))page->grab().save("daily58.png");
+                page->reject();
+            }
+        });
+        manager.report.click();
+        if(!verifiedReport)return 903;
+        manager.machine.setCurrentIndex(manager.machine.findData(other.name));
+        manager.filter.setCurrentIndex(4);
+        if(manager.table.rowCount()!=1||manager.selected!=4)return 897;
+        db.plan(4,other,Queue::clockNow()-10);manager.refresh();
+        if(manager.table.rowCount()!=0)return 898;
+        manager.filter.setCurrentIndex(1);
+        if(manager.selected!=4||!manager.send.isEnabled())return 899;
+        db.start(4,other);db.finish(4,Cancelled);
+        manager.filter.setCurrentIndex(2);
+        if(manager.table.rowCount()!=1||manager.selected!=4)return 900;
+        db.recordUsage(4,3,{},0,0);manager.refresh();
+        if(manager.table.rowCount()!=0)return 901;
+    }
 }

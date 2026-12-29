@@ -7,6 +7,8 @@ enum State { Waiting, Sending, Sent, Failed, Cancelled, Interrupted };
 inline QString stateName(int state){
     return QStringList{"Ready","Sending","Sent","Failed","Cancelled","Interrupted"}.value(state,"Unknown");
 }
+inline QString station(const cutter::Profile &p){return p.station.isEmpty()?p.name:p.station;}
+inline QStringList outcomes(){return {"Unrecorded","Completed","Scrap / partial","No vinyl used"};}
 struct Job {
     QString title;
     QByteArray data;
@@ -59,6 +61,9 @@ public:
         connectFile(file);
         query("CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY,title TEXT,plot BLOB,profile BLOB,"
               "width REAL,height REAL,passes INTEGER,state INTEGER,stamp TEXT,detail TEXT,source INTEGER,priority INTEGER DEFAULT 0)");
+        // Keep existing transfer snapshots untouched when upgrading older databases.
+        query("CREATE TABLE IF NOT EXISTS work(job INTEGER PRIMARY KEY,due INTEGER DEFAULT 0,"
+              "outcome INTEGER DEFAULT 0,stock TEXT,usedWidth REAL,usedLength REAL,started INTEGER DEFAULT 0)");
         query("UPDATE transfers SET state=?,detail='App closed during transfer. Inspect the cutter before re-cutting.' WHERE state=?",
               {Interrupted,Sending});
     }
@@ -91,6 +96,32 @@ public:
         int source=record.value(0).toInt();
         return add(read(source),source);
     }
+    static qint64 clockNow(){return QDateTime::currentSecsSinceEpoch();}
+    void plan(int id,const cutter::Profile &route,qint64 due){
+        auto job=read(id);job.inspect();
+        if(!route.valid()||route.options()!=job.profile.options()||due<0)
+            throw QString("Choose a compatible cutter and a valid release time.");
+        atomic([&]{
+            if(query("UPDATE transfers SET profile=? WHERE id=? AND state=?",{encode(route),id,Waiting}).numRowsAffected()!=1)
+                throw QString("Only waiting jobs can be assigned.");
+            query("INSERT OR IGNORE INTO work(job) VALUES(?)",{id});
+            query("UPDATE work SET due=? WHERE job=?",{due,id});
+        });
+    }
+    void recordUsage(int id,int outcome,QString stock,double width,double length){
+        int state=one("SELECT state FROM transfers WHERE id=?",{id}).value(0).toInt();
+        if(state==Waiting||state==Sending||outcome<1||outcome>3||(outcome==1&&state!=Sent))
+            throw QString("Check the transfer status before recording an outcome.");
+        stock=stock.trimmed();
+        if(outcome==3){width=length=0;stock.clear();}
+        else if(stock.isEmpty()||stock.size()>80||!(width>0&&width<=50000&&length>0&&length<=1000000))
+            throw QString("Enter the material and actual width and feed in millimetres.");
+        atomic([&]{
+            query("INSERT OR IGNORE INTO work(job) VALUES(?)",{id});
+            query("UPDATE work SET outcome=?,stock=?,usedWidth=?,usedLength=? WHERE job=?",
+                  {outcome,stock,width,length,id});
+        });
+    }
     void prioritize(int id){
         if(query("UPDATE transfers SET priority=(SELECT max(priority)+1 FROM transfers) WHERE id=? AND state=?",
                  {id,Waiting}).numRowsAffected()!=1)throw QString("Select a ready job.");
@@ -99,12 +130,19 @@ public:
         auto job=read(id);
         job.inspect();
         if(!p.valid()||p.port.isEmpty()||p.options()!=job.profile.options()||
-            query("UPDATE transfers SET state=?,profile=?,stamp=? WHERE id=? AND state=?",
-                  {Sending,encode(p),now(),id,Waiting}).numRowsAffected()!=1)throw QString("Check the job state and cutter settings.");
+            station(p).isEmpty())throw QString("Check the job state and cutter settings.");
+        atomic([&]{
+            query("INSERT OR IGNORE INTO work(job) VALUES(?)",{id});
+            if(query("UPDATE transfers SET state=?,profile=?,stamp=? WHERE id=? AND state=? "
+                     "AND (SELECT due FROM work WHERE job=?)<=?",
+                     {Sending,encode(p),now(),id,Waiting,id,clockNow()}).numRowsAffected()!=1)
+                throw QString("Job is scheduled or no longer ready.");
+            query("UPDATE work SET started=1 WHERE job=?",{id});
+        });
     }
     void finish(int id,State state,QString detail={}){
         if((state!=Sent&&state!=Failed&&state!=Cancelled)||
-           query("UPDATE transfers SET state=?,detail=?,stamp=? WHERE id=? AND (state=? OR (state=? AND ?<>?))",
+        query("UPDATE transfers SET state=?,detail=?,stamp=? WHERE id=? AND (state=? OR (state=? AND ?<>?))",
             {int(state),detail,now(),id,Sending,Waiting,int(state),Sent}).numRowsAffected()!=1)
             throw QString("Cannot change this transfer. Refresh the queue.");
     }

@@ -15,7 +15,7 @@ struct Profile {
     double offset=0,overcut=0,scaleX=1,scaleY=1;
     int speed=0,force=0;
     Driver driver;
-    QString model,maker,adapter;
+    QString model,maker,adapter,station;
     QString machine() const{return (maker+" "+model).trimmed();}
     bool dmpl=false,allowTap=false;
     int delayMs=0;
@@ -49,6 +49,7 @@ struct Profile {
         p.dmpl=protocol=="dmpl2";
         for(auto field:{"model","maker","adapter","port"})
             if(o.contains(field)&&!o[field].isString()){p.driver.resolution=0;return p;}
+        p.station=o["station"].toString();
         p.model=o["model"].toString();
         p.maker=o["maker"].toString();p.adapter=o["adapter"].toString();
         p.allowTap=o["allowTap"].toBool(false);
@@ -70,6 +71,7 @@ struct Profile {
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
+        if(!station.isEmpty())o["station"]=station;
         o["maker"]=maker;o["adapter"]=adapter;
         o["allowTap"]=allowTap;o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
         o["name"]=name;o["port"]=port;o["baud"]=baud;o["flow"]=flow;o["timeout"]=timeout;
@@ -369,7 +371,7 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool r
 }
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
-inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false){
+inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={}){
     if(delayMs<0||delayMs>1000||block<16||block>1024||bytes.isEmpty())return "Invalid transfer size.";
     QDialog progress(parent);
     progress.setObjectName("serialTransfer");
@@ -391,6 +393,13 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     stop.setStyleSheet("background:#ae2938;color:white;font-weight:bold;padding:8px;");
     pause.setObjectName("pauseTransfer");pause.setAutoDefault(false);stop.setAutoDefault(false);
     QHBoxLayout controls;controls.addStretch();controls.addWidget(&pause);controls.addWidget(&stop);
+    if(!context.isEmpty()){
+        auto *job=new QLabel(context);job->setWordWrap(true);job->setTextFormat(Qt::PlainText);
+        job->setStyleSheet("color:#19334c;font-weight:bold;padding:6px;");
+        layout.addWidget(job);
+    }
+    QLabel phase("Transmitting   /   "+device.portName());
+    layout.addWidget(&phase);
     layout.addWidget(&status);layout.addWidget(&bar);layout.addWidget(&note);layout.addLayout(&controls);
     bool paused=false;
     QElapsedTimer elapsed;elapsed.start();
@@ -423,6 +432,7 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QObject::connect(&pacing,&QTimer::timeout,&loop,pump);
     QObject::connect(&pause,&QPushButton::clicked,&loop,[&]{
         paused=!paused;
+        phase.setText((paused?"PAUSED   /   ":"Transmitting   /   ")+device.portName());
         pause.setText(paused?"Resume sending":"Pause sending");
         if(paused)stall.stop();
         else{if(!pacing.isActive())stall.start();QTimer::singleShot(0,&loop,pump);}
