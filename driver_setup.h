@@ -6,7 +6,7 @@
 namespace cutter {
 inline QStringList driverPatterns(){
     return {"Square + triangle","Circle + diamond","Stepped corners","Axis steps","Diagonal cross",
-            "Lettering 8 mm","Lettering 5 mm","Lettering 3 mm"};
+            "Lettering 8 mm","Lettering 5 mm","Lettering 3 mm","Star + opening","Figure 8 (3 mm)"};
 }
 // A dry check exercises the same pattern generator, device grid and wire encoder
 // as the preview. No serial connection is opened, even for an existing profile.
@@ -16,9 +16,24 @@ struct CommandCheck:QWidget {
     QPlainTextEdit sample;
     QVector<QByteArray> payloads,routes;
     QComboBox stream;
+    QLabel transfer;
+    Profile settings;
+    QVector<bool> encoded;
     void showSample(){
         int row=tests.currentRow();
-        sample.setPlainText(QString::fromLatin1((stream.currentIndex()?routes:payloads).value(row)));
+        auto bytes=(stream.currentIndex()?routes:payloads).value(row);
+        sample.setPlainText(QString::fromLatin1(bytes));
+        transfer.clear();
+        if(!encoded.value(row))return;
+        int writes=0,peak=0,pauses=0;
+        for(int i=0;i<bytes.size();){
+            int n=writeSize(bytes,i,settings.driver.block,settings.delayMs,settings.dmpl);
+            if(n<=0)return;
+            ++writes;peak=qMax(peak,n);i+=n;
+            if(settings.delayMs&&i<bytes.size()&&bytes[i-1]==(settings.dmpl?' ':';'))++pauses;
+        }
+        transfer.setText(QString("%1 writes   /   Largest %2 B   /   8N1 wire time %3 ms   /   Pacing %4 ms")
+            .arg(writes).arg(peak).arg(qCeil(bytes.size()*10000./settings.baud)).arg(pauses*settings.delayMs));
     }
     bool passed=false;
     CommandCheck(){
@@ -42,7 +57,8 @@ struct CommandCheck:QWidget {
         sample.setReadOnly(true);sample.setLineWrapMode(QPlainTextEdit::NoWrap);sample.setMaximumHeight(58);
         sample.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         sample.setStyleSheet("background:#142b40;color:#bcf3e8;padding:6px;");
-        layout->addWidget(&sample);status.setWordWrap(true);layout->addWidget(&status);
+        transfer.setToolTip("Fixed blocks. Wire time assumes 10 bits per byte. Delays can overlap transmission. Excludes flow-control stalls and cutter motion.");
+        layout->addWidget(&sample);layout->addWidget(&transfer);status.setWordWrap(true);layout->addWidget(&status);
         connect(&tests,&QTableWidget::currentCellChanged,this,[this]{
             showSample();
         });
@@ -51,7 +67,7 @@ struct CommandCheck:QWidget {
         const auto patterns=driverPatterns();
         heading.setText(QString("%1    /    %2    /    %3\n%4 baud    /    8N1    /    %5 flow    /    %6 B blocks    /    %7 ms delay    /    %8 s timeout")
             .arg(p.name,p.language(),p.driver.description()).arg(p.baud).arg(flows().value(p.flow)).arg(p.driver.block).arg(p.delayMs).arg(p.timeout));
-        tests.setRowCount(0);payloads.clear();routes.clear();sample.clear();stream.setCurrentIndex(0);
+        settings=p;encoded.clear();transfer.clear();tests.setRowCount(0);payloads.clear();routes.clear();sample.clear();stream.setCurrentIndex(0);
         tests.setRowCount(patterns.size());int successes=0,firstFailed=-1;
         for(int i=0;i<patterns.size();++i){
             QString travel;QByteArray wire,route;
@@ -78,6 +94,7 @@ struct CommandCheck:QWidget {
                 if(firstFailed<0)firstFailed=i;
                 wire.clear();route.clear();payloads<<message.toLatin1();routes<<message.toLatin1();travel="Check settings";
             }
+            encoded<<!wire.isEmpty();
             QStringList values{patterns[i],wire.isEmpty()?"Blocked":"Encoded",QString::number(wire.size()),QString::number(route.size()),travel};
             for(int col=0;col<values.size();++col){
                 auto *item=new QTableWidgetItem(values[col]);tests.setItem(i,col,item);
@@ -86,8 +103,9 @@ struct CommandCheck:QWidget {
         }
         passed=successes==patterns.size();
         tests.setCurrentCell(passed?0:firstFailed,0);
+        showSample();
         status.setStyleSheet(QString("background:%1;color:white;padding:9px;font-weight:bold;").arg(passed?"#07655e":"#913813"));
-        status.setText(QString("%1 / %2 encoded offline    •    100 × 100 mm test sheet    •    No commands sent\n%3")
+        status.setText(QString("%1 / %2 encoded offline    •    100 × 100 mm test sheet    •    Encoding only\n%3")
             .arg(successes).arg(patterns.size()).arg(passed?"Confirm physical scale and direction with a pen before cutting.":"Select a blocked row to inspect the error."));
     }
 };

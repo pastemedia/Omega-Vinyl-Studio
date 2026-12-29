@@ -18,17 +18,19 @@ inline QMap<QString,QStringList> machineCatalog(){
         {"Refine",{"MH721","MH1351","MH365","MH871"}},
         {"Redsail",{"RS720C","RS1360C","RS360C","RS800C","RS1120C"}},
         {"Jinka",{"JK-721","JK-1351"}},
-        {"Liyu",{"SC631","SC801","SC1261","TC631","TC1261"}},
+        {"Liyu",{"SC631","SC801","SC1261","TC631","TC1261","SC631-A","SC801-A","SC1261-A","TC801"}},
+        {"Skycut",{"D24","D48","V24","V48"}},
         {"Vevor",{"KH-375","KH-720","KH-870","KH-1350"}},
         {"GCC",{"Expert II 24","Expert II 52","Jaguar V"}},
         {"Mimaki",{"CG-60SRIII","CG-100SRIII","CG-130SRIII","CG-60AR","CG-100AR","CG-130AR","CG-60SL","CG-75FXII","CG-130FXII","CG-160FXII"}},
-        {"Graphtec",{"CE6000-60","CE7000-60","CE7000-130","CE8000-60","FC9000-75","FC9000-140","CE6000-40","CE6000-120","CE7000-40","CE7000-160","CE8000-40","CE8000-130","FC9000-100","FC9000-160"}},
-        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24","CAMM-1 GS2-24","CAMM-1 GR2-540","CAMM-1 GR2-640","CAMM-1 GR-420","CAMM-1 GR-540","CAMM-1 GR-640","CAMM-1 GX-300","CAMM-1 GX-500"}},
+        {"Graphtec",{"CE6000-60","CE7000-60","CE7000-130","CE8000-60","FC9000-75","FC9000-140","CE6000-40","CE6000-120","CE7000-40","CE7000-160","CE8000-40","CE8000-130","FC9000-100","FC9000-160","CE5000-40","CE5000-60","CE5000-120"}},
+        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24","CAMM-1 GS2-24","CAMM-1 GR2-540","CAMM-1 GR2-640","CAMM-1 GR-420","CAMM-1 GR-540","CAMM-1 GR-640","CAMM-1 GX-300","CAMM-1 GX-500","CAMM-1 GX-400","CAMM-1 GX-640"}},
         {"Summa",{"S One D60","S One D120","S One D140","S One D160","SummaCut D60","SummaCut D120","SummaCut D140","SummaCut D160"}},
-        {"USCutter",{"MH 721","SC2 28","MH 871","MH 1351","SC2 53"}},
+        {"USCutter",{"MH 721","SC2 28","MH 871","MH 1351","SC2 53","SC2 34"}},
         {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
 }
 inline QString machineGuide(QString maker){
+    if(maker=="Skycut")return "Check the exact interface and command set on your board. A USB socket alone does not provide a serial port. Confirm HP-GL support before testing.";
     if(maker=="Mimaki")return "Check the command mode and step size. MGL-IIc and MGL-Ic are not native Omega protocols. Confirm the exact HP-GL subset before testing.";
     if(maker=="Creation PCUT"||maker=="Refine"||maker=="Redsail"||maker=="USCutter"||maker=="Liyu"||maker=="Jinka"||maker=="Vevor")
         return "Controller boards vary. Check the emulation, step size and handshake. For a small serial buffer try the slow preset on scrap after matching the panel.";
@@ -172,6 +174,9 @@ inline QString adapterId(const QSerialPortInfo &info){
 }
 inline QString bridgeHint(int vendor,int product){
     if(vendor==0x1a86&&(product==0x7523||product==0x5523))return "WCH CH340/CH341 family";
+    if(vendor==0x1a86&&(product==0x55d3||product==0x55d4))return "WCH CH343 family";
+    if(vendor==0x0403&&(product==0x6010||product==0x6011))return "FTDI multi-interface family";
+    if(vendor==0x10c4&&(product==0xea70||product==0xea71))return "Silicon Labs CP210x multi-interface family";
     if(vendor==0x0403&&(product==0x6001||product==0x6015))return "FTDI USB serial family";
     if(vendor==0x10c4&&product==0xea60)return "Silicon Labs CP210x family";
     if(vendor==0x067b&&product==0x2303)return "Prolific PL2303 family";
@@ -193,6 +198,10 @@ inline bool matchesAdapter(const Profile &p,const QString &id){
 inline Profile portableProfile(Profile p){
     p.port.clear();p.adapter.clear();p.station.clear();p.allowTap=false;
     return p;
+}
+inline bool exportLibrary(Profiles fleet,const QString &file){
+    for(auto &p:fleet.list)p=portableProfile(p);
+    return fleet.save(file);
 }
 inline bool exportDriver(Profile p,const QString &file){
     p=portableProfile(p);
@@ -492,6 +501,15 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool r
     }
     return {};
 }
+// Shared by the offline driver check and fixed-block serial transmission.
+inline int writeSize(const QByteArray &data,int start,int block,int delayMs,bool dmpl){
+    int size=qMin(block,data.size()-start);
+    if(delayMs){
+        int end=data.indexOf(dmpl?' ':';',start);
+        if(end>=0)size=qMin(size,end+1-start);
+    }
+    return size;
+}
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
 inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={},const RunInfo *run=nullptr,bool full=false,qint64 *sent=nullptr,
@@ -554,11 +572,7 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
             if(device.write(query)!=query.size())finish("Buffer query write failed.");
             return;
         }
-        int size=qMin(block,bytes.size()-int(queued));
-        if(delayMs){
-            int end=bytes.indexOf(dmpl?' ':';',int(queued));
-            if(end>=0)size=qMin(size,end+1-int(queued));
-        }
+        int size=writeSize(bytes,int(queued),block,delayMs,dmpl);
         if(buffered){
             bool extra=window.used>0;
             size=window.take(bytes,int(queued),size);

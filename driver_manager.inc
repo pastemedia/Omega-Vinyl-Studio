@@ -31,6 +31,13 @@ void driverManager(){
     left->addWidget(&apply);left->addWidget(&edit);left->addWidget(&create);
     auto *audit=new QPushButton("Check all patterns...");left->addWidget(audit);
     auto *files=new QHBoxLayout;files->addWidget(&load);files->addWidget(&saveOne);left->addLayout(files);
+    auto *portable=new QPushButton("Export portable library...");
+    portable->setToolTip("All saved profiles without COM ports, USB bindings or tap permission.");
+    left->addWidget(portable);
+    connect(portable,&QPushButton::clicked,&dlg,[&]{
+        auto file=QFileDialog::getSaveFileName(&dlg,"Export all portable cutter settings","omega-drivers.json","Driver library (*.json)");
+        if(!file.isEmpty()&&!cutter::exportLibrary(profiles,file))warn("Cannot export the cutter library.");
+    });
     auto *right=new QVBoxLayout;layout.addLayout(right,1,1);
     QLabel connection,capabilities,encoding,record;
     for(auto *label:{&connection,&capabilities,&encoding,&record}){

@@ -1,4 +1,11 @@
 {
+    if(cutter::writeSize("PU;PA;",0,32,0,false)!=6||cutter::writeSize("PU;PA;",0,32,20,false)!=3||
+       cutter::writeSize("U1,2 D3,4 ",0,32,20,true)!=5||cutter::writeSize("PU12345;",0,4,20,false)!=4)return 1056;
+    if(!cutter::bridgeHint(0x0403,0x6010).contains("multi-interface")||
+       !cutter::machineCatalog().value("Liyu").contains("SC631-A"))return 1057;
+    cutter::SerialInventory adapters{{"COM3",{"A",""}},{"COM4",{"A",""}},{"COM5",{"B",""}}};
+    if(!cutter::DriverBench::inventorySummary(adapters).contains("Duplicate")||
+       !cutter::DriverBench::inventorySummary(adapters).contains("1 unique"))return 1060;
     cutter::Profiles fleet;
     cutter::GuidedSetup setup(js,fleet,nullptr);
     setup.show();app.processEvents();
@@ -12,7 +19,7 @@
     setup.units.setCurrentIndex(setup.units.findData(40));setup.baud.setCurrentText("9600");
     setup.flow.setCurrentIndex(0);setup.width.setValue(600);setup.slow.setChecked(true);
     setup.next();app.processEvents();
-    if(setup.currentId()!=1||!setup.check.passed||setup.validateCurrentPage()||setup.check.payloads.size()!=8||
+    if(setup.currentId()!=1||!setup.check.passed||setup.validateCurrentPage()||setup.check.payloads.size()!=10||
        setup.draft.driver.block!=32||setup.draft.delayMs!=20||!setup.check.sample.toPlainText().startsWith("IN;PA;"))return 943;
     setup.confirm.click();
     if(!setup.validateCurrentPage()||!setup.button(QWizard::FinishButton)->isEnabled())return 944;
@@ -35,6 +42,9 @@
     restore.replace.click();
     if(restore.result.list.size()!=1||restore.result.current().adapter!=p.adapter||!restore.result.current().allowTap)return 950;
     if(!cutter::bridgeHint(0x1a86,0x7523).contains("CH340")||!cutter::bridgeHint(0,0).isEmpty())return 951;
+    cutter::ConnectionWizard temporary(cutter::portableProfile(p),nullptr,{},true);
+    if(temporary.baud.isEnabled()||temporary.flow.isEnabled()||temporary.timeout.isEnabled()||
+       !temporary.bindAdapter.isHidden()||temporary.passed)return 1058;
     cutter::ConnectionWizard connection(p,nullptr);
     connection.port.clear();
     for(auto name:{"COM17","COM18"}){
@@ -66,14 +76,14 @@
         draft.scaleX!=1||draft.speed||draft.force||draft.offset||draft.allowTap||!draft.port.isEmpty()||
         !draft.adapter.isEmpty()||!draft.station.isEmpty()||clone.confirm.isChecked())return 985;
     clone.check.stream.setCurrentIndex(1);
-    for(int i=0;i<8;++i){
+    for(int i=0;i<clone.check.routes.size();++i){
         clone.check.tests.setCurrentCell(i,0);
         auto bytes=clone.check.sample.toPlainText();
         if(!bytes.startsWith("IN;PA;PU;PU-")||bytes.contains("PD")||!bytes.endsWith("PU0,0;PU;"))return 986;
     }
     app.processEvents();
     auto &grid85=clone.check.tests;
-    if(!grid85.viewport()->rect().intersects(grid85.visualItemRect(grid85.item(7,0))))return 990;
+    if(!grid85.viewport()->rect().intersects(grid85.visualItemRect(grid85.item(grid85.rowCount()-1,0))))return 990;
     if(app.arguments().contains("--capture"))clone.grab().save("checks85.png");
     clone.back();clone.language.setCurrentIndex(2);clone.next();
     if(!clone.check.passed||clone.check.stream.currentIndex()!=0)return 987;

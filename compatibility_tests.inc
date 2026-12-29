@@ -45,13 +45,30 @@
         checked=checked&&!create->isEnabled()&&sample->text().contains("PU400,200;");
         app.processEvents();
         if(app.arguments().contains("--capture"))d->grab().save("compat63.png");
-        width->setValue(530.25);confirm->setChecked(true);create->click();
+        width->setValue(530.25);confirm->setChecked(true);
+        bool reviewed=false;
+        QTimer::singleShot(40,d,[&]{
+            auto *test=dynamic_cast<cutter::DriverBench*>(app.activeModalWidget());
+            if(!test)return;
+            test->checks.tests.setCurrentCell(9,0);
+            test->swap.click();test->reverseY.click();test->delay.setValue(20);test->block.setValue(32);
+            test->timeout.setValue(14);app.processEvents();
+            test->ports.setText(cutter::DriverBench::inventorySummary({{"COM4",{"A",""}},{"COM7",{"B",""}}}));
+            reviewed=test->checks.passed&&test->checks.tests.currentRow()==9&&
+                test->reference.text().contains("X -200, Y 400")&&test->checks.transfer.text().contains("34 writes")&&test->checks.transfer.text().contains("660 ms");
+            if(app.arguments().contains("--capture"))test->grab().save("drivers96.png");
+            test->apply.isEnabled()?test->apply.click():test->reject();
+        });
+        d->findChild<QPushButton*>("testDraft")->click();
+        checked=checked&&reviewed&&!confirm->isChecked()&&!create->isEnabled()&&sample->text().contains("PU-200,400;");
+        confirm->setChecked(true);create->click();
         checked=checked&&!create->isEnabled()&&sample->text().contains("saved and active");d->reject();
     });
     station.compatibilityCentre();
     cutter::Profiles saved;
     if(!checked||!saved.load(station.profileFile)||saved.list.size()!=2||saved.active!=1)return 729;
     auto p=saved.current();
+    if(!p.driver.swapAxes||!p.driver.reverseY||p.driver.block!=32||p.delayMs!=20||p.timeout!=14)return 1055;
     if(p.driver.maxWidth!=530.25||p.maker!="Graphtec"||p.dmpl||p.speed||p.force||p.allowTap||!p.port.isEmpty()||
        !station.calibrationLog({},true).isEmpty()||station.calibrationLog().isEmpty())return 730;
 }

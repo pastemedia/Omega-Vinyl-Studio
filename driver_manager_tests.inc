@@ -24,6 +24,10 @@
     auto copy=fleet.current();
     if(!copy.port.isEmpty()||!copy.adapter.isEmpty()||copy.allowTap||copy.name==p.name||copy.machine()!=p.machine())return 875;
     if(!fleet.save(file)||cutter::importDriver(fleet,file)||fleet.list.size()!=2)return 876;
+    cutter::Profiles portable;
+    if(!cutter::exportLibrary(fleet,file)||!portable.load(file)||portable.list.size()!=2||
+       portable.active!=fleet.active||!portable.list[0].adapter.isEmpty()||!portable.list[0].port.isEmpty()||
+       portable.list[0].allowTap||fleet.list[0].port!="COM99"||portable.list[0].machine()!=p.machine())return 1059;
     auto key=window.testRecordKey(copy,0,"PU;");
     if(window.testRecordKey(copy,1,"PU;")==key||window.testRecordKey(copy,0,"PD;")==key)return 877;
     copy.driver.swapAxes=true;

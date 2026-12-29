@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.5
+# Omega Vinyl Studio 9.6
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutter driver compatibility in 9.6
+
+Open **Cutting → Plotter Driver Library** with **Ctrl+Alt+K**. The catalogue adds Liyu, Skycut, Graphtec, Roland and USCutter model labels. They help identify a machine. Check the actual board, command language and connection in the manual before choosing settings. A listed model has no implied hardware certification.
+
+![Draft driver test with simulated COM ports, device axes and serial pacing](docs/drivers96.png)
+
+1. Select a model or choose **Custom machine**. For an unlisted Chinese serial controller, choose **Generic → Chinese cutter (serial)**. Match the command language, units/mm, usable width, baud and flow control to the controller. Use HP-GL only when available and selected. GP-GL and proprietary USB interfaces are unsupported.
+2. Choose **Test draft settings** before saving. Check the device coordinates for the 10 × 5 mm reference point. Axis reversals apply to sheet coordinates before swapping. Confirm the direction with a pen before installing a blade.
+3. Review the ten patterns, including the star and 3 mm figure eight. Switch between cutting and tool-up commands. The screenshot uses simulated ports and example settings. The fixed-block estimate shows write count, largest write, theoretical 8N1 wire time and configured pauses. Pauses can overlap wire transmission. Flow control, adaptive buffering and physical motion are excluded.
+4. If the controller has a small serial buffer, try **Small buffer** for 32-byte blocks and a 20 ms command delay. Verify the machine manual. This setting does not negotiate buffer size.
+5. **Test connection** opens a separate wizard with the draft serial settings fixed. Port access can toggle control lines. Remove the tool and keep the machine idle. Only request identification or status if the HP-GL manual confirms OI or OS. USB family hints identify the bridge. Duplicate USB identities cannot confirm a binding.
+6. Choose **Use in draft** after the offline tests pass. Review and confirm settings again in the library. Saving activates the new profile and clears the material override. Choose **Connection wizard** to save a local port and optional unique USB binding. The draft test saves neither.
+
+**Portable backup** — Open **Cutting → Plotter Driver Manager → Export portable library**. This JSON retains the active index, model names, calibration, axes and transmission settings. It removes COM ports, USB bindings, station assignments and tool-tap permission from every profile. Use **Cutter profiles → Driver and transmission → Restore profiles** to review selected copies. Keep a separate local backup if you need workstation bindings.
 
 ## Plotter checkpoints and precision jogging in 9.5
 
@@ -836,7 +851,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

@@ -71,7 +71,7 @@ struct ConnectionWizard:QWizard {
     QPushButton probe{"Check port access"};
     QWizardPage *diagnostics=new QWizardPage;
     bool passed=false;
-    ConnectionWizard(Profile p,QWidget *owner,const QVector<Profile> &library={}):QWizard(owner),draft(p){
+    ConnectionWizard(Profile p,QWidget *owner,const QVector<Profile> &library={},bool trial=false):QWizard(owner),draft(p){
         setWindowTitle("Cutting Console   /   Connection wizard");resize(745,590);
         setWizardStyle(QWizard::ModernStyle);
         auto *setup=new QWizardPage;
@@ -127,6 +127,11 @@ struct ConnectionWizard:QWizard {
         statusButton.setEnabled(false);statusButton.setVisible(!p.dmpl);
         for(auto *label:{&identityResult,&statusResult}){label->setWordWrap(true);label->setTextFormat(Qt::PlainText);}
         auto *note=new QLabel("Check port access opens and closes the port without sending data. It cannot verify the plotter language, baud agreement or motion. Finish saves the connection to the selected profile. Check any failed queries before using the cutter.");
+        if(trial){
+            baud.setEnabled(false);flow.setEnabled(false);timeout.setEnabled(false);bindAdapter.hide();
+            setWindowTitle("Test draft connection");setButtonText(FinishButton,"Return to draft");
+            note->setText("Access checks send no commands. Only request OI or OS if documented. Returning to the draft leaves COM ports and USB bindings unchanged.");
+        }
         note->setWordWrap(true);layout->addWidget(note);layout->addStretch();
         addPage(diagnostics);
         connect(rescan,&QPushButton::clicked,this,[this]{scan();});

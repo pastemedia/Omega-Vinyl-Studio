@@ -17,6 +17,8 @@ void compatibilityCentre(){
     models.setStyleSheet("QListWidget{background:#f4f8fb;color:#19334c;border:1px solid #d8e2ed;}"
                          "QListWidget::item{padding:7px 8px;}QListWidget::item:selected{background:#087870;color:white;}");
     QLabel count;browser->addWidget(&search);browser->addWidget(&models,1);browser->addWidget(&count);
+    QPushButton bench("Test draft settings...");bench.setObjectName("testDraft");
+    browser->addWidget(&bench);
     auto *custom=new QPushButton("Custom machine");browser->addWidget(custom);
     auto catalog=cutter::machineCatalog();
     for(const auto &p:profiles.list)
@@ -114,8 +116,8 @@ void compatibilityCentre(){
     };
     auto refresh=[&]{
         auto p=profiles.current();
-        bool found=false;QString id;
-        for(auto info:QSerialPortInfo::availablePorts())if(info.portName()==p.port){found=true;id=cutter::adapterId(info);break;}
+        auto ports=cutter::serialInventory();
+        auto match=cutter::matchPort(p,ports);
         active.setText(p.name+"    /    "+p.language()+"\n"+p.driver.description()+
             QString("\n%1    /    %2 baud    /    %3 flow").arg(p.port.isEmpty()?"No port selected":p.port).arg(p.baud).arg(cutter::flows().at(p.flow)));
         auto job=js.globalObject().property("testPattern").call({100,100,js.toScriptValue(p.options()),0});
@@ -126,18 +128,21 @@ void compatibilityCentre(){
             spool::Job trial{"Check",data,p,100,100,1};trial.inspect();
             state=QString("Local test encoded    /    %1 bytes    /    No motion sent").arg(p.wire(data).size());
         }catch(const QString &e){state="Local test blocked    /    "+e;}
-        state+="\n"+QString(!cutter::matchesAdapter(p,id)?"USB binding missing or different":!found?"Port not detected":p.adapter.isEmpty()?"Port listed, adapter unbound":"Bound USB adapter matched");
+        state+="\nSerial    /    "+match.state+(match.moved?"    /    "+match.port:QString());
+        checks.setToolTip(match.advice+(match.port.isEmpty()?QString():"\n"+ports.value(match.port).description));
         state+=p.dmpl?"\nExperimental DMPL 2    /    No jog or OI query":QString("\nVS %1    /    FS %2    /    Tool tap %3").arg(p.speed?QString::number(p.speed):"off",p.force?QString::number(p.force):"off",p.allowTap&&!p.delayMs?"enabled":"off");
         checks.setText(state);
         records.clear();records.addItems(calibrationLog({},true));
         if(!records.count())records.addItem("No measurements recorded for this setup.");
         troubleshoot();
     };
+    cutter::Profile tuning;
     auto draft=[&]{
         cutter::Profile p;p.maker=maker.currentText().trimmed();p.model=model.currentText().trimmed();p.name=name.text().trimmed();
         p.dmpl=language.currentIndex()==2;p.driver.resolution=units.currentData().toInt();
         p.driver.maxWidth=width.value();
-        if(preset.currentIndex()==2){p.driver.block=32;p.delayMs=20;}
+        p.driver.swapAxes=tuning.driver.swapAxes;p.driver.reverseX=tuning.driver.reverseX;p.driver.reverseY=tuning.driver.reverseY;
+        p.driver.block=tuning.driver.block;p.delayMs=tuning.delayMs;p.timeout=tuning.timeout;
         p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();return p;
     };
     bool justSaved=false;
@@ -155,12 +160,12 @@ void compatibilityCentre(){
         if(data.isEmpty()&&issue.isEmpty())issue="Cannot encode the reference move.";
         sample.setText(issue.isEmpty()?"Offline sample    /    X 10 mm   Y 5 mm\n"+QString::fromLatin1(data)+QString("\n%1 B blocks   /   %2 ms delay   /   VS, FS, tap off").arg(p.driver.block).arg(p.delayMs):issue);
         sample.setStyleSheet(QString("background:%1;color:%2;padding:9px;").arg(justSaved?"#daf2eb":"#e6eef5",justSaved?"#08584e":"#16364e"));
-        confirmed.setEnabled(issue.isEmpty());create.setEnabled(issue.isEmpty()&&confirmed.isChecked());
+        bench.setEnabled(issue.isEmpty());confirmed.setEnabled(issue.isEmpty());create.setEnabled(issue.isEmpty()&&confirmed.isChecked());
     };
     auto changed=[&]{justSaved=false;confirmed.setChecked(false);validate();};
     auto reset=[&]{
         syncSelection();
-        width.setValue(0);preset.setCurrentIndex(0);language.setCurrentIndex(0);units.setCurrentIndex(0);baud.setCurrentIndex(-1);flow.setCurrentIndex(-1);
+        tuning=cutter::Profile();width.setValue(0);preset.setCurrentIndex(0);language.setCurrentIndex(0);units.setCurrentIndex(0);baud.setCurrentIndex(-1);flow.setCurrentIndex(-1);
         name.setText(maker.currentText()+" "+model.currentText());changed();
     };
     auto choose=[&]{
@@ -180,6 +185,8 @@ void compatibilityCentre(){
         search.clear();maker.setEditText("");model.setEditText("");maker.setFocus();
     });
     connect(&preset,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,[&](int index){
+        tuning=cutter::Profile();
+        if(index==2){tuning.driver.block=32;tuning.delayMs=20;}
         if(index){
             language.setCurrentIndex(index==3?2:1);units.setCurrentIndex(units.findData(40));
             baud.setCurrentText("9600");flow.setCurrentIndex(0);
@@ -195,6 +202,12 @@ void compatibilityCentre(){
     connect(&name,&QLineEdit::textChanged,&dialog,changed);
     connect(&confirmed,&QCheckBox::toggled,&dialog,validate);
     connect(&symptom,&QComboBox::currentTextChanged,&dialog,troubleshoot);
+    connect(&bench,&QPushButton::clicked,&dialog,[&]{
+        cutter::DriverBench review(draft(),js,&dialog);
+        if(review.exec()!=QDialog::Accepted||!review.checks.passed)return;
+        tuning=review.draft;
+        QSignalBlocker guard(preset);preset.setCurrentIndex(0);changed();
+    });
     connect(&create,&QPushButton::clicked,&dialog,[&]{
         validate();if(!create.isEnabled())return;
         auto next=profiles;next.active=next.list.size();next.list<<draft();
