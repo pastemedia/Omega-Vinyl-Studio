@@ -92,18 +92,25 @@ int main(int argc,char **argv){
     profile.dmpl=false;
     if(write(master,"OLD\r",4)!=4||!cutter::identify(port,profile).contains("before query")||read(master,&probe,1)>0)return 47;
     port.readAll();
-    auto checkReply=[&](QByteArray reply,QString expected){
-        auto fake=std::async(std::launch::async,[master,reply]{
+    auto checkReply=[&](QByteArray reply,QString expected,cutter::Inquiry kind=cutter::Inquiry::Identity){
+        auto fake=std::async(std::launch::async,[master,reply,kind]{
             pollfd input{master,POLLIN,0};
             char query[16];
             return poll(&input,1,1200)>0&&read(master,query,sizeof query)==3&&
-                QByteArray(query,3)=="OI;"&&write(master,reply.constData(),reply.size())==reply.size();
+                QByteArray(query,3)==cutter::queryBytes(kind)&&write(master,reply.constData(),reply.size())==reply.size();
         });
-        auto response=cutter::identify(port,profile);
+        auto response=cutter::identify(port,profile,kind);
         return fake.get()&&response.contains(expected);
     };
     if(!checkReply("CUTTER-63\r","CUTTER-63")||!checkReply("OI;\r","echoed")||
        !checkReply(QByteArray(130,'X'),"Unexpected"))return 48;
+    auto status=cutter::Inquiry::Status;
+    if(!checkReply("16\r\n","0x10",status)||!checkReply("256\r","Unexpected",status)||
+       !checkReply("OS;\r","echoed",status)||!checkReply("1\r2\r","Unexpected",status))return 146;
+    if(!cutter::identify(port,profile,cutter::Inquiry::Position).contains("unavailable")||read(master,&probe,1)>0)return 147;
+    profile.dmpl=true;
+    if(!cutter::identify(port,profile,status).contains("unavailable")||read(master,&probe,1)>0)return 148;
+    profile.dmpl=false;
     port.close();
     {
         auto config=profile;config.driver={100,256,true,false,true};

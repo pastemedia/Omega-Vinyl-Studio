@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.0
+# Omega Vinyl Studio 9.1
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,27 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutter connections in 9.1
+
+![Connection review with simulated USB adapters](docs/connections91.png)
+
+Open **Cutting → Cutter connections** or **Plotter Control Centre → Setup → All cutter connections**. The table refreshes every two seconds without opening ports. Select a saved profile to compare its COM port with the current inventory. The port details selector displays detected adapters, including ports without a saved profile.
+
+- **Port changed** means exactly one bridge matches the saved vendor ID, product ID and serial number. Confirm which cutter is plugged into that bridge before choosing **Review connection**.
+- **Missing**, **Wrong adapter** and **Ambiguous** indicate that a unique match is unavailable. Check power, cable, assigned COM port and USB serial driver in Windows Device Manager. Disconnect an extra idle adapter if it reports the same identity.
+- **Unbound** is a port-name match only. A USB bridge identifies the adapter and cannot verify the cutter model. An adapter with no unique serial number requires manual identification.
+
+### Test a connection
+
+![Connection wizard with example settings](docs/wizard91.png)
+
+1. Select the correct port. Match the baud rate and flow control to the cutter panel and verify 8N1. **Same model** appears when another saved profile has the same maker, model and protocol. It copies baud, flow control and timeout only. These are existing shop settings, not manufacturer recommendations.
+2. Put the cutter in a safe state. **Check port access** opens and closes the port without sending data. Opening a port can toggle hardware control lines. A successful access test cannot establish agreement with the cutter.
+3. On an idle HP-GL machine with the tool removed, use **Query identification** (OI) or **Query status** (OS) only if the controller manual documents that command. Both are optional and require confirmation. Interpret the raw status byte using the manual. DMPL profiles omit these queries.
+4. **Finish** saves the reviewed profile after a fresh port check. It leaves the active profile selection and queued jobs unchanged. If the port disappears or the observed USB identity changes, refresh and repeat the access check. Verify scale and direction with a pen before installing a blade.
+
+This workflow supports serial and USB-to-serial devices exposed as COM ports. Native USB printer queues and network destinations use their existing separate output paths.
 
 ## Plotter Control Centre in 9.0
 
@@ -747,7 +768,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

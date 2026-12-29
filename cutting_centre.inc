@@ -1,5 +1,15 @@
+void cutterConnections(QWidget *owner){
+    cutter::Connectivity centre(profiles,owner);
+    centre.save=[&](int index,cutter::Profile p){
+        auto next=profiles;
+        next.list[index]=p;
+        if(!next.save(profileFile)){warn("Could not save the cutter connection.");return false;}
+        profiles=next;displayProfile();return true;
+    };
+    centre.exec();
+}
 void connectionWizard(){
-    cutter::ConnectionWizard wizard(profiles.current(),this);
+    cutter::ConnectionWizard wizard(profiles.current(),this,profiles.list);
     if(wizard.exec()!=QDialog::Accepted||!wizard.passed)return;
     auto next=profiles;
     next.list[next.active]=wizard.draft;
@@ -176,9 +186,10 @@ void cuttingCentre(){
     options->addWidget(heading("SERIAL CONNECTION"));options->addWidget(device);
     auto *connectPort=new QPushButton("Connection wizard...");
     auto *edit=new QPushButton("Cutter profiles...");
+    auto *connections=new QPushButton("All cutter connections...");
     auto *diagnose=new QPushButton("Diagnostics...");
     auto *links=new QHBoxLayout;links->addWidget(connectPort);links->addWidget(diagnose);
-    options->addLayout(links);options->addWidget(edit);
+    options->addLayout(links);options->addWidget(edit);options->addWidget(connections);
     options->addWidget(heading("MATERIAL SETTINGS"));options->addWidget(settings);
     auto *presets=new QPushButton("Material presets...");
     auto *blade=new QPushButton("Blade offset calibration...");
@@ -317,7 +328,7 @@ void cuttingCentre(){
         tuning->addWidget(new QLabel(box==&speed?"VS speed":"FS force"));
         tuning->addWidget(box,1);
     }
-    options->insertLayout(6,tuning);resetTool();
+    options->insertLayout(7,tuning);resetTool();
     auto outputProfile=[&]{
         if(tool.currentIndex()==1)return penProfile();
         auto p=jobProfile();p.speed=speed.value();p.force=force.value();return p;
@@ -467,6 +478,7 @@ void cuttingCentre(){
         terminal.exec();
     });
     connect(diagnose,&QPushButton::clicked,&dialog,[&]{diagnostics();portState();refresh();});
+    connect(connections,&QPushButton::clicked,&dialog,[&]{cutterConnections(&dialog);portState();refresh();});
     connect(connectPort,&QPushButton::clicked,&dialog,[&]{connectionWizard();portState();refresh();});
     connect(edit,&QPushButton::clicked,&dialog,[&]{editProfiles();resetTool();portState();refresh();});
     connect(presets,&QPushButton::clicked,&dialog,[&]{materials();resetTool();refresh();});

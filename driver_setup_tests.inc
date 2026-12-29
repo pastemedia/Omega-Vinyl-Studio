@@ -81,3 +81,54 @@
         if(!route.startsWith(" ;:ECN A L0 U-")||route.contains(" D")||!route.endsWith("U0,0 "))return 988;
     clone.reject();
 }
+
+{
+    cutter::Profiles collection;
+    collection.list.clear();
+    auto add=[&](QString name,QString model,QString port,QString serial){
+        cutter::Profile p;p.name=name;p.maker="Liyu";p.model=model;p.port=port;
+        p.adapter=serial.isEmpty()?QString():"0403:6001:"+serial;
+        collection.list<<p;
+    };
+    add("Vinyl bench","SC631","COM3","A");
+    add("Roll station","SC801","COM6","B");
+    add("Lettering","SC631","COM8","C");
+    add("Sticker bench","SC631","COM9","D");
+    add("Pen plotter","SC631","COM11","");
+    collection.list[2].baud=19200;collection.list[2].flow=1;collection.list[2].timeout=22;
+    collection.list[3].dmpl=true;
+    cutter::SerialInventory ports;
+    for(auto pair:QList<QPair<QString,QString>>{{"COM12","A"},{"COM6","B"},{"COM8","X"},{"COM9","D"},{"COM10","D"},{"COM11",""}}){
+        ports[pair.first]={pair.second.isEmpty()?QString():"0403:6001:"+pair.second,
+            "Simulated USB serial bridge    /    "+pair.first+"\nVID 0403    PID 6001    /    S/N "+pair.second};
+    }
+    cutter::Connectivity centre(collection,nullptr);
+    centre.timer.stop();centre.refresh(ports);
+    if(centre.table.item(0,3)->text()!="COM12"||centre.table.item(1,4)->text()!="Matched"||
+       centre.table.item(2,4)->text()!="Wrong adapter"||centre.table.item(3,4)->text()!="Ambiguous"||
+       centre.table.item(4,4)->text()!="Unbound"||centre.fleet.current().port!="COM3")return 1025;
+    centre.show();app.processEvents();
+    if(app.arguments().contains("--capture"))centre.grab().save("connections91.png");
+    auto p=collection.current();
+    cutter::ConnectionWizard wizard(p,nullptr,collection.list);
+    wizard.show();app.processEvents();
+    if(wizard.templates.count()!=3)return 1026;
+    wizard.templates.setCurrentIndex(1);wizard.templates.activated(1);
+    wizard.port.clear();wizard.port.addItem("COM12",ports["COM12"].description);
+    wizard.port.setItemData(0,p.adapter,Qt::UserRole+1);wizard.selectPort(p.port);
+    if(wizard.baud.currentText()!="19200"||wizard.flow.currentIndex()!=1||wizard.timeout.value()!=22||
+       !wizard.guidance.text().contains("RTS/CTS")||!wizard.validateCurrentPage()||wizard.draft.port!="COM12"||
+       wizard.draft.adapter!=p.adapter||wizard.draft.name!=p.name||!wizard.stillPresent(ports))return 1027;
+    if(app.arguments().contains("--capture")){app.processEvents();wizard.grab().save("wizard91.png");}
+    ports["COM13"]=ports.value("COM12");
+    if(wizard.stillPresent(ports)||!cutter::matchPort(p,ports).blocked)return 1028;
+    ports.remove("COM13");ports.remove("COM12");centre.refresh(ports);
+    if(wizard.stillPresent(ports)||centre.table.item(0,4)->text()!="Missing"||
+        centre.detected.currentIndex()!=-1||centre.description.text().contains("COM12"))return 1029;
+    cutter::ConnectionWizard unbound(collection.list.last(),nullptr);
+    unbound.port.clear();unbound.port.addItem("COM11",ports["COM11"].description);
+    if(!unbound.validateCurrentPage()||!unbound.stillPresent(ports))return 1030;
+    ports["COM11"].description="Replacement USB serial bridge";
+    if(unbound.stillPresent(ports))return 1031;
+    wizard.reject();centre.reject();
+}
