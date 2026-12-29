@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.3
+# Omega Vinyl Studio 7.4
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,14 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Print & Cut Registration Studio in 7.4
+
+Open **Cutting → Print & Cut Registration Studio** with **Ctrl+Alt+R**. Choose the cross arm length (2–4 mm) and line width (0.20–0.80 mm) before exporting. Print at 100%. Use **Optical sight and cutter setup** for manual XY readouts. Apply any sight offset once and turn off duplicate onboard correction. Automatic sensor scanning and proprietary mark formats are unsupported.
+
+- Select **Cut sheet** to match the printed page, then enable **Use measured marks**. Enter all three points for an affine fit or all five for a four-corner fit with independent check E. The three-point fit has no independent check.
+- Compare the dashed blue original with the pink corrected cut. Review the top and left edge scales, clockwise rotation, skew (positive for an acute angle at A) and centre movement. E shows measured minus predicted position in machine coordinates. Its error must be within tolerance.
+- Verify readings against the loaded sheet before each measured preview. Drafts stay separate by page until you change the layout or close the dialog. Reset clears the current page. Always remeasure after reloading. Proof with a pen before fitting the blade.
 
 ## Professional Cut Spooler in 7.3
 
@@ -244,7 +252,7 @@ Open **Cutting → Plotter Control Panel** with an HP-GL profile. Check absolute
 2. Choose **Four corners + check cross E** before exporting. Enter a total quantity to split copies across sheets or use **Fill sheet** for one full page. Print the PDF at 100%. Page numbers, registration crosses and bleed stay out of the cut paths.
 3. Select the matching **Cut sheet** and enable **Use measured marks**. Set the machine origin at the sheet’s bottom left. Measure A (dotted upper left), B (upper right), C (lower left) and D (lower right) in mm, X right and Y up. Drag rings for rough placement and enter precise coordinates from the machine.
 4. Measure E at the top centre independently. Omega fits a projective transform to A–D and blocks preview when the predicted E misses the measured E by more than the tolerance (default 0.50 mm). This checks one location. Local paper stretch and blade tracking still require a pen proof.
-5. Preview and send one sheet at a time. Changing layout or sheet resets readings. Remeasure after loading each sheet, including partial final pages. Leave four-corner mode off for older three-cross prints.
+5. Preview and send one sheet at a time. Changing layout resets readings. Switching sheets clears confirmation. Remeasure after loading each sheet, including partial final pages. Leave four-corner mode off for older three-cross prints.
 
 ## Plotter compatibility and diagnostics in 5.2
 
@@ -561,7 +569,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

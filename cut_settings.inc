@@ -187,6 +187,7 @@ void manualPlotter(){
 }
 void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
+    menu->addAction("Print && Cut Registration Studio...",this,[this]{printCut();},QKeySequence("Ctrl+Alt+R"));
     menu->addAction("Cut && Plot...",this,[this]{cutPlot();},QKeySequence("Ctrl+Alt+X"));
     menu->addAction("Production workspace...",this,[this]{productionWorkspace();},QKeySequence("Ctrl+Alt+W"));
     menu->addAction("Cutting Console...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));

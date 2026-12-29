@@ -782,7 +782,9 @@ struct Studio:QMainWindow {
                 return;
             }
             auto result=prepareArt({{contours,Qt::black}},QString(),paper.height(),true,paper.width());
-            showJob(result,false,"Sticker contours",paper.height(),"contours.plt",paper.width());
+            const int number=dialog.sheet.pageIndex+1;
+            showJob(result,false,QString("Sticker contours / Sheet %1 of %2").arg(number).arg(dialog.sheet.pages),
+                    paper.height(),QString("contours-sheet-%1.plt").arg(number),paper.width());
         };
         dialog.exec();
     }
@@ -944,7 +946,7 @@ struct Studio:QMainWindow {
         if(calibration)layout.addWidget(new QLabel(QString("Uncorrected 100 × %1 mm reference. Use a pen and measure centre to centre.").arg(jobHeight-20)));
         else if(test&&printWidth>0)layout.addWidget(new QLabel("Single grid cell. Keep the lower-left origin fixed. Check this position is unused."));
         else if(test)layout.addWidget(new QLabel("One test at 5 mm from lower left. Artwork, copies, mirror and weed border are excluded."));
-        if(printWidth>0&&!calibration&&chosen=="Sticker contours")layout.addWidget(new QLabel(QString("Contours only   /   %1 x %2 mm sheet   /   Origin at bottom left of paper").arg(printWidth).arg(jobHeight)));
+        if(printWidth>0&&!calibration&&chosen.startsWith("Sticker contours"))layout.addWidget(new QLabel(QString("Contours only   /   %1 x %2 mm sheet   /   Origin at bottom left of paper").arg(printWidth).arg(jobHeight)));
         double width=printWidth>0?printWidth:widthMM.value();
         if(!test){
             double area=width*jobHeight,used=result.property("footprint").toNumber();
@@ -1146,7 +1148,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 7.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 7.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1268,7 +1270,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   7.3");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   7.4");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

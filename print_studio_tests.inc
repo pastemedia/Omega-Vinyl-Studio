@@ -76,7 +76,12 @@
         wizard->next();
         auto boxes=wizard->currentPage()->findChildren<QDoubleSpinBox*>();
         if(boxes.size()!=6){wizard->reject();return;}
-        for(int i=0;i<6;i+=2)boxes[i]->setValue(boxes[i]->value()+1);
+        const auto marks=sticker::nominal(setup.sheet);
+        for(int i=0;i<3;++i){
+            if(boxes[2*i]->value()>=0||boxes[2*i+1]->value()>=0){wizard->reject();return;}
+            boxes[2*i]->setValue(marks[i].x()+1);
+            boxes[2*i+1]->setValue(marks[i].y());
+        }
         wizard->next();
         auto *confirm=wizard->currentPage()->findChild<QCheckBox*>();
         if(!confirm||!confirm->isEnabled()){wizard->reject();return;}
@@ -84,7 +89,7 @@
         wizard->accept();
     });
     setup.calibrate();
-    if(!verified||!setup.manual.isChecked()||qAbs(setup.correction.transform.dx()-1)>.001)return 447;
+    if(!verified||!setup.preview.isEnabled()||!setup.manual.isChecked()||qAbs(setup.correction.transform.dx()-1)>.001)return 447;
     auto plan=window.prepareArt({{setup.correction.transform.map(setup.sheet.contour),Qt::black}},"",297,true,210);
     if(plan.isError()||plan.property("open").toInt()||plan.property("paths").toVariant().toList().size()!=10)return 448;
 }

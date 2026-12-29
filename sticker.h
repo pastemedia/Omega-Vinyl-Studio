@@ -74,7 +74,7 @@ struct Options {
     double width=50,gap=4,offset=2,inset=10;
     int copies=1; // zero fills the sheet
     bool rectangle=false,holes=false,four=false;
-    double tolerance=.5,bleed=0;
+    double tolerance=.5,bleed=0,arm=3,stroke=.35;
 };
 using Marks=QVector<QPointF>;
 struct Sheet {
@@ -106,6 +106,9 @@ inline Sheet arrange(const Source &src,const Options &o){
     s.settings=o;
     if(!src.error.isEmpty()){s.error=src.error;return s;}
     double w=o.paper.width(),h=o.paper.height(),m=o.inset;
+    if(!(o.arm>=2&&o.arm<=4&&o.stroke>=.2&&o.stroke<=.8)){
+        s.error="Check registration cross size and line width.";return s;
+    }
     s.marks={QPointF(m,m),QPointF(w-m,m),QPointF(m,h-m)};
     if(o.four)s.marks<<QPointF(w-m,h-m)<<QPointF(w/2,m);
     if(o.bleed<0||(o.bleed>0&&(src.art.isEmpty()||!src.image.isNull()||!src.records.isEmpty()))){
@@ -174,8 +177,8 @@ inline Sheet recordPage(const Source &src,Options o,int page){
 inline QPainterPath crosses(const Sheet &s){
     QPainterPath marks;
     for(auto p:s.marks){
-        marks.moveTo(p-QPointF(3,0));marks.lineTo(p+QPointF(3,0));
-        marks.moveTo(p-QPointF(0,3));marks.lineTo(p+QPointF(0,3));
+        marks.moveTo(p-QPointF(s.settings.arm,0));marks.lineTo(p+QPointF(s.settings.arm,0));
+        marks.moveTo(p-QPointF(0,s.settings.arm));marks.lineTo(p+QPointF(0,s.settings.arm));
     }
     // A small dot distinguishes the first (top-left) mark on the print.
     marks.addEllipse(s.marks[0]+QPointF(2.5,2.5),.6,.6);
@@ -206,7 +209,7 @@ inline void printLayer(QPainter &p,const Source &source,const Sheet &sheet){
         paintSource(p,source.records.isEmpty()?source:source.records.at(record++));
         p.restore();
     }
-    p.setPen(QPen(Qt::black,.35));p.setBrush(Qt::NoBrush);p.drawPath(crosses(sheet));
+    p.setPen(QPen(Qt::black,sheet.settings.stroke));p.setBrush(Qt::NoBrush);p.drawPath(crosses(sheet));
     if(sheet.pages>1){
         QFont font=p.font();font.setPixelSize(3);p.setFont(font);
         p.drawText(QPointF(sheet.settings.paper.width()/2-6,sheet.marks[2].y()),
@@ -247,7 +250,8 @@ inline Marks nominal(const Sheet &s){
 struct Alignment {
     QTransform transform;
     QString error;
-    double sx=1,sy=1,angle=0,residual=0;
+    double sx=1,sy=1,angle=0,residual=0,skew=0;
+    QPointF checkDelta;
 };
 inline Alignment align(const Sheet &s,Marks measured){
     Alignment a;
@@ -255,7 +259,7 @@ inline Alignment align(const Sheet &s,Marks measured){
     if(!s.error.isEmpty()||measured.size()!=s.marks.size()||measured.size()!=(s.settings.four?5:3)){
         a.error="Incomplete registration.";return a;
     }
-    if(s.settings.four)for(int i=0;i<5;i++)if(measured[i].x()<0||measured[i].y()<0){
+    for(int i=0;i<measured.size();i++)if(measured[i].x()<0||measured[i].y()<0){
         a.error=i==4?"Measure check cross E independently to verify alignment.":
                 QString("Enter both coordinates for corner %1 on this sheet.").arg(QString("ABCD").mid(i,1));
         return a;
@@ -274,6 +278,7 @@ inline Alignment align(const Sheet &s,Marks measured){
        qAbs(QPointF::dotProduct(x,y))>.06||qAbs(a.angle)>15){
         a.error="Check mark order, orientation and scale. Reload the sheet squarely.";return a;
     }
+    a.skew=std::atan2(QPointF::dotProduct(x,y),x.x()*y.y()-x.y()*y.x())*180/std::acos(-1.);
     auto origin=measured[0]-s.marks[0].x()*x-s.marks[0].y()*y;
     a.transform=QTransform(x.x(),x.y(),y.x(),y.y(),origin.x(),origin.y());
     if(s.settings.four){
@@ -289,7 +294,9 @@ inline Alignment align(const Sheet &s,Marks measured){
         if(!QTransform::quadToQuad(quad(s.marks),quad(measured),a.transform)){
             a.error="Cannot fit the measured corners.";return a;
         }
-        a.residual=QLineF(a.transform.map(s.marks[4]),measured[4]).length();
+        a.checkDelta=measured[4]-a.transform.map(s.marks[4]);
+        a.checkDelta.setY(-a.checkDelta.y());
+        a.residual=std::hypot(a.checkDelta.x(),a.checkDelta.y());
         if(!std::isfinite(a.residual)||!(a.residual<=s.settings.tolerance+1e-8)){
             a.error=QString("E error %1 mm exceeds %2 mm. Recheck all five marks.")
                 .arg(a.residual,0,'f',3).arg(s.settings.tolerance);return a;

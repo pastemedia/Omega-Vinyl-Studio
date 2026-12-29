@@ -1,4 +1,5 @@
 # Keyboard shortcuts
+Ctrl+Alt+R opens Print & Cut Registration Studio from the Cutting menu.
 F11 toggles full screen in the Plotter Control Panel, cutting setup and serial transfer windows.
 
 In the HP-GL panel, Alt + arrows stage jogs. Alt + 1, 2, 3 or 4 selects 0.1, 1, 10 or 100 mm. Alt + Home stages machine zero, Alt + End stages local work zero, Alt + Backspace clears the target and Alt + L stages tool lift. These shortcuts never send a command.
