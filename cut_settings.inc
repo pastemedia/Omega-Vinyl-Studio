@@ -162,6 +162,7 @@ void manualPlotter(){
 }
 void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
+    menu->addAction("Cut && Plot...",this,[this]{cutPlot();},QKeySequence("Ctrl+Alt+X"));
     menu->addAction("Production workspace...",this,[this]{productionWorkspace();},QKeySequence("Ctrl+Alt+W"));
     menu->addAction("Cutting Console...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
     menu->addAction("Weeding Studio...",this,[this]{weedingStudio();});

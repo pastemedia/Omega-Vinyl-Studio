@@ -1,0 +1,63 @@
+{
+    QPainterPath stroke;stroke.moveTo(3,2);stroke.lineTo(23,2);stroke.lineTo(23,12);
+    material::Art source{{stroke,Qt::red,true}};
+    cutplot::Grid g;g.sheet={200,100};g.origin={10,5};g.rows=2;g.columns=3;g.dx=8;g.dy=4;
+    auto art=g.place(source);
+    if(art.size()!=6||material::bounds(art)!=QRectF(10,71,76,24)||!art.last().stroke)return 740;
+    g.reverse=true;
+    if(g.place(source).first().path.currentPosition()!=QPointF(10,85))return 741;
+    g.mirror=true;
+    if(g.place(source).first().path.currentPosition()!=QPointF(30,85))return 742;
+    g.turns=1;
+    if(material::bounds(g.place(source))!=QRectF(10,51,46,44))return 743;
+    g.border=1;g.clearance=.75;
+    try{g.place(source);return 746;}catch(const QString &){}
+    g.border=0;g.rows=500;
+    try{g.place(source);return 744;}catch(const QString &){}
+    Studio shop;shop.widthMM.setValue(420);shop.heightMM.setValue(260);shop.copies.setValue(1);
+    shop.gap.setValue(12);shop.weed.setChecked(true);shop.lines->setChecked(true);
+    QPainterPath frame;frame.addRoundedRect(0,0,113,58,9,9);frame.addRoundedRect(3,3,107,52,6,6);
+    QFont font("DejaVu Sans");font.setPixelSize(17);font.setBold(true);
+    QPainterPath text;text.addText(0,0,font,"SUMMIT");text.translate(QPointF(56.5,37)-text.boundingRect().center());
+    frame.addPath(text);
+    QPainterPath peak;peak.moveTo(37,23);peak.lineTo(50,10);peak.lineTo(55,15);peak.lineTo(63,8);peak.lineTo(76,23);peak.closeSubpath();
+    shop.add(frame,"Badge",QColor("#155263"),true);
+    shop.add(peak,"Mountain",QColor("#e48228"),false);
+    shop.commit();auto state=shop.state();bool ok=false;
+    QTimer::singleShot(100,&shop,[&]{
+        auto *d=qobject_cast<QDialog*>(app.activeModalWidget());if(!d)return;
+        auto *map=static_cast<cutplot::Sheet*>(d->findChild<QWidget*>("plotMap"));
+        auto *ready=d->findChild<QPushButton*>("plotReview");
+        auto *scope=d->findChild<QCheckBox*>("plotSelected");
+        auto *layer=d->findChild<QComboBox*>("plotLayer");
+        auto *tool=d->findChild<QComboBox*>("plotTool");
+        auto *cols=d->findChild<QSpinBox*>("plotCols");
+        ok=ready->isEnabled()&&scope->isChecked()&&layer->count()==2;
+        scope->setChecked(false);
+        cols->setValue(3);d->findChild<QSpinBox*>("plotRows")->setValue(3);
+        map->moveTo({28,30});app.processEvents();
+        ok=ok&&ready->isEnabled()&&layer->count()==3&&map->grid.origin==QPointF(28,30)&&!map->weed.isEmpty();
+        if(app.arguments().contains("--capture"))d->grab().save("cutplot65.png");
+        auto start=map->mapping().map(map->footprint.center());
+        auto end=start+QPointF(5,-5);
+        QMouseEvent press(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QMouseEvent move(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+        QMouseEvent release(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+        app.sendEvent(map,&press);app.sendEvent(map,&move);app.sendEvent(map,&release);
+        ok=ok&&map->grid.origin.x()>28&&map->grid.origin.y()>30&&!map->dragging;
+        map->moveTo({28,30});
+        d->findChild<QPushButton*>("plotSpread")->click();
+        ok=ok&&map->grid.dx==12.5&&map->grid.dy==13&&ready->isEnabled();
+        auto box=map->footprint;
+        map->moveTo({419,20});ok=ok&&map->footprint==box;
+        layer->setCurrentIndex(layer->findData("#e48228"));
+        ok=ok&&map->footprint==box&&map->tool.boundingRect().width()<box.width();
+        tool->setCurrentIndex(1);
+        ok=ok&&ready->isEnabled()&&!map->tool.isEmpty()&&map->weed.isEmpty()&&!d->findChild<QDoubleSpinBox*>("plotBorder")->isEnabled();
+        cols->setValue(501);
+        ok=ok&&!ready->isEnabled()&&map->tool.isEmpty()&&!d->findChild<QPushButton*>("plotControls")->isEnabled();
+        d->reject();
+    });
+    shop.cutPlot();
+    if(!ok||shop.state()!=state)return 745;
+}

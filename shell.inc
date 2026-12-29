@@ -142,6 +142,7 @@ void installContext(){
     task(1,"Clean up",[this]{cleanupVectors();});
     task(2,"Separate colours",[this]{multiColour();});
     task(2,"Optimize",[this]{optimize();});
+    task(2,"Cut && Plot",[this]{cutPlot();});
     task(2,"Preview cut",[this]{preview();});
 }
 void switchWorkspace(int next,bool reset=false){
@@ -178,7 +179,7 @@ void saveWorkspaces(){
 }
 void installModes(QToolBar *bar){
     setDockOptions(AllowNestedDocks|AllowTabbedDocks|AnimatedDocks);
-    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   6.4");home->setToolTip("Welcome and recent projects");
+    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   6.5");home->setToolTip("Welcome and recent projects");
     bar->addWidget(home);connect(home,&QToolButton::clicked,this,[this]{welcome();});
     for(auto title:{"Design","Trace","Cut"}){
         int index=modes.size();auto *b=new QToolButton;
