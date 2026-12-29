@@ -19,7 +19,10 @@ jobs:
           mkdir files
           cd files
           cat > SHA256SUMS.txt <<'SUMS'
-$(sed 's/^/          /' /tmp/omega-1021/files/SHA256SUMS.txt)
+          8775c09b91709f64df63a36b0d3d9ccc6477505db8fdefec8c043690aa830922  OmegaVinylStudio-10.2.1-Win32-Portable.zip
+          1a430216dfb6fb0f96e4f42af17e6ca17002502f1ce2596573b63654d7e09280  OmegaVinylStudio-10.2.1-Win32-Setup.exe
+          39c9f22ca1559b00ad047813121c7484a552b5ed784330d66eba248a91f9e2b2  OmegaVinylStudio-10.2.1-x64-Portable.zip
+          9dc4db5f5b9b9fad5f619551d126c8120af1218190a6f363f232ccf5b561eab3  OmegaVinylStudio-10.2.1-x64-Setup.exe
           SUMS
           gh api repos/$GH_REPO/actions/artifacts/18172316787/zip > ../OmegaVinylStudio-Setup-Win32.zip
           echo 'e6976e1959784d27aa190b7eaf64f55f6e6993b50bfb81ab3a2388f4a68669c5  ../OmegaVinylStudio-Setup-Win32.zip' | sha256sum -c -
