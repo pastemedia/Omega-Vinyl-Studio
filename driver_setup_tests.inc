@@ -16,6 +16,21 @@
     finder.ports.setCurrentText("COM7");finder.refresh(first);
     if(finder.choose.isEnabled())return 1705;
 
+    finder.refresh(attached);finder.ports.setCurrentText("COM7");finder.refresh(attached,true);
+    if(finder.choose.isEnabled()||finder.ports.currentIndex()!=-1||!finder.inventory.toPlainText().startsWith("No changes"))return 1712;
+    auto failed=attached;failed.error="Scan failed";finder.refresh(failed,true);finder.refresh(attached);
+    if(!finder.inventory.toPlainText().contains("Set a new baseline"))return 1713;
+    cutter::ConnectionWizard ports(cutter::Profile{},nullptr);
+    ports.refreshPorts(attached.ports);ports.port.setCurrentText("COM7");ports.bindAdapter.setChecked(true);
+    ports.refreshPorts(attached.ports);
+    if(!ports.bindAdapter.isChecked()||ports.port.currentText()!="COM7")return 1714;
+    ports.refreshPorts(replaced.ports);
+    if(ports.port.currentIndex()!=-1||ports.validateCurrentPage())return 1715;
+    ports.port.setCurrentText("COM7");ports.bindAdapter.setChecked(true);
+    auto ambiguous=replaced.ports;ambiguous["COM8"]=ambiguous.value("COM7");
+    ports.refreshPorts(ambiguous);
+    if(ports.port.currentIndex()!=-1||ports.validateCurrentPage())return 1716;
+
     cutter::Profiles fleet;
     for(QString brand:{"Bravo","MyCut"}){
         cutter::GuidedSetup setup(js,fleet,nullptr,brand);
@@ -32,8 +47,20 @@
         if(setup.currentId()!=1||!setup.check.passed||setup.draft.allowTap||setup.draft.force||
            setup.draft.speed||!setup.draft.adapter.isEmpty()||!setup.draft.port.isEmpty())return 1709;
         setup.confirm.click();if(!setup.validateCurrentPage())return 1710;
+        auto json=setup.draft.json();json.remove("maxWidth");
+        if(cutter::Profile::fromJson(json).valid())return 1717;
+        json["maxWidth"]=1219.21;json["maker"]=brand.toLower();
+        if(cutter::Profile::fromJson(json).valid())return 1718;
+        json["maxWidth"]=1219.2;
+        if(!cutter::Profile::fromJson(json).valid())return 1719;
         fleet.list<<setup.draft;setup.reject();
     }
+    auto local=fleet;local.active=1;
+    auto &original=local.list[1];original.port="COM7";original.station="Test";original.adapter="Bridge";original.allowTap=true;
+    cutter::Editor editor(local,nullptr);editor.copy.click();
+    const auto duplicate=editor.draft.current();
+    if(!duplicate.adapter.isEmpty()||!duplicate.port.isEmpty()||!duplicate.station.isEmpty()||duplicate.allowTap||
+       duplicate.driver.maxWidth!=1190||editor.draft.list[1].adapter!="Bridge"||!editor.draft.list[1].allowTap)return 1720;
     QTemporaryDir temp;
     cutter::Profiles loaded;
     auto path=temp.filePath("fleet.json");

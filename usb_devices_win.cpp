@@ -4,6 +4,10 @@
 #include <setupapi.h>
 
 namespace cutter {
+bool usbDeviceChange(void *message){
+    return message&&static_cast<const MSG*>(message)->message==WM_DEVICECHANGE;
+}
+
 QMap<QString,QString> presentUsbDevices(QString &error){
     QMap<QString,QString> result;
     HDEVINFO devices=SetupDiGetClassDevsW(nullptr,L"USB",nullptr,DIGCF_ALLCLASSES|DIGCF_PRESENT);
@@ -20,7 +24,10 @@ QMap<QString,QString> presentUsbDevices(QString &error){
             break;
         }
         wchar_t id[512]={};
-        if(!SetupDiGetDeviceInstanceIdW(devices,&device,id,512,nullptr))continue;
+        if(!SetupDiGetDeviceInstanceIdW(devices,&device,id,512,nullptr)){
+            error=QString("USB scan incomplete (Windows error %1).").arg(GetLastError());
+            continue;
+        }
         const auto key=QString::fromWCharArray(id);
         if(!key.startsWith("USB\\VID_",Qt::CaseInsensitive))continue;
         auto property=[&](DWORD field){

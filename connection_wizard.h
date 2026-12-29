@@ -207,18 +207,32 @@ struct ConnectionWizard:QWizard {
             details.setText(details.text()+"\nSaved adapter moved from "+draft.port+" to "+port.currentText()+". Verify the cutter before testing.");
     }
     bool scanned=false;
-    void scan(){
+    void scan(){refreshPorts(serialInventory());}
+    void refreshPorts(const SerialInventory &found){
         QSet<QString> before;
         for(int i=0;i<port.count();++i)before.insert(port.itemText(i));
         QStringList added;
-        QString previous=port.currentText().isEmpty()?draft.port:port.currentText();
+        const QString previous=scanned?port.currentText():draft.port;
+        const SerialPortEntry prior{port.currentData(Qt::UserRole+1).toString(),port.currentData().toString()};
+        const bool changed=scanned&&!previous.isEmpty()&&draft.adapter.isEmpty()&&
+            (!found.contains(previous)||!(found.value(previous)==prior));
+        const bool requested=scanned&&draft.adapter.isEmpty()&&bindAdapter.isChecked();
+        QSignalBlocker guard(port);
         port.clear();
-        const auto found=serialInventory();
         for(auto it=found.cbegin();it!=found.cend();++it){
             if(!before.contains(it.key()))added<<it.key();
             port.addItem(it.key(),it->description);port.setItemData(port.count()-1,it->identity,Qt::UserRole+1);
         }
-        selectPort(previous);
+        selectPort(changed?QString():previous);
+        if(changed){
+            details.setText("The selected port disappeared or changed. Verify the cutter and select a port again.");
+        }else if(requested){
+            if(bindAdapter.isEnabled())bindAdapter.setChecked(true);
+            else{
+                port.setCurrentIndex(-1);updateAdapter();
+                details.setText("USB identity no longer unique. Check the adapters and select again.");
+            }
+        }
         if(scanned&&!added.isEmpty())details.setText(details.text()+"\nNew since refresh    /    "+added.join(", ")+"    Verify before selecting.");
         scanned=true;
     }

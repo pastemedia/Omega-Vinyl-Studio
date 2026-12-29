@@ -11,11 +11,17 @@ namespace cutter {
 inline QStringList flows(){return {"None","RTS/CTS","XON/XOFF"};}
 inline QStringList rates(){return {"1200","2400","4800","9600","19200","38400","57600","115200"};}
 
-inline QMap<QString,QString> artCutModels(){
-    return {{"Bravo","BX Series (4 ft)"},{"MyCut","MC Series (4 ft)"}};
+inline const QMap<QString,QString> &artCutModels(){
+    static const QMap<QString,QString> models{{"Bravo","BX Series (4 ft)"},{"MyCut","MC Series (4 ft)"}};
+    return models;
 }
 inline bool artCutTemplate(const QString &maker,const QString &model){
-    return !model.isEmpty()&&artCutModels().value(maker)==model;
+    if(maker.isEmpty()||model.isEmpty())return false;
+    const auto &models=artCutModels();
+    for(auto it=models.cbegin();it!=models.cend();++it)
+        if(maker.trimmed().compare(it.key(),Qt::CaseInsensitive)==0)
+            return model.trimmed().compare(it.value(),Qt::CaseInsensitive)==0;
+    return false;
 }
 inline bool artCutWidth(double width){return width>0&&width<=1219.2;}
 
@@ -82,6 +88,7 @@ struct Profile {
     }
     QString filter() const{return dmpl?"DMPL (*.dmpl)":"Plotter (*.plt)";}
     bool valid() const{
+        if(!artCutWidth(driver.maxWidth)&&artCutTemplate(maker,model))return false;
         return (pivotStep==0||pivotStep==10||pivotStep==5||pivotStep==3)&&delayMs>=0&&delayMs<=1000&&model.size()<=60&&maker.size()<=60&&adapter.size()<=256&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
@@ -457,7 +464,7 @@ struct Editor:QDialog {
             capture();draft.active=index;refresh();
         });
         connect(&copy,&QPushButton::clicked,[this]{
-            capture();auto p=draft.current();p.name=p.name.left(52)+" copy";p.port.clear();
+            capture();auto p=portableProfile(draft.current());p.name=p.name.left(52)+" copy";
             draft.list<<p;draft.active=draft.list.size()-1;refresh();name.setFocus();name.selectAll();
         });
         connect(&remove,&QPushButton::clicked,[this]{
@@ -506,6 +513,12 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool r
             help="Check the USB serial driver, cable and 8N1 settings.";break;
         }
         return "Cannot open "+port+": "+device.errorString()+"\n"+help;
+    }
+    // Windows can reassign a port between enumeration and open. Check again
+    // while holding the handle, before the caller can send any commands.
+    if(!p.adapter.isEmpty()&&!matchesAdapter(p,connectedAdapter(port))){
+        device.close();
+        return "USB identity changed during open. Check the adapter and reconnect.";
     }
     if(device.baudRate()!=p.baud||device.dataBits()!=QSerialPort::Data8||
        device.stopBits()!=QSerialPort::OneStop||device.parity()!=QSerialPort::NoParity||

@@ -3,6 +3,7 @@
 
 namespace cutter {
 #ifdef Q_OS_WIN
+bool usbDeviceChange(void *message);
 QMap<QString,QString> presentUsbDevices(QString &error);
 #endif
 
@@ -42,13 +43,28 @@ struct UsbFinder:QDialog {
     QComboBox ports;
     QPushButton choose{"Use selected port"};
     QTimer timer;
-    void refresh(const UsbSnapshot &next){
+#ifdef Q_OS_WIN
+    // Windows 7 broadcasts WM_DEVICECHANGE to top-level windows. Coalesce
+    // bursts while the driver loads and retain a slow fallback for missed events.
+    QTimer settle;
+    bool nativeEvent(const QByteArray &type,void *message,long *result)override{
+        if(isVisible()&&usbDeviceChange(message))settle.start(350);
+        return QDialog::nativeEvent(type,message,result);
+    }
+#endif
+    bool initialized=false;
+    void refresh(const UsbSnapshot &next,bool reset=false){
+        if(!reset&&initialized&&next.ports==current.ports&&next.devices==current.devices&&next.error==current.error)return;
+        initialized=true;
+        if(reset)baseline=next;
         const auto selected=ports.currentText();
-        bool retain=next.ports.contains(selected)&&current.ports.value(selected)==next.ports.value(selected);
+        bool retain=!reset&&next.ports.contains(selected)&&current.ports.value(selected)==next.ports.value(selected);
+        const bool rebuild=next.ports.keys()!=current.ports.keys();
         current=next;
         QStringList lines=next.changes(baseline);
-        if(lines.isEmpty())lines<<"No changes since the baseline.";
         if(!next.error.isEmpty())lines<<next.error;
+        else if(!baseline.error.isEmpty())lines<<"Initial USB scan failed. Set a new baseline.";
+        if(lines.isEmpty())lines<<"No changes since the baseline.";
         lines<<"\nSERIAL PORTS";
         if(next.ports.isEmpty())lines<<"No serial ports. Check Device Manager and the USB driver.";
         for(auto it=next.ports.cbegin();it!=next.ports.cend();++it)lines<<it.key()+"    "+it->description;
@@ -56,18 +72,13 @@ struct UsbFinder:QDialog {
         lines<<"\nPRESENT USB DEVICES    /    Includes unrelated hardware";
         lines<<next.devices.values();
 #endif
-        auto text=lines.join("\n");
-        if(inventory.toPlainText()!=text)inventory.setPlainText(text);
-        if(ports.count()!=next.ports.size()||portsList()!=next.ports.keys()){
+        inventory.setPlainText(lines.join("\n"));
+        QSignalBlocker guard(ports);
+        if(rebuild){
             ports.clear();ports.addItems(next.ports.keys());
         }
         ports.setCurrentIndex(retain?ports.findText(selected):-1);
         choose.setEnabled(retain);
-    }
-    QStringList portsList()const{
-        QStringList names;
-        for(int i=0;i<ports.count();++i)names<<ports.itemText(i);
-        return names;
     }
     UsbFinder(QWidget *owner,bool selecting):QDialog(owner){
         setWindowTitle("Detect USB cutter");resize(690,490);
@@ -88,10 +99,18 @@ struct UsbFinder:QDialog {
             refresh(UsbSnapshot::read());
             if(ports.currentIndex()>=0)accept();
         });
-        auto resetScan=[this]{baseline=UsbSnapshot::read();refresh(baseline);};
+        auto resetScan=[this]{refresh(UsbSnapshot::read(),true);};
         connect(reset,&QPushButton::clicked,this,resetScan);
-        connect(&timer,&QTimer::timeout,this,[this]{refresh(UsbSnapshot::read());});
-        resetScan();timer.start(1800);
+        auto scan=[this]{if(isVisible()&&!isMinimized())refresh(UsbSnapshot::read());};
+        connect(&timer,&QTimer::timeout,this,scan);
+        resetScan();
+#ifdef Q_OS_WIN
+        settle.setSingleShot(true);
+        connect(&settle,&QTimer::timeout,this,scan);
+        timer.start(10000);
+#else
+        timer.start(1800);
+#endif
     }
 };
 }

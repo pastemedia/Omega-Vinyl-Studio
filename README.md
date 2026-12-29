@@ -8,11 +8,15 @@ The default driver checks output bounds and rejects stationary cutting strokes. 
 
 ## USB detection and 4-foot ArtCut profiles (development build)
 
-1. Close ArtCut, finish pending jobs and leave the machine idle. Open **Cutting → USB and ArtCut setup → Detect USB devices**. With the cutter disconnected, choose **Set baseline now**, then plug in one machine. The list refreshes automatically. Scanning opens no serial port and sends no commands.
+1. Close ArtCut, finish pending jobs and leave the machine idle. Open **Cutting → USB and ArtCut setup → Detect USB devices**. With the cutter disconnected, choose **Set baseline now**, then plug in one machine. Windows device-change notifications refresh the list automatically, with a backup scan every ten seconds while the dialog is visible. Resetting the baseline clears the selected port. Scanning opens no serial port and sends no commands.
 2. Match the new port in Windows Device Manager. Windows also lists present USB hardware here, including unrelated devices. A bridge ID identifies the adapter only. If a USB device appears without a COM port, check the manufacturer's driver and Devices and Printers. Use **Windows printer / RAW** only for a confirmed compatible queue. Proprietary USB protocols are unsupported.
 3. For a confirmed 8N1 serial connection, select **New Bravo BX Series (4 ft)** or **New MyCut MC Series (4 ft)** in the same submenu. Copy the corresponding ArtCut Cut/Plot settings manually. Verify HP-GL or experimental DMPL mode 2, units per mm, baud, flow control, axis mapping and pacing against the controller. Stop if the required settings are unavailable. Four feet is 1219.2 mm nominal. Measure usable X from the origin, allowing for roller and clamp margins.
 4. Review the ten generated patterns, confirm settings and save. This activates a separate named profile. In **Connection wizard → Detect USB**, explicitly select the verified COM port. Use a unique USB binding where available. With the tool removed, check port access and finish. Opening a port may toggle control lines. Repeat for the other cutter. Switch profiles in **Plotter Driver Manager** and check the destination before each job.
 5. Use **Setup review → Preview with pen** before testing on scrap. Speed and pressure start at device settings. Blade offset, overcut and optional supported commands are editable in **Cutter profiles**. Neither family has been hardware-qualified.
+
+**Changing machines.** Duplicating a profile clears the port, USB binding, station and tool-tap permission. Verify the connection again. A COM number can be reused by another device. A bound profile checks the unique adapter identity before and immediately after opening the port. Two bridges with identical descriptors and no serial number may be indistinguishable. Connect one cutter at a time in that case.
+
+**Restoring settings.** The named four-foot templates require a usable width greater than zero and no more than 1219.2 mm, including restored profiles and queued jobs. If a backup fails validation, keep the original and recreate the affected profile from measured settings.
 
 ## Production readiness
 
