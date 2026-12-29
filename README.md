@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.8
+# Omega Vinyl Studio 9.9
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,25 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter maintenance and accuracy in 9.9
+
+Open **Studio → Cutting Manager → Maintenance** with **Ctrl+Alt+J** and the Maintenance button. Choose a saved cutter. Give each physical machine a distinct, stable queue name. The dashboard highlights due cutters and lists them on hover. Reminders are advisory and never trigger a transfer.
+
+![Maintenance plan and cutter history with sample entries](docs/maintenance99.png)
+
+- **Save plan** tracks one blade ID per cutter. Match the ID exactly in **Record usage**. Set blade and strip limits in metres using your own inspection history or supplier guidance. Zero disables a reminder. The day interval starts when you first save the plan or last recorded service.
+- **Record work** after replacing the tracked blade, replacing the strip or completing service. Each action resets its own interval. Switching blade IDs recalls the replacement history for that ID. An inspection note leaves all counters unchanged. The history shows the latest 100 entries for the cutter.
+- **Inspect wear** on the machine. Strip distance sums logged blade travel for every blade on that cutter. The figures use planned or manually entered distances. Missing blade entries and transfers without recorded material usage contribute no distance. Existing logs count until you record a replacement. Late edits apply to the original transfer order.
+
+### Check accuracy with a pen
+
+![Pen accuracy check with illustrative measurements](docs/accuracy99.png)
+
+1. Fit a pen, set suitable pressure on the plotter and load at least 95 × 35 mm of usable paper. Set the origin and verify travel clearance. Choose **Pen accuracy check → Queue pen test**. Review and confirm the queued job separately.
+2. The pattern contains three 25 mm squares with 5 mm gaps. It uses the cutter resolution and axis mapping, omitting software scaling, blade offset, overcut and speed or force commands. The original profile stays unchanged.
+3. Reopen the check for the same cutter. Enter horizontal and vertical measurements between line centres for each square, from left to right. Set your own tolerance. The initial 0.20 mm is an example.
+4. **Save readings** records the measurements and verdict. A pass requires the largest absolute size error and the largest same-axis difference between squares to be within tolerance. After the first saved run, the largest shift from the previous six readings on this cutter must also meet the limit. Repeat the plot on fresh paper under the same conditions to compare runs. No calibration is applied automatically.
 
 ## Cutting production manager in 9.8
 
@@ -884,7 +903,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

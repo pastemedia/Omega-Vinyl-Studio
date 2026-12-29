@@ -1,6 +1,7 @@
 #pragma once
 #include "spool_report.h"
 #include "spool_board.h"
+#include "maintenance.h"
 
 namespace spool {
 struct Manager:QDialog {
@@ -61,6 +62,7 @@ struct Manager:QDialog {
     qint64 nextDue=0;
     QPushButton schedule{"Assign / schedule..."},measure{"Record usage..."},report{"Daily report..."};
     #include "spool_tools.inc"
+    #include "maintenance.inc"
     void showAll(int id){
         QSignalBlocker a(filter),b(machine);filter.setCurrentIndex(0);machine.setCurrentIndex(0);refresh(id);
     }
@@ -78,6 +80,8 @@ struct Manager:QDialog {
         auto *header=new QHBoxLayout;overview->addLayout(header);header->addWidget(&stats,1);header->addWidget(&hold);
         stats.setTextFormat(Qt::PlainText);stats.setWordWrap(true);
         stats.setToolTip("Usage is based on today’s transfer date and recorded measurements. Scrap includes partial cuts.");
+        header->addWidget(&maintenance);maintenance.setAutoDefault(false);
+        connect(&maintenance,&QPushButton::clicked,this,[this]{safe([&]{serviceCentre();});});
         header->addWidget(&expand);cutter::fullScreenButton(this,&expand);
         auto *cards=new QHBoxLayout;overview->addLayout(cards);
         for(int mode:{All,Ready,Paused,Scheduled,Check,Unverified}){
@@ -192,6 +196,16 @@ struct Manager:QDialog {
         auto now=Queue::clockNow();
         auto chosen=machine.currentData().toString();
         board.reload(chosen);
+        auto plans=ServicePlan::load(db);
+        QStringList alerts;
+        for(const auto &p:profiles.list){
+            auto key=station(p);
+            auto due=plans.value(key).due();
+            if(!due.isEmpty())alerts<<key+" • "+due.join(", ");
+        }
+        maintenance.setText(alerts.isEmpty()?"Maintenance...":QString("Maintenance due (%1)").arg(alerts.size()));
+        maintenance.setToolTip(alerts.join("\n"));
+        maintenance.setStyleSheet(alerts.isEmpty()?QString():QString("background:#98431d;color:white;padding:8px;font-weight:bold;"));
         if(chosen.isEmpty()){QSignalBlocker lock(board);board.setCurrentCell(-1,-1);}
         for(const auto &key:board.rows.keys())if(machine.findData(key)<0)machine.addItem(key,key);
         hold.setEnabled(!chosen.isEmpty());hold.setText(chosen.isEmpty()?"Select a cutter":db.paused(chosen)?"Resume queue":"Pause queue");

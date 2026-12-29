@@ -8,6 +8,61 @@
     Job job{"Window graphics","IN;PA;PU400,400;PD3200,400;PD3200,2200;PD400,2200;PD400,400;PU;PU800,800;PD1500,1650;PD1850,1150;PD2250,1780;PD2850,800;PD800,800;PU;",p,90,65,1};
     routes.list<<other<<different;
     {
+        auto file99=scratch.filePath("service99.sqlite");
+        auto key=station(job.profile);
+        Queue db(file99);
+        auto pen=job.profile;pen.driver.swapAxes=true;pen.driver.reverseX=true;pen.driver.resolution=80;pen.speed=5;pen.force=20;
+        auto proof=accuracyPattern(pen);
+        if(proof.inspect().length()!=300||proof.profile.speed||proof.profile.force||pen.speed!=5)return 1401;
+        pen.driver.maxWidth=90;
+        try{accuracyPattern(pen);return 1402;}catch(const QString &){}
+        if(!accuracyResult({2480,2500,2520,2500,2500,2500},20).startsWith("CHECK")||
+           !accuracyResult({2480,2500,2500,2500,2500,2500},20).startsWith("PASS")||
+           !accuracyResult({0,2500,2500,2500,2500,2500},20).isEmpty())return 1403;
+        ServicePlan plan;plan.blade="Carbide 45";plan.bladeM=100;plan.stripM=500;plan.days=30;plan.save(db,key);
+        int later=db.add(job),first=db.add(job);db.prioritize(first);
+        db.start(first,job.profile);db.finish(first,Sent);
+        db.recordUsage(first,1,"PVC",600,400,plan.blade,120000);
+        ServicePlan::record(db,key,"Blade","New insert");
+        db.recordUsage(first,1,"PVC",600,400,plan.blade,121000);
+        db.start(later,job.profile);db.finish(later,Sent);
+        db.recordUsage(later,1,"PVC",600,400,plan.blade,103500);
+        auto state=ServicePlan::load(db).value(key);
+        if(state.bladeMm!=103500||state.stripMm!=224500||state.due()!=QStringList{"Blade"}||
+           !state.due(QDate::currentDate().addDays(30)).contains("Service"))return 1404;
+        ServicePlan::record(db,key,"Inspection","Rollers cleaned and pinch pressure checked");
+        saveAccuracy(db,key,{2521,2500,2521,2500,2521,2500},20);
+        if(!previousAccuracy(db,other.name).isEmpty()||
+           !accuracyResult({2500,2500,2500,2500,2500,2500},20,previousAccuracy(db,key)).startsWith("CHECK"))return 1408;
+        db.query("UPDATE service_plan SET since='2001-01-01' WHERE machine=?",{key});
+        if(!ServicePlan::load(db).value(key).due().contains("Service"))return 1409;
+        ServicePlan::record(db,key,"Service","Guide rails cleaned");
+        if(ServicePlan::load(db).value(key).due().contains("Service"))return 1410;
+        Manager m(db,routes,nullptr);m.refresh();m.show();app.processEvents();
+        if(!m.maintenance.text().contains("due"))return 1405;
+        bool guarded=false;
+        QTimer::singleShot(80,&m,[&]{
+            if(auto *page=qobject_cast<QDialog*>(app.activeModalWidget())){
+                if(app.arguments().contains("--capture"))page->grab().save("maintenance99.png");
+                auto *tabs=page->findChild<QTabWidget*>();
+                if(tabs){
+                    tabs->setCurrentIndex(1);
+                    for(auto *b:tabs->currentWidget()->findChildren<QPushButton*>())
+                        if(b->text()=="Save readings")guarded=!b->isEnabled();
+                    for(auto *box:tabs->currentWidget()->findChildren<QDoubleSpinBox*>())if(box->maximum()==50)box->setValue(25);
+                    if(app.arguments().contains("--capture"))page->grab().save("accuracy99.png");
+                    for(auto *b:tabs->currentWidget()->findChildren<QPushButton*>())if(b->text()=="Queue pen test"){b->click();return;}
+                }
+                page->reject();
+            }
+        });
+        m.maintenance.click();
+        if(!guarded||m.selected!=3||db.read(3).inspect().length()!=300||!m.send.isEnabled())return 1406;
+        ServicePlan::record(db,key,"Strip","Replaced");
+        state=ServicePlan::load(db).value(key);
+        if(state.stripMm!=0||state.bladeMm!=103500)return 1407;
+    }
+    {
         Queue db(scratch.filePath("copies98.sqlite"));
         int id=db.add(job);
         auto hold=Queue::clockNow()+3600;

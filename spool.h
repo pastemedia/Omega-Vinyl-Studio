@@ -66,6 +66,11 @@ public:
         // Keep existing transfer snapshots untouched when upgrading older databases.
         query("CREATE TABLE IF NOT EXISTS work(job INTEGER PRIMARY KEY,due INTEGER DEFAULT 0,"
               "outcome INTEGER DEFAULT 0,stock TEXT,usedWidth REAL,usedLength REAL,started INTEGER DEFAULT 0)");
+        // Transfer order is independent of queue priority, timestamp ties and later usage edits.
+        query("CREATE TABLE IF NOT EXISTS motion_order(seq INTEGER PRIMARY KEY,job INTEGER UNIQUE)");
+        query("CREATE TABLE IF NOT EXISTS last_accuracy(machine TEXT PRIMARY KEY,x1 INTEGER,y1 INTEGER,x2 INTEGER,y2 INTEGER,x3 INTEGER,y3 INTEGER)");
+        query("CREATE TABLE IF NOT EXISTS service_plan(machine TEXT PRIMARY KEY,blade TEXT,bladeM REAL,stripM REAL,days INTEGER,since TEXT)");
+        query("CREATE TABLE IF NOT EXISTS service_log(id INTEGER PRIMARY KEY,machine TEXT,stamp TEXT,task TEXT,blade TEXT,boundary INTEGER,note TEXT)");
         query("CREATE TABLE IF NOT EXISTS blade_usage(job INTEGER PRIMARY KEY,blade TEXT,mm REAL,planned INTEGER)");
         query("UPDATE transfers SET state=?,detail='App closed during transfer. Inspect the cutter before re-cutting. ' || coalesce(detail,'') WHERE state=?",
               {Interrupted,Sending});
@@ -235,6 +240,7 @@ public:
                      "AND (SELECT due FROM work WHERE job=?)<=?",
                      {Sending,encode(p),now(),destination,id,Waiting,id,clockNow()}).numRowsAffected()!=1)
                 throw QString("Job is scheduled or no longer ready.");
+            query("INSERT INTO motion_order(job) VALUES(?)",{id});
             query("UPDATE work SET started=1 WHERE job=?",{id});
         });
     }
