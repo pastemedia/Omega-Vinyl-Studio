@@ -176,3 +176,30 @@ true;
     });
 })();
 true;
+
+// Registration and pen output must be unaffected by blade arc sampling.
+(function(){
+    var plain=testPattern(85,85,{offset:0.5},8,4);
+    var dense=testPattern(85,85,{offset:0.5,pivotStep:3},8,4);
+    check(plain.paths.length===2&&dense.open===0&&dense.hpgl.length>plain.hpgl.length);
+    check(JSON.stringify(plain.nominal)===JSON.stringify(dense.nominal));
+    check(testPattern(85,85,{pivotStep:5},8).hpgl===testPattern(85,85,{},8).hpgl);
+    [2,4,15,-1,3.5,"5"].forEach(function(value){
+        var refused=false;
+        try{testPattern(85,85,{pivotStep:value},0);}catch(e){refused=true;}
+        check(refused);
+    });
+    [3,5,10].forEach(function(step){
+        for(var i=0;i<9;i++){
+            var star=testPattern(85,85,{offset:.3,pivotStep:step,fine:true},8,i);
+            check(star.paths.length===2&&star.detail.small===2&&star.open===0);
+            star.paths.forEach(function(path){
+                check(String(path[0])===String(path[path.length-1]));
+                path.forEach(function(p){
+                    check(Math.floor(p[0]/1000)===i%3&&Math.floor(p[1]/1000)===Math.floor(i/3));
+                });
+            });
+        }
+    });
+})();
+true;

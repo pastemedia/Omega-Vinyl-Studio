@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 8.7
+# Omega Vinyl Studio 8.8
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Advanced vinyl cutting in 8.8
+
+![Offset and pass comparison on a simulated job](docs/vinyl88.png)
+
+**Cutting → Blade offset calibration** opens a [guided one-pass trial](docs/blade88.png). Check blade exposure first. If the cutter compensates internally, leave software offset at zero. Choose the square, star or small AE lettering. Cut on scrap, weed the centre and inspect the liner. Rounded corners suggest testing 0.05 mm more offset, hooks suggest 0.05 mm less. **Set suggested offset** changes the trial only. After a clean test, **Save offset** updates only the active material or cutter offset.
+
+**Cutting → Machine Calibration Studio** (Ctrl+Alt+F) now includes **Blade offset × passes**. Load at least 85 × 85 mm of usable scrap and keep a fixed bottom-left origin. Each preview covers one cell. Columns increase offset and rows increase passes from the bottom up. Start with one pass. The bottom row can be set from one to six passes, giving a maximum of eight at the top. Speed, pressure and overcut stay fixed. Device-controlled pressure works without an FS command. Check the liner after each test. Stop on scoring or lifting and replace used scrap before repeating a position.
+
+**Corner step** limits the angle between samples as the blade pivots. Automatic keeps the previous behaviour. With nonzero offset, 10°, 5° or 3° can add points without changing the offset radius. The selected cap also completes the pivot at closed seams. Step size is evaluated before device rounding. A smaller angle may increase transfer time without improving a low-resolution cut. **Fine detail** also moves starts away from fragile corners and limits repeat cutting on small loops. Try the star opening and 3 mm lettering before production.
+
+Rate the chosen offset and pass combination **Clean cut** to enable saving. **Save new material and apply** preserves the pass count, corner step, fine detail, offset, overcut, speed and pressure. Machine presets store the corner step but applying one resets passes to one. Review the generated path and machine settings before sending.
 
 ## Machine-assisted registration in 8.7
 
@@ -701,7 +713,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 8.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 8.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -841,7 +853,7 @@ Use **Connection wizard** to select the COM port and match the baud rate and flo
 ### Prepare the blade and material
 
 - **Material presets** offers starting settings for adhesive vinyl, heat transfer film, stencil film and cardstock. They use device speed and force, the active cutter's offset and zero overcut. Cardstock starts at two passes and the films at one. Review all settings and choose a name before saving. Check the mirror option separately for heat transfer work.
-- **Blade offset calibration** previews a square and triangle at a trial offset. Each test uses one pass with zero overcut. Use fresh scrap for each trial. Increase offset in 0.05 mm steps for rounded corners or decrease it for hooks. Use zero if the device already compensates. Save offset updates the active material preset, or the active cutter profile when no material override is selected. Travel calibration remains separate.
+- **Blade offset calibration** previews a square and triangle, star or small lettering at a trial offset. Each test uses one pass with zero overcut. Use fresh scrap for each trial. Increase offset in 0.05 mm steps for rounded corners or decrease it for hooks. Use zero if the device already compensates. Save offset updates the active material preset, or the active cutter profile when no material override is selected. Travel calibration remains separate.
 
 ### Review before sending
 

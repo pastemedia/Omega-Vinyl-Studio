@@ -46,6 +46,9 @@ bool selectStock(QString name){
     preset.force=store.value("force").toInt(&force);
     preset.offset=store.value("offset").toDouble(&offset);
     preset.overcut=store.value("overcut").toDouble(&overcut);
+    bool validStep=false;
+    preset.pivotStep=store.value("pivotStep",0).toInt(&validStep);
+    if(!validStep)return false;
     int count=store.value("passes").toInt(&passes);
     if(!speed||!force||!offset||!overcut||!passes||!preset.valid()||count<1||count>8||store.status()!=QSettings::NoError)return false;
     materialSettings=preset;materialName=name;defaultPasses=count;displayProfile();

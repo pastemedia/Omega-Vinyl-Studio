@@ -40,6 +40,7 @@ QStringList calibrationLog(QString entry={},bool currentOnly=false){
 static bool readCalibration(QJsonObject values,cutter::Profile &profile){
     auto p=profile;
     p.speed=values["speed"].toInt(-1);p.force=values["force"].toInt(-1);
+    p.pivotStep=values.contains("pivotStep")?values["pivotStep"].toInt(-1):0;
     p.offset=values["offset"].toDouble(-1);p.overcut=values["overcut"].toDouble(-1);
     p.scaleX=values["scaleX"].toDouble(-1);p.scaleY=values["scaleY"].toDouble(-1);
     if(!p.valid())return false;
@@ -50,7 +51,7 @@ static QString calibrationValues(const cutter::Profile &p){
     return QString("Offset %1 mm   /   Overcut %2 mm\nVS %3   /   FS %4\nX × %5   /   Y × %6")
         .arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2)
         .arg(p.speed?QString::number(p.speed):"device",p.force?QString::number(p.force):"device")
-        .arg(p.scaleX,0,'f',5).arg(p.scaleY,0,'f',5);
+        .arg(p.scaleX,0,'f',5).arg(p.scaleY,0,'f',5)+(p.pivotStep?QString("    /    Corner step %1°").arg(p.pivotStep):QString());
 }
 
 void calibrationLab(){
@@ -120,9 +121,9 @@ void calibrationLab(){
     auto *grid=new QGridLayout(sheet);grid->setColumnStretch(0,1);grid->setRowStretch(1,1);
     QComboBox mode,pattern;
     mode.setObjectName("trialMode");
-    mode.addItems({"Blade offset × overcut","Speed × pressure","Passes × pressure"});
+    mode.addItems({"Blade offset × overcut","Speed × pressure","Passes × pressure","Blade offset × passes"});
     pattern.setObjectName("trialPattern");
-    pattern.addItems({"Square + triangle","Circle + diamond","Stepped corners","Lettering AE   /   8 mm","Lettering AE   /   5 mm","Lettering AE   /   3 mm"});
+    pattern.addItems({"Square + triangle","Circle + diamond","Stepped corners","Lettering AE   /   8 mm","Lettering AE   /   5 mm","Lettering AE   /   3 mm","Star + triangular opening"});
     QCheckBox fine("Fine detail");fine.setObjectName("trialFine");fine.setChecked(materialFine());
     QComboBox verdict;verdict.setObjectName("trialInspection");
     verdict.addItems({"Unrated","Clean cut","Rounded corners","Hooked corners","Open seam","Lifting detail","Liner scored","Incomplete cut"});
@@ -159,11 +160,17 @@ void calibrationLab(){
     for(auto *box:{&vs,&fs})box->setRange(1,49);
     form->addRow("Offset step",&offset);form->addRow("Overcut step",&extra);
     form->addRow("Speed step",&vs);form->addRow("Pressure step",&fs);
+    QComboBox pivot;cutter::pivotChoices(pivot);pivot.setObjectName("trialPivot");
+    pivot.setCurrentIndex(pivot.findData(base.pivotStep));form->addRow("Corner step",&pivot);
     QSpinBox firstPass;firstPass.setRange(1,6);firstPass.setSuffix("×");firstPass.setObjectName("firstPass");
     firstPass.setToolTip("Left column. Each column to the right adds one pass per contour.");
     QLabel firstLabel("First column");
     auto *passRow=new QHBoxLayout;passRow->addWidget(&fine);passRow->addWidget(&firstLabel);passRow->addWidget(&firstPass);
     form->addRow(passRow);
+    QLabel workload;workload.setObjectName("trialWorkload");workload.setWordWrap(true);
+    workload.setMinimumHeight(64);
+    workload.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:10px;");
+    form->addRow(&workload);
     QLabel help;help.setWordWrap(true);help.setFixedWidth(305);form->addRow(&help);
     QLineEdit notes;notes.setMaxLength(160);notes.setPlaceholderText("Add a note...");
     form->addRow("Inspection",&verdict);
@@ -186,9 +193,13 @@ void calibrationLab(){
     bar->addWidget(&preview);bar->addWidget(&close);
     for(auto *b:{&preview,&travel,&close,&record,&savePreset,&snapshot,&apply,&remove})b->setAutoDefault(false);
     auto cell=[&]{return (2-table.currentRow())*3+table.currentColumn();};
-    auto passesFor=[&](int n){return mode.currentIndex()==2?firstPass.value()+n%3:1;};
+    auto bladePasses=[&]{return mode.currentIndex()==3;};
+    auto passesFor=[&](int n){return bladePasses()?firstPass.value()+n/3:mode.currentIndex()==2?firstPass.value()+n%3:1;};
     auto candidate=[&](int n){
-        return couponProfile(base,mode.currentIndex()!=0,n,mode.currentIndex()==1?vs.value():0,fs.value(),offset.value(),extra.value());
+        auto p=couponProfile(base,!bladePasses()&&mode.currentIndex()!=0,n,mode.currentIndex()==1?vs.value():0,fs.value(),offset.value(),extra.value());
+        if(bladePasses())p.overcut=base.overcut;
+        p.pivotStep=pivot.currentData().toInt();
+        return p;
     };
     auto setting=[](int n){return n?QString::number(n):QString("device");};
     auto trialPath=[&](const cutter::Profile &p,int n){
@@ -201,7 +212,7 @@ void calibrationLab(){
         auto p=candidate(n);
         return QString("Cell %1   /   %2   /   VS %3   FS %4   /   Offset %5 mm   Overcut %6 mm")
               .arg(n+1).arg(pattern.currentText(),setting(p.speed),setting(p.force))
-              .arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2)+QString("   /   Passes %1").arg(passesFor(n))+(fine.isChecked()?"   /   Fine detail":"   /   Standard");
+              .arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2)+QString("   /   Passes %1").arg(passesFor(n))+(fine.isChecked()?"   /   Fine detail":"   /   Standard")+(p.pivotStep?QString("   /   Pivot %1°").arg(p.pivotStep):QString());
     };
     QSet<int> reviewed;
     QHash<QString,QString> drafts;
@@ -213,13 +224,23 @@ void calibrationLab(){
             .toJson(QJsonDocument::Compact))+summary(n);
     };
     auto refresh=[&]{
-        bool multi=mode.currentIndex()==2,pressure=mode.currentIndex()!=0;
-        firstPass.setEnabled(multi);
-        firstPass.setVisible(multi);firstLabel.setVisible(multi);
-        offset.setEnabled(!pressure);extra.setEnabled(!pressure);
+        bool multi=mode.currentIndex()==2,pressure=multi||mode.currentIndex()==1;
+        firstLabel.setText(bladePasses()?"Bottom row":"First column");
+        firstPass.setToolTip(bladePasses()?"Each row above adds one pass per contour.":"Each column to the right adds one pass per contour.");
+        firstPass.setEnabled(multi||bladePasses());
+        firstPass.setVisible(multi||bladePasses());firstLabel.setVisible(multi||bladePasses());
+
+        auto showField=[&](QWidget &field,bool on){
+            field.setVisible(on);form->labelForField(&field)->setVisible(on);
+        };
+        showField(offset,!pressure);showField(extra,!pressure&&!bladePasses());
+        showField(vs,pressure&&!multi);showField(fs,pressure);
+        workload.setVisible(bladePasses());workload.setText("Check the selected test");
+        offset.setEnabled(!pressure);extra.setEnabled(!pressure&&!bladePasses());
         vs.setEnabled(pressure&&!multi&&base.speed);fs.setEnabled(pressure&&base.force);
         help.setText(pressure?"Columns increase speed. Rows increase pressure upward. The highest values come from the active preset. Check VS and FS support.":"Columns increase blade offset. Rows increase overcut upward. Rounded corners suggest more offset, hooks suggest less. Disable hardware compensation first.");
         if(multi)help.setText("Passes increase to the right. Pressure increases upward. Start at cell 1 on fresh scrap. Stop if the liner is scored.");
+        if(bladePasses())help.setText("Offset increases to the right. Passes increase upward. Pressure and overcut stay fixed. Start at the bottom. Check the liner before adding a pass.");
         if(verdict.currentIndex()>0)help.setText(guidance.at(verdict.currentIndex()));
         QString geometryError,detailInfo;
         for(int n=0;n<9;n++){
@@ -227,6 +248,7 @@ void calibrationLab(){
             auto *item=table.item(2-n/3,n%3);
             auto label=pressure?QString("VS %1\nFS %2").arg(setting(p.speed),setting(p.force)):
                 QString("Offset %1 mm\nOvercut %2 mm").arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2);
+            if(bladePasses())label=QString("Offset %1 mm\nPasses %2").arg(p.offset,0,'f',2).arg(passesFor(n));
             if(multi)label=QString("Passes %1\nFS %2").arg(passesFor(n)).arg(setting(p.force));
             if(pressure&&((!multi&&p.speed<1)||p.force<1))label="Unavailable";
             int resultIndex=inspections.value(trialKey(n));
@@ -251,7 +273,12 @@ void calibrationLab(){
                 spool::Job job{"Calibration",bytes,p,85,85,passesFor(n)};
                 auto path=job.inspect();
                 auto rect=path.boundingRect();
-                if(rect.isEmpty()||p.wire(bytes).isEmpty())throw QString("Unsupported test geometry.");
+                auto wire=p.wire(bytes);
+                if(rect.isEmpty()||wire.isEmpty())throw QString("Unsupported test geometry.");
+                if(bladePasses()&&n==cell()){
+                    workload.setText(QString("CELL %1    /    %2 knife lifts    /    %3 B\n%4 contours × %5 passes")
+                        .arg(n+1).arg(plan.order.size()*passesFor(n)).arg(wire.size()).arg(plan.order.size()).arg(passesFor(n)));
+                }
                 QPixmap image(88,88);image.fill(QColor("#ffffff"));
                 QPainter painter(&image);painter.setRenderHint(QPainter::Antialiasing);
                 painter.translate(44,44);double scale=74/qMax(rect.width(),rect.height());
@@ -275,8 +302,8 @@ void calibrationLab(){
         preview.setEnabled(error.isEmpty());record.setEnabled(error.isEmpty());
         verdict.setEnabled(error.isEmpty());
         bool repeated=passesFor(cell())>1;
-        if(error.isEmpty()&&repeated&&!verdict.currentIndex())status.setText(status.text()+"\nCheck the liner and rate a clean cut before saving multiple passes.");
-        const bool canSave=error.isEmpty()&&(verdict.currentIndex()==1||(!repeated&&!verdict.currentIndex()));
+        if(error.isEmpty()&&(bladePasses()||repeated)&&!verdict.currentIndex())status.setText(status.text()+"\nCheck the liner and rate a clean cut before saving this trial.");
+        const bool canSave=error.isEmpty()&&(verdict.currentIndex()==1||(!bladePasses()&&!repeated&&!verdict.currentIndex()));
         savePreset.setEnabled(canSave);snapshot.setEnabled(canSave);
     };
     connect(&notes,&QLineEdit::textEdited,&d,[&](QString text){drafts[trialKey(cell())]=text;});
@@ -290,7 +317,7 @@ void calibrationLab(){
     };
     connect(&fine,&QCheckBox::toggled,&d,changed);
     connect(&table,&QTableWidget::currentCellChanged,&d,changed);
-    for(auto *box:{&mode,&pattern})connect(box,QOverload<int>::of(&QComboBox::currentIndexChanged),&d,changed);
+    for(auto *box:{&mode,&pattern,&pivot})connect(box,QOverload<int>::of(&QComboBox::currentIndexChanged),&d,changed);
     for(auto *box:{&vs,&fs,&firstPass})connect(box,QOverload<int>::of(&QSpinBox::valueChanged),&d,changed);
     for(auto *box:{&offset,&extra})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&d,changed);
     connect(&preview,&QPushButton::clicked,&d,[&]{
@@ -317,7 +344,7 @@ void calibrationLab(){
         auto p=candidate(cell());
         QJsonObject values{{"offset",p.offset},{"overcut",p.overcut},{"speed",p.speed},
                            {"force",p.force},{"scaleX",p.scaleX},{"scaleY",p.scaleY},
-                           {"passes",passesFor(cell())},{"pattern",pattern.currentText()},{"fine",fine.isChecked()},{"inspection",verdict.currentText()}};
+                           {"pivotStep",p.pivotStep},{"passes",passesFor(cell())},{"pattern",pattern.currentText()},{"fine",fine.isChecked()},{"inspection",verdict.currentText()}};
         auto next=presets;next.insert(label,values);
         if(!persist(next))return;
         list.setCurrentRow(presets.keys().indexOf(label));log("   /   Machine preset "+label);
@@ -331,6 +358,7 @@ void calibrationLab(){
         if(store.childGroups().contains(label,Qt::CaseInsensitive))return warn("Choose a new name to keep the existing preset.");
         auto p=candidate(cell());
         store.beginGroup(label);store.setValue("speed",p.speed);store.setValue("force",p.force);
+        store.setValue("pivotStep",p.pivotStep);
         store.setValue("offset",p.offset);store.setValue("overcut",p.overcut);store.setValue("passes",passesFor(cell()));store.setValue("fine",fine.isChecked());
         store.endGroup();store.sync();
         if(store.status()!=QSettings::NoError)return warn("Could not save the new material.");

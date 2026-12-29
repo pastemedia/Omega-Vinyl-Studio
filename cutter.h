@@ -44,6 +44,12 @@ inline void widthField(QDoubleSpinBox &box){
     box.setToolTip("Usable sheet X from the origin to the travel limit. Exclude clamps and roller margins. Zero disables this additional limit.");
 }
 
+inline void pivotChoices(QComboBox &box){
+    box.addItem("Automatic",0);
+    for(int angle:{10,5,3})box.addItem(QString("Up to %1°").arg(angle),angle);
+    box.setToolTip("Maximum angular step around a blade pivot. Smaller steps can add commands. Requires a nonzero software offset.");
+}
+
 struct Profile {
     QString name="Generic HP-GL",port;
     int baud=9600,flow=0,timeout=10;
@@ -54,6 +60,7 @@ struct Profile {
     QString machine() const{return (maker+" "+model).trimmed();}
     bool dmpl=false,allowTap=false;
     int delayMs=0;
+    int pivotStep=0;
     QString language() const{return dmpl?"DMPL mode 2 (experimental)":"HP-GL";}
     QByteArray wire(const QByteArray &data) const{return dmpl?dmpl2(data):data;}
     QString outputName(QString file) const{
@@ -62,20 +69,22 @@ struct Profile {
     }
     QString filter() const{return dmpl?"DMPL (*.dmpl)":"Plotter (*.plt)";}
     bool valid() const{
-        return delayMs>=0&&delayMs<=1000&&model.size()<=60&&maker.size()<=60&&adapter.size()<=256&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
+        return (pivotStep==0||pivotStep==10||pivotStep==5||pivotStep==3)&&delayMs>=0&&delayMs<=1000&&model.size()<=60&&maker.size()<=60&&adapter.size()<=256&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
             scaleX>=.9&&scaleX<=1.1&&scaleY>=.9&&scaleY<=1.1&&
             speed>=0&&speed<=100&&force>=0&&force<=100;
     }
     QVariantMap options() const{
-        return {{"protocol",dmpl?"dmpl2":"hpgl"},{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"maxWidth",driver.maxWidth},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
+        QVariantMap result{{"protocol",dmpl?"dmpl2":"hpgl"},{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"maxWidth",driver.maxWidth},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
+        if(pivotStep)result["pivotStep"]=pivotStep;
+        return result;
     }
     QString summary(bool includeBlock=true) const{
         return language()+"   /   "+QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
             .arg(name).arg(offset).arg(overcut)
             .arg(speed?"VS"+QString::number(speed):"device")
-            .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4)+"\n"+driver.description()+(includeBlock?QString("   /   %1 B blocks").arg(driver.block):QString());
+            .arg(force?"FS"+QString::number(force):"device")+(pivotStep?QString("  |  Pivot ≤ %1°").arg(pivotStep):QString())+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4)+"\n"+driver.description()+(includeBlock?QString("   /   %1 B blocks").arg(driver.block):QString());
     }
     static Profile fromJson(QJsonObject o){
         Profile p;
@@ -92,6 +101,7 @@ struct Profile {
         p.name=o["name"].toString();p.port=o["port"].toString();
         p.baud=o["baud"].toInt();p.flow=o["flow"].toInt(-1);p.timeout=o["timeout"].toInt();
         p.speed=o["speed"].toInt(-1);p.force=o["force"].toInt(-1);
+        if(o.contains("pivotStep"))p.pivotStep=o["pivotStep"].toInt(-1);
         p.offset=o["offset"].toDouble(-1);p.overcut=o["overcut"].toDouble(-1);
         p.scaleX=o["scaleX"].toDouble(1);p.scaleY=o["scaleY"].toDouble(1);
         int fields=0;
@@ -271,6 +281,7 @@ struct Editor:QDialog {
     QSpinBox delay;
     QCheckBox swapAxes{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
     QLabel mapping;
+    QComboBox pivot;
     QDoubleSpinBox offset,overcut,maxWidth;
     QCheckBox allowTap{"Allow stationary PD / PU test (HP-GL, no delay)"};
     QCheckBox useSpeed{"Enable VS speed"},useForce{"Enable FS pressure"};
@@ -287,6 +298,7 @@ struct Editor:QDialog {
         auto &p=draft.list[draft.active];
         p.name=name.text().trimmed();p.port=port.currentData().toString();
         p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();p.timeout=timeout.value();
+        p.pivotStep=pivot.currentData().toInt();
         p.offset=offset.value();p.overcut=overcut.value();
         p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked(),maxWidth.value()};
         p.maker=maker.currentText().trimmed();p.model=model.text().trimmed();p.dmpl=protocol.currentIndex()==1;p.delayMs=delay.value();
@@ -302,6 +314,7 @@ struct Editor:QDialog {
         maker.setCurrentText(p.maker);model.setText(p.model);protocol.setCurrentIndex(p.dmpl?1:0);delay.setValue(p.delayMs);
         name.setText(p.name);ports(p.port);
         baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);timeout.setValue(p.timeout);
+        pivot.setCurrentIndex(pivot.findData(p.pivotStep));
         offset.setValue(p.offset);overcut.setValue(p.overcut);
         maxWidth.setValue(p.driver.maxWidth);block.setValue(p.driver.block);resolution.setCurrentIndex(resolution.findData(p.driver.resolution));
         swapAxes.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
@@ -404,6 +417,7 @@ struct Editor:QDialog {
         timeout.setRange(2,120);timeout.setSuffix(" s");form->addRow("Stall timeout",&timeout);
         for(auto *box:{&offset,&overcut}){box->setSingleStep(.05);box->setSuffix(" mm");}
         offset.setRange(0,2);overcut.setRange(0,5);
+        pivotChoices(pivot);form->addRow("Corner step",&pivot);
         form->addRow("Software blade offset",&offset);form->addRow("Closed-path overcut",&overcut);
         speed.setRange(1,100);force.setRange(1,100);
         form->addRow(&useSpeed,&speed);form->addRow(&useForce,&force);

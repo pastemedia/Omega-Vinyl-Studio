@@ -7,7 +7,7 @@ cutter::Profile jobProfile() const{
     auto p=profiles.current();
     if(!materialName.isEmpty()){
         if(!p.dmpl){p.speed=materialSettings.speed;p.force=materialSettings.force;}
-        p.offset=materialSettings.offset;p.overcut=materialSettings.overcut;
+        p.pivotStep=materialSettings.pivotStep;p.offset=materialSettings.offset;p.overcut=materialSettings.overcut;
         p.station=p.name;p.name+=" / "+materialName;
     }
     return p;
@@ -37,6 +37,7 @@ void materials(){
     for(auto *box:{&offset,&overcut}){box->setSuffix(" mm");box->setSingleStep(.05);}
     form.addRow("VS speed",&speed);form.addRow("FS pressure",&force);
     form.addRow("Blade offset",&offset);form.addRow("Overcut",&overcut);
+    QComboBox pivot;cutter::pivotChoices(pivot);form.addRow("Corner step",&pivot);
     form.addRow("Passes per path",&passes);
     QCheckBox fine("Fine detail for vinyl cutting");
     fine.setObjectName("materialFine");form.addRow(&fine);
@@ -47,6 +48,7 @@ void materials(){
         force.setValue(store.value(key+"force",p.force).toInt());
         offset.setValue(store.value(key+"offset",p.offset).toDouble());
         overcut.setValue(store.value(key+"overcut",p.overcut).toDouble());
+        pivot.setCurrentIndex(qMax(0,pivot.findData(store.value(key+"pivotStep",0).toInt())));
         passes.setValue(store.value(key+"passes",defaultPasses).toInt());
         fine.setChecked(store.value(key+"fine",false).toBool());
     };
@@ -55,6 +57,7 @@ void materials(){
         auto p=profiles.current();
         names.setCurrentText(starter.currentText());
         speed.setValue(0);force.setValue(0);offset.setValue(p.offset);overcut.setValue(0);
+        pivot.setCurrentIndex(pivot.findData(i==5?5:p.pivotStep));
         passes.setValue(i==4?2:1);fine.setChecked(i==5);
         const QStringList notes={"","Kiss cut the face film. Check that the liner stays intact.",
             "Check the carrier side and mirror setting before cutting.",
@@ -67,6 +70,7 @@ void materials(){
     else{
         auto p=profiles.current();
         speed.setValue(p.speed);force.setValue(p.force);
+        pivot.setCurrentIndex(pivot.findData(p.pivotStep));
         offset.setValue(p.offset);overcut.setValue(p.overcut);passes.setValue(1);
     }
     connect(&names,QOverload<int>::of(&QComboBox::activated),&dialog,[&](int){starter.setCurrentIndex(0);tips.clear();load(names.currentText());});
@@ -85,9 +89,11 @@ void materials(){
         auto key=name+"/";
         store.setValue(key+"speed",speed.value());store.setValue(key+"force",force.value());
         store.setValue(key+"offset",offset.value());store.setValue(key+"overcut",overcut.value());
+        store.setValue(key+"pivotStep",pivot.currentData());
         store.setValue(key+"fine",fine.isChecked());store.setValue(key+"passes",passes.value());store.sync();
         if(store.status()!=QSettings::NoError)return warn("Could not save this preset.");
         materialSettings.speed=speed.value();materialSettings.force=force.value();
+        materialSettings.pivotStep=pivot.currentData().toInt();
         materialSettings.offset=offset.value();materialSettings.overcut=overcut.value();
         materialName=name;defaultPasses=passes.value();dialog.accept();
     });

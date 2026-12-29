@@ -22,33 +22,69 @@ bool storeBladeOffset(double value){
     displayProfile();return true;
 }
 void bladeCalibration(){
-    QDialog dialog(this);dialog.setWindowTitle("Blade offset calibration");
+    QDialog dialog(this);dialog.setWindowTitle("Blade offset wizard");
     auto *form=new QFormLayout(&dialog);
     auto note=[&](QString text){
         auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
-        label->setFixedWidth(440);form->addRow(label);
+        label->setFixedWidth(490);form->addRow(label);return label;
     };
     const auto base=jobProfile();
-    note("Target   /   "+(materialName.isEmpty()?"Cutter profile   "+base.name:"Material preset   "+materialName));
-    note("Use scrap and check blade depth first. Set software offset to zero if the cutter already compensates. Move the origin to fresh material before each trial.");
+    auto *title=note("BLADE OFFSET    /    "+(materialName.isEmpty()?"Cutter    "+base.name:"Material    "+materialName));
+    title->setMinimumHeight(64);
+    title->setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:8px");
+    note("1. Set blade depth on scrap. Disable hardware compensation or keep software offset at zero. Move the origin to fresh material before each test.");
     QDoubleSpinBox offset;offset.setRange(0,2);offset.setSingleStep(.05);offset.setSuffix(" mm");offset.setValue(base.offset);
     form->addRow("Trial offset",&offset);
-    auto *test=new QPushButton("Preview square and triangle...");
-    form->addRow(test);
-    note("Rounded corners usually need more offset. Hooks or spurs usually need less. Adjust in 0.05 mm steps. Each trial uses one pass and zero overcut.");
+    QComboBox pattern;
+    pattern.addItems({"Square + triangle","Star + triangular opening","Lettering AE   /   5 mm","Lettering AE   /   3 mm"});
+    form->addRow("Test pattern",&pattern);
+    QCheckBox fine("Fine detail");fine.setChecked(materialFine());form->addRow(&fine);
+    note("2. Preview one pass with zero overcut. Cut the sample, then weed the inner shape and inspect the liner.");
+    QPushButton test("Preview test cut...");
+    test.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:9px;");
+    form->addRow(&test);
+    QComboBox rating;rating.setObjectName("bladeRating");
+    rating.addItems({"Choose result","Clean cut, liner intact","Rounded corners","Hooks or spurs","Liner scored or lifting"});
+    form->addRow("3. Inspection",&rating);
+    auto *advice=note("");advice->setStyleSheet("background:#e4f2f2;color:#104f54;padding:10px;");
+    QPushButton next("Set suggested offset");next.setObjectName("nextOffset");form->addRow(&next);
     QDialogButtonBox buttons(QDialogButtonBox::Cancel);
     auto *apply=buttons.addButton("Save offset",QDialogButtonBox::AcceptRole);form->addRow(&buttons);
+    apply->setObjectName("saveOffset");
+    for(auto *button:{apply,&next})button->setStyleSheet("QPushButton:disabled{color:#697784;background:#e9eef2;}");
+    auto suggestion=[&]{return offset.value()+(rating.currentIndex()==2?.05:-.05);};
+    auto inspect=[&]{
+        int result=rating.currentIndex();
+        bool adjust=result==2||result==3;
+        bool inRange=suggestion()>=0&&suggestion()<=2;
+        next.setEnabled(adjust&&inRange);
+        apply->setEnabled(result==1);
+        advice->setText(!result?"Choose the result of your physical test. A preview alone cannot establish the correct offset.":
+            result==1?"Save this offset only. Production overcut, corner step, fine detail and pass count stay unchanged.":
+            result==4?"Stop and check exposure, pressure and blade condition before testing again.":
+            !inRange?"Adjustment outside 0–2 mm. Check the blade and cutter settings.":
+            QString("Try %1 mm on fresh scrap. Check for double compensation first.").arg(suggestion(),0,'f',2));
+    };
+    auto reset=[&]{rating.setCurrentIndex(0);inspect();};
+    connect(&rating,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,inspect);
+    connect(&offset,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,reset);
+    connect(&pattern,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,reset);
+    connect(&fine,&QCheckBox::toggled,&dialog,reset);
+    connect(&next,&QPushButton::clicked,&dialog,[&]{offset.setValue(suggestion());});
     connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    connect(test,&QPushButton::clicked,&dialog,[&]{
+    connect(&test,&QPushButton::clicked,&dialog,[&]{
+        reset();
         auto p=base;p.offset=offset.value();p.overcut=0;
-        auto job=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(p.options())});
-        showJob(job,true,{},heightMM.value(),"offset-test.plt",0,false,&p);
+        auto opts=p.options();opts["fine"]=fine.isChecked();
+        const int ids[]={0,8,6,7};
+        auto job=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(opts),ids[pattern.currentIndex()]});
+        showJob(job,true,{},heightMM.value(),"offset-test.plt",0,false,&p,false,pattern.currentText());
     });
     connect(apply,&QPushButton::clicked,&dialog,[&]{
         if(storeBladeOffset(offset.value()))dialog.accept();
         else warn("Offset could not be saved.");
     });
-    dialog.exec();
+    inspect();dialog.resize(520,510);dialog.exec();
 }
 cutter::Profile penProfile() const{
     auto p=profiles.current();
