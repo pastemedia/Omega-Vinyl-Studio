@@ -148,6 +148,7 @@ void installContext(){
 void switchWorkspace(int next,bool reset=false){
     if(next<0||next>2||(!reset&&next==workspaceIndex))return;
     if(workspaceIndex>=0&&!reset)layouts[workspaceIndex]=saveState(30);
+    const auto previousSize=size();
     workspaceIndex=next;
     if(reset)layouts[next].clear();
     if(layouts[next].isEmpty()||!restoreState(layouts[next],30)){
@@ -155,12 +156,15 @@ void switchWorkspace(int next,bool reset=false){
         propertiesDock->setVisible(next==0);
         traceDock->setVisible(next==1);
         cutDock->setVisible(next==2);
+        stationBar->setVisible(next==2);gridBar->setVisible(next!=2);
+
         drawingTools->setVisible(next!=2);
         auto *active=next==0?propertiesDock:next==1?traceDock:cutDock;
         auto *objects=findChild<QDockWidget*>("layers");
         auto *nav=findChild<QDockWidget*>("navigator");
         if(next){
             tabifyDockWidget(objects,nav);objects->raise();
+            if(next==2){tabifyDockWidget(objects,stationDock);stationDock->show();stationDock->raise();}
             resizeDocks({objects,active},{260,325},Qt::Vertical);
         }else resizeDocks({active,objects,nav},{330,200,120},Qt::Vertical);
     }
@@ -168,6 +172,7 @@ void switchWorkspace(int next,bool reset=false){
         modes[i]->setChecked(i==next);
         for(auto *a:taskActions[i])a->setVisible(i==next);
     }
+    if(!isMaximized()&&!isFullScreen()&&size()!=previousSize)resize(previousSize);
     context();
 }
 void saveWorkspaces(){
@@ -179,7 +184,7 @@ void saveWorkspaces(){
 }
 void installModes(QToolBar *bar){
     setDockOptions(AllowNestedDocks|AllowTabbedDocks|AnimatedDocks);
-    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   7.9");home->setToolTip("Welcome and recent projects");
+    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   8.0");home->setToolTip("Welcome and recent projects");
     bar->addWidget(home);connect(home,&QToolButton::clicked,this,[this]{welcome();});
     for(auto title:{"Design","Trace","Cut"}){
         int index=modes.size();auto *b=new QToolButton;

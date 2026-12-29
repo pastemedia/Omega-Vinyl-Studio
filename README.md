@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.9
+# Omega Vinyl Studio 8.0
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Professional Production Edition in 8.0
+
+![Machine dock and production controls](docs/studio80.png)
+
+Press **Ctrl+Alt+3** for Cut. Choose the cutter first. Changing cutters saves the active profile and returns to one pass with cutter defaults. Use **Presets** to save a material and then select it in the toolbar. Selections do not contact the device. DMPL ignores material speed and pressure and disables manual positioning.
+
+In **Machine**, use **Check sheet** for all visible colours together at the current copy, mirror, weed and pass settings. It calculates feed from the lower-left origin, remaining sheet length, tool-down travel and lifts from the encoded job. Motion time assumes 100 mm/s cutting, 300 mm/s travel and 0.15 seconds per lift. Review open contours, shared edges and removed duplicates before previewing. This estimate does not measure loaded stock or include separate colour runs. Recheck after edits. **Jog / frame** opens manual controls. For long jobs use **Roll planner** or **Production workspace**.
+
+Use **Toolbars** to show Production controls or Machine in a saved layout, or **Reset layout** to restore the current workspace defaults.
 
 ## Cut & Plot Production Dashboard in 7.9
 
@@ -616,7 +626,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 8.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

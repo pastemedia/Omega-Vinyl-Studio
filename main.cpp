@@ -152,6 +152,7 @@ struct Studio:QMainWindow {
         x.setValue(b.x());y.setValue(b.y());w.setValue(b.width());h.setValue(b.height());
     }
     void refresh(){
+        resetStationReport();
         QSignalBlocker block(layers);
         layers.clear();
         for(auto *i:items()){
@@ -593,6 +594,7 @@ struct Studio:QMainWindow {
     #include "console.inc"
     #include "roll_production.inc"
     #include "production_workspace.inc"
+    #include "station.inc"
     #include "cutplot.inc"
     #include "cutting_centre.inc"
     #include "vinyl_tools.inc"
@@ -604,6 +606,7 @@ struct Studio:QMainWindow {
         displayProfile();
     }
     void displayProfile(){
+        syncStation();
         auto p=jobProfile();
         profileButton->setText(materialName.isEmpty()?"Cutter: "+p.name.left(22):materialName.left(18)+"  x"+QString::number(defaultPasses));
         profileButton->setToolTip(p.summary());
@@ -1136,6 +1139,7 @@ struct Studio:QMainWindow {
             position->setText(QString("X  %1    Y  %2").arg(precision::length(pt.x(),view.notes.unit),precision::length(pt.y(),view.notes.unit)));
         };
         auto *bar=addToolBar("Workspace");
+        gridBar=bar;
         bar->setMovable(false);
         auto *grid=bar->addAction("Grid");
         grid->setCheckable(true);grid->setChecked(true);
@@ -1175,7 +1179,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 7.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 8.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1293,11 +1297,12 @@ struct Studio:QMainWindow {
             QStatusBar {background:#e6ecf2;color:#304960;}
             QDockWidget::title {background:#dfe8f1;padding:6px;font-weight:bold;color:#233e56;}
             QTabBar::tab {background:#dbe4ee;color:#37516c;padding:6px 12px;min-width:90px;}
+            QMainWindow > QTabBar::tab {min-width:52px;padding:6px 8px;}
             QTabBar::tab:selected {background:white;color:#0a676c;border-bottom:3px solid #0c9692;}
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   7.9");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   8.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1407,7 +1412,10 @@ struct Studio:QMainWindow {
         auto *cutPanel=new QWidget;stack=new QVBoxLayout(cutPanel);
         auto *cutForm=new QFormLayout;stack->addLayout(cutForm);
         cutForm->addRow("Copies across",&copies);cutForm->addRow("Spacing",&gap);cutForm->addRow(&mirror);cutForm->addRow(&weed);
-        cutDock->setWidget(cutPanel);addDockWidget(Qt::RightDockWidgetArea,cutDock);cutDock->hide();
+        auto *cutScroll=new QScrollArea;
+        cutScroll->setWidgetResizable(true);cutScroll->setFrameShape(QFrame::NoFrame);
+        cutScroll->setWidget(cutPanel);cutDock->setMinimumWidth(280);
+        cutDock->setWidget(cutScroll);addDockWidget(Qt::RightDockWidgetArea,cutDock);cutDock->hide();
         installTraceDock();
         for(auto *box:{&widthMM,&heightMM,&gap})connect(box,&QDoubleSpinBox::editingFinished,[this]{commit();});
         connect(&copies,&QSpinBox::editingFinished,[this]{commit();});
@@ -1492,8 +1500,10 @@ struct Studio:QMainWindow {
         pathTools();
         addToolBarBreak();
         workspaceTools();
+        installStation();
         designTools();
         cuttingTools();
+        connect(lines,&QAction::toggled,this,[this]{resetStationReport();});
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         bar->setIconSize(QSize(20,20));
         installContext();installInterface();

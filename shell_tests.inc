@@ -48,6 +48,32 @@
     window.traceDock->hide();window.switchWorkspace(2);
     if(window.cutDock->isHidden()||!window.drawingTools->isHidden())return 207;
     window.setDark(true);capture("cut30");
+    {
+        if(window.stationBar->isHidden()||window.stationDock->isHidden()||!window.gridBar->isHidden())return 801;
+        window.profileFile=scratch.filePath("workspace-ui/cutters.json");
+        auto second=window.profiles.current();second.name="Roll cutter";second.dmpl=true;
+        window.profiles.list<<second;
+        QSettings stock(QFileInfo(window.recovery).absolutePath()+"/materials.ini",QSettings::IniFormat);
+        stock.setValue("Vinyl/passes",2);stock.setValue("Vinyl/speed",15);stock.setValue("Vinyl/force",20);
+        stock.setValue("Vinyl/offset",.25);stock.setValue("Vinyl/overcut",.15);stock.sync();
+        window.displayProfile();
+        window.stationStock->activated(window.stationStock->findData("Vinyl"));
+        if(window.defaultPasses!=2||window.jobProfile().speed!=15||window.jobProfile().offset!=.25)return 802;
+        window.findChild<QPushButton*>("checkSheet")->click();
+        if(!window.stationReport->text().contains("lifts")){qWarning()<<window.stationReport->text();return 803;}
+        window.resize(1280,800);capture("studio80");
+        window.resize(1024,700);capture("small80");
+        if(window.height()>700||window.stationFeed->value()<=0||!window.stationJog->isVisible())return 807;
+        window.copies.setValue(3);window.commit();
+        if(window.stationFeed->value()!=0||window.stationCheck().contains("lifts"))return 808;
+        window.undo(-1);window.resize(1280,800);
+        stock.setValue("Vinyl/passes",9);stock.sync();
+        if(window.selectStock("Vinyl")||window.defaultPasses!=2)return 804;
+        window.stationCutter->activated(1);
+        if(window.stationJog->isEnabled()||window.defaultPasses!=1||window.stationStock->currentIndex()!=0||window.stationReport->text().contains("lifts"))return 805;
+        window.stationCutter->activated(0);
+        if(!window.stationJog->isEnabled()||window.state()!=original)return 806;
+    }
     window.saveWorkspaces();
     QSettings saved(window.uiFile(),QSettings::IniFormat);
     if(saved.value("workspace").toInt()!=2||saved.value("workspaceLayout/1").toByteArray().isEmpty())return 214;
