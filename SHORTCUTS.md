@@ -11,6 +11,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+3 | Cut workspace |
 | Ctrl+Alt+W | Production workspace |
 | Ctrl+Alt+H | Plotter dashboard |
+| Ctrl+Alt+K | Plotter Compatibility Centre |
 | Ctrl+Shift+F | Draw a freehand path |
 | Ctrl+Shift+J | Join nearest endpoints |
 | Ctrl+Alt+J | Open Cutting Manager |

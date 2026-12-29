@@ -12,16 +12,27 @@ static cutter::Profile couponProfile(cutter::Profile p,bool pressure,int cell,in
     return p;
 }
 
-QStringList calibrationLog(QString entry={}){
+static QString machineLogKey(const cutter::Profile &p){
+    QJsonArray fields{p.name,p.maker,p.model,p.port,p.adapter,p.dmpl,p.driver.resolution,
+                      p.driver.swapAxes,p.driver.reverseX,p.driver.reverseY};
+    return "machines/"+QString::fromLatin1(QCryptographicHash::hash(
+        QJsonDocument(fields).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+}
+QStringList calibrationLog(QString entry={},bool currentOnly=false){
     QSettings log(QFileInfo(recovery).absolutePath()+"/calibration.ini",QSettings::IniFormat);
+    auto key=machineLogKey(profiles.current());
+    auto machine=log.value(key).toStringList();
     auto entries=log.value("trials").toStringList();
     if(!entry.isEmpty()){
         entries.prepend(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm")+"   /   "+entry);
         while(entries.size()>200)entries.removeLast();
+        machine.prepend(entries.first());
+        while(machine.size()>100)machine.removeLast();
+        log.setValue(key,machine);
         log.setValue("trials",entries);log.sync();
         if(log.status()!=QSettings::NoError)warn("Calibration history could not be saved.");
     }
-    return entries;
+    return currentOnly?machine:entries;
 }
 
 void calibrationLab(){

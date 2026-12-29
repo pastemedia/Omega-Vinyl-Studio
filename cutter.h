@@ -9,6 +9,24 @@ namespace cutter {
 inline QStringList flows(){return {"None","RTS/CTS","XON/XOFF"};}
 inline QStringList rates(){return {"1200","2400","4800","9600","19200","38400","57600","115200"};}
 
+// Labels and setup guidance only. A model name cannot establish the active dialect.
+inline QMap<QString,QStringList> machineCatalog(){
+    return {
+        {"Graphtec",{"CE6000-60","CE7000-60","FC9000-75"}},
+        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24"}},
+        {"GCC",{"Expert II 24","Jaguar V"}},
+        {"Summa",{"S One D60","S One D120"}},
+        {"USCutter",{"MH 721","SC2 28"}},
+        {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
+}
+inline QString machineGuide(QString maker){
+    if(maker=="Graphtec")return "Check COMMAND on the panel. Choose HP-GL only if available and selected. GP-GL is unsupported. Verify the step size for that mode.";
+    if(maker=="Roland")return "Check the manual for HP-GL compatibility and a serial interface. CAMM-GL or a USB printer driver alone cannot establish compatibility.";
+    if(maker=="GCC")return "Confirm the active emulation and serial handshake in the cutter menu. Match the resolution before checking pen travel.";
+    if(maker=="Summa")return "Confirm the exact emulation on the panel. DMPL variants differ. Only mode 2 is available experimentally.";
+    return "Check the controller manual for serial settings and command language. USB bridge names identify adapters only. Install the correct Windows serial driver.";
+}
+
 struct Profile {
     QString name="Generic HP-GL",port;
     int baud=9600,flow=0,timeout=10;
@@ -213,13 +231,7 @@ struct Editor:QDialog {
         auto *form=new QFormLayout(general);
         auto *driverTab=new QWidget;tabs->addTab(driverTab,"Driver and transmission");
         auto *driverForm=new QFormLayout(driverTab);
-        // These are identification labels only. Do not infer a command dialect.
-        QMap<QString,QStringList> catalog{
-            {"Graphtec",{"CE6000-60","CE7000-60","FC9000-75"}},
-            {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24"}},
-            {"GCC",{"Expert II 24","Jaguar V"}},
-            {"Summa",{"S One D60","S One D120"}},
-            {"USCutter",{"MH 721","SC2 28"}}};
+        auto catalog=machineCatalog();
         for(const auto &p:draft.list)if(!p.maker.isEmpty()&&!p.model.isEmpty()&&!catalog[p.maker].contains(p.model))
             catalog[p.maker]<<p.model;
         maker.setEditable(true);maker.addItem("");maker.addItems(catalog.keys());

@@ -1,6 +1,9 @@
 // Linux-only integration test. All traffic is confined to a new pseudo-terminal.
 #include "jog.h"
+#include "connection_wizard.h"
 #include <fcntl.h>
+#include <future>
+#include <poll.h>
 #include <unistd.h>
 #include <stdlib.h>
 int main(int argc,char **argv){
@@ -16,6 +19,26 @@ int main(int argc,char **argv){
     if(!cutter::openPort(port,name,profile).isEmpty())return 2;
     char probe;
     if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;
+    port.close();
+    profile.port=name;
+    if(!cutter::openPort(port,name,profile,true).isEmpty())return 45;
+    profile.dmpl=true;
+    if(!cutter::identify(port,profile).contains("unavailable")||read(master,&probe,1)>0)return 46;
+    profile.dmpl=false;
+    if(write(master,"OLD\r",4)!=4||!cutter::identify(port,profile).contains("before query")||read(master,&probe,1)>0)return 47;
+    port.readAll();
+    auto checkReply=[&](QByteArray reply,QString expected){
+        auto fake=std::async(std::launch::async,[master,reply]{
+            pollfd input{master,POLLIN,0};
+            char query[16];
+            return poll(&input,1,1200)>0&&read(master,query,sizeof query)==3&&
+                QByteArray(query,3)=="OI;"&&write(master,reply.constData(),reply.size())==reply.size();
+        });
+        auto response=cutter::identify(port,profile);
+        return fake.get()&&response.contains(expected);
+    };
+    if(!checkReply("CUTTER-63\r","CUTTER-63")||!checkReply("OI;\r","echoed")||
+       !checkReply(QByteArray(130,'X'),"Unexpected"))return 48;
     port.close();
     {
         profile.port=name;profile.allowTap=true;profile.speed=8;profile.force=15;

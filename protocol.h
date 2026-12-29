@@ -8,24 +8,24 @@ inline QByteArray dmpl2(const QByteArray &data){
     if(!data.startsWith("IN;PA;")||!data.endsWith("PU;"))return {};
     QByteArray wire=" ;:ECN A L0 ";
     QByteArray last;
-    bool down=false;
+    bool down=false,positioned=false;
     for(int pos=6;pos<data.size();){
         int end=data.indexOf(';',pos);
         if(end<0||end-pos>24)return {};
         auto op=data.mid(pos,end-pos);pos=end+1;
         if(op=="PU"){
             if(down)wire+="U"+last+" ";
-            down=false;continue;
+            down=false;positioned=false;continue;
         }
         bool cut=op.startsWith("PD");
-        if((!cut&&!op.startsWith("PU"))||(cut&&last.isEmpty()))return {};
+        if((!cut&&!op.startsWith("PU"))||(cut&&!positioned)||(!cut&&down))return {};
         auto xy=op.mid(2);
         int comma=xy.indexOf(',');
         if(comma<1)return {};
         bool a=false,b=false;
         int x=xy.left(comma).toInt(&a),y=xy.mid(comma+1).toInt(&b);
         if(!a||!b||xy!=QByteArray::number(x)+","+QByteArray::number(y))return {};
-        last=xy;down=cut;
+        last=xy;positioned=true;down=cut;
         wire+=(cut?'D':'U');wire+=xy;wire+=' ';
     }
     return last.isEmpty()?QByteArray():wire;
