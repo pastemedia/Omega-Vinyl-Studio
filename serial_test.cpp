@@ -1,5 +1,7 @@
 // Linux-only integration test. All traffic is confined to a new pseudo-terminal.
 #include "jog.h"
+#include "roll_check.h"
+#include <QJSEngine>
 #include "connection_wizard.h"
 #include "communication.h"
 #include <fcntl.h>
@@ -264,6 +266,19 @@ int main(int argc,char **argv){
         if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
     }
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
+    {
+        // A tool-up check must not inherit the job's blade or setup commands.
+        QJSEngine js;
+        auto input=js.evaluate("({paths:[[[40,40],[80,201]]],bounds:[[40,40,80,201]],kinds:['Art'],hpgl:'IN;PA;VS8;FS15;PU40,40;PD80,201;PU;'})");
+        cutting::Plan plan(input,100);
+        auto p=profile;p.driver={30,16,true,false,true};p.speed=8;p.force=15;
+        spool::Job roll{"Virtual roll",p.driver.encode(plan.output(1),50,100),p,50,100,1};
+        cutting::RollCheck check(roll,plan,{});
+        check.prepare(.01,10);
+        const QByteArray expected="PU;PA;PU-152,0;PU0,0;PU;";
+        if(check.motion!=expected||!cutter::transfer(port,check.motion,2,nullptr,16).isEmpty()||
+           receive(expected.size())!=expected)return 81;
+    }
     const QByteArray frame("IN;PA;PU;PU420,2400;PU1260,2400;PU1260,3200;PU420,3200;PU420,2400;PU0,0;PU;");
     if(!cutter::transfer(port,frame,2,nullptr).isEmpty())return 11;
     if(receive(frame.size())!=frame)return 13;

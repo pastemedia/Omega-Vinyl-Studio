@@ -109,3 +109,55 @@
     auto sections=cross.bySection(25);
     if(sections!=QVector<int>({0,3,-1})||cross.order!=QVector<int>({0,1,2})||cross.output(1)!=span.property("hpgl").toString().toLatin1())return 877;
 }
+{
+    auto source=js.evaluate("prepare([[[5,10],[25,10],[25,90],[5,90],[5,10]],[[10,75],[15,75],[15,80],[10,80],[10,75]]],30,100,1,0,false,true,40,null,{speed:12,force:8})");
+    cutting::Plan plan(source,100);
+    auto bands=plan.bySection(25);
+    cutter::Profile profile;profile.speed=12;profile.force=8;profile.driver={100,64,true,false,true};
+    spool::Job job{"Tracking trial",profile.driver.encode(plan.output(2),30,100),profile,30,100,2};
+    try{
+        cutting::RollDialog d(job,plan,bands);
+        auto &check=d.check;
+        if(check.jobs.size()!=3||check.labels!=QStringList({"S1","S4","Finish"})||!check.motion.isEmpty()||d.feed.isEnabled())return 907;
+        QByteArray joined=plan.header;
+        for(auto part:check.jobs){
+            if(part.passes!=2||!part.data.startsWith(plan.header)||part.data.count("PU;")!=2)return 908;
+            joined+=part.data.mid(plan.header.size());
+        }
+        if(joined!=job.data||qAbs(check.reach-93)>.001)return 909;
+        d.clearance.setValue(3);d.grip.setValue(4);
+        if(check.motion!="PU;PA;PU-9600,0;PU0,0;PU;"||!d.feed.isEnabled()||d.queue.isEnabled())return 910;
+        d.drift.setValue(0);
+        if(d.verified.isEnabled()||d.record.isEnabled())return 922;
+        d.slip.setValue(0);d.verified.click();if(d.queue.isEnabled())return 911;
+        d.fixed.click();if(!d.queue.isEnabled())return 912;
+        d.slip.setValue(-.51);d.verified.click();
+        if(!d.record.isEnabled()||d.queue.isEnabled())return 913;
+        QString log;d.log=[&](QString s){log=s;};d.record.click();
+        if(!log.contains("Retest"))return 914;
+        d.slip.setValue(.5);d.drift.setValue(-.25);
+        if(d.queue.isEnabled()||d.record.isEnabled())return 915;
+        d.verified.click();
+        if(!d.queue.isEnabled())return 916;
+        QByteArray motion;d.send=[&](QByteArray data,QString){motion=data;};d.feed.click();
+        if(motion!=check.motion||d.verified.isChecked()||d.queue.isEnabled()||d.measured())return 917;
+        d.grip.setValue(4.01);if(!check.motion.isEmpty())return 918;
+        cutting::RollCheck single(job,plan,{});
+        if(single.jobs.size()!=1||single.jobs[0].data!=job.data)return 920;
+        d.clearance.setValue(.01);d.grip.setValue(0);
+        if(check.motion!="PU;PA;PU-9301,0;PU0,0;PU;")return 923;
+        auto bad=bands;bad[plan.order.first()]=10;
+        try{cutting::RollCheck stale(job,plan,bad);return 924;}catch(const QString &){}
+        auto other=job;other.profile.dmpl=true;
+        try{cutting::RollCheck dmpl(other,plan,{});return 925;}catch(const QString &){}
+        if(app.arguments().contains("--capture")){
+            auto longRun=js.evaluate("prepare([[[10,60],[80,120]],[[20,350],[110,430]],[[20,510],[180,600]],[[20,850],[90,900]],[[40,1020],[140,1180]]],610,1200,1,0,false,true,40)");
+            cutting::Plan route(longRun,1200);
+            auto ordered=route.bySection(250);
+            cutting::RollDialog preview({"Shop window lettering",route.output(1),{},610,1200,1},route,ordered);
+            preview.drift.setValue(-.32);preview.slip.setValue(.12);
+            preview.verified.click();preview.fixed.click();
+            preview.show();app.processEvents();preview.grab().save("roll77.png");
+        }
+    }catch(const QString &message){qWarning()<<message;return 921;}
+}

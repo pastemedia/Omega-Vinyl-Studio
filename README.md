@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.6
+# Omega Vinyl Studio 7.7
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,17 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Long roll checks in 7.7
+
+Choose **Roll check** in an HP-GL vinyl cut preview. For separate runs first choose a section length and click **Sections**. Otherwise the check uses the continuous job. The table shows actual tool travel from the lower-left origin in the encoded device grid, including blade compensation, finishing paths and passes.
+
+1. Set loaded length in the design before preview. **Beyond cut** adds clearance past the furthest Y position, rounded up to a device step. **Roller reserve** leaves unused stock at the end. Confirm both against your machine. The defaults of 10 and 20 mm are examples.
+2. Remove the tool. Check roller placement, release enough slack, mark the edge and confirm zero. **Test feed and rewind** requests a separately confirmed serial move to the calculated Y and back to zero. No blade-down, speed or pressure commands are sent. Use the physical stop for buffered motion.
+3. After motion stops, enter the signed change in edge gap and return error. Verify both readings against this roll. The tolerance applies to each absolute error in mm. **Record readings** saves passing or failed results in Machine Calibration Studio. Check roller alignment for lateral drift and feed grip for slip. Recheck after loading or adjusting stock.
+4. **Queue** adds waiting jobs only. Run numbered sections manually in order without changing the origin, advancing stock or enabling automatic feed between jobs. Use separate runs only on cutters that preserve the coordinate origin across initialization and reconnects. Long paths can cross section boundaries. Finish runs last. Check physical completion after each run. Avoid also sending the full preview.
+
+The check is optional. Measurements are operator supplied. Its margin and tolerance checks apply to this dialog, and do not interlock other output routes or verify physical motion.
 
 ## Blade calibration and small lettering in 7.6
 
@@ -588,7 +599,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
