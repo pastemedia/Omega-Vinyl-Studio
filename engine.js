@@ -62,19 +62,25 @@ function fineContour(p,units,stats){
     }
     out.push(p[n]);
     // Start a small loop on a straight run, away from the fragile corner.
-    var best=-1,longest=0,split=0,l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
+    var best=-1,clearance=0,split=0,l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
     for(var k=0;k<out.length-1;k++){
         var pt=out[k],dx=out[k+1][0]-pt[0],dy=out[k+1][1]-pt[1];
         l=Math.min(l,pt[0]);r=Math.max(r,pt[0]);t=Math.min(t,pt[1]);h=Math.max(h,pt[1]);
         var length=dx*dx+dy*dy;
-        if(length>longest){
+        if(length>=units*units&&length/4>clearance){
             // Only split at an exact grid point on the original edge.
             var a0=Math.abs(dx),b0=Math.abs(dy);
             while(b0){var rem=a0%b0;a0=b0;b0=rem;}
-            if(a0>=2){best=k;longest=length;split=Math.floor(a0/2)/a0;}
+            // Maximise distance to the nearer corner. A shorter edge can
+            // offer a better start when a long diagonal has few grid points.
+            if(a0>=2){
+                var fraction=Math.floor(a0/2)/a0;
+                var margin=length*fraction*fraction;
+                if(margin>clearance){best=k;clearance=margin;split=fraction;}
+            }
         }
     }
-    if(best<0||longest<units*units||Math.max(r-l,h-t)>25*units)return out;
+    if(best<0||Math.max(r-l,h-t)>25*units)return out;
     var mid=[0,1].map(function(axis){
         return out[best][axis]+Math.round((out[best+1][axis]-out[best][axis])*split);
     });
@@ -91,6 +97,20 @@ function testPattern(w,h,options,pattern,cell) {
             });
         }
         return prepare(paths,w,h,1,0,false,false,40,null,options);
+    }
+    if(pattern===5||pattern===6){
+        // Closed A and E outlines with a counter, acute tips and inside corners.
+        // Keep the same nominal centre for both sizes on the 25 mm cell pitch.
+        var size=pattern===5?8:5,scale=size/8;
+        var letters=[
+            [[2.25,3],[3,5.5],[3.75,3],[2.25,3]],
+            [[0,0],[2.25,8],[3.75,8],[6,0],[4.5,0],[4.125,1.5],[1.875,1.5],[1.5,0],[0,0]],
+            [[8,0],[8,8],[13,8],[13,6.5],[9.5,6.5],[9.5,4.75],[12.5,4.75],
+             [12.5,3.25],[9.5,3.25],[9.5,1.5],[13,1.5],[13,0],[8,0]]
+        ];
+        return trial(letters.map(function(path){
+            return path.map(function(p){return [12.5+(p[0]-6.5)*scale,h-12.5-(p[1]-4)*scale];});
+        }));
     }
     if(pattern===3)return trial([[[5,h-5],[10,h-5],[10,h-10],[15,h-10],[15,h-15],[20,h-15],[20,h-20]]]);
     if(pattern===4)return trial([[[5,h-5],[20,h-20]],[[5,h-20],[20,h-5]]]);

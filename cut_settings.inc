@@ -201,7 +201,7 @@ void cuttingTools(){
     menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});
     menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
-    menu->addAction("Machine Calibration Studio...",this,[this]{calibrationLab();});
+    menu->addAction("Machine Calibration Studio...",this,[this]{calibrationLab();},QKeySequence("Ctrl+Alt+F"));
     menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
     menu->addAction("Preview and cut...",this,[this]{preview();});
     menu->addAction("Material presets...",this,[this]{materials();});

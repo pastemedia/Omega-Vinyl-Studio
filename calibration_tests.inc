@@ -31,7 +31,27 @@
         table->setCurrentCell(2,0);
         gridChecked=gridChecked&&!table->item(2,0)->icon().isNull();
         if(app.arguments().contains("--capture"))dialog->grab().save("calibration68.png");
-        dialog->findChild<QLineEdit*>("trialNotes")->setText("Liner intact");
+        auto *pattern=dialog->findChild<QComboBox*>("trialPattern");
+        auto *fine=dialog->findChild<QCheckBox*>("trialFine");
+        auto *inspection=dialog->findChild<QComboBox*>("trialInspection");
+        auto *save=dialog->findChild<QPushButton*>("saveTrial");
+        auto *snapshot=dialog->findChild<QPushButton*>("snapshotTrial");
+        pattern->setCurrentIndex(4);fine->setChecked(true);
+        inspection->setCurrentIndex(2);
+        gridChecked=gridChecked&&!save->isEnabled()&&!snapshot->isEnabled();
+        table->setCurrentCell(2,1);inspection->setCurrentIndex(3);
+        table->setCurrentCell(2,0);
+        gridChecked=gridChecked&&inspection->currentIndex()==2;
+        fine->setChecked(false);
+        gridChecked=gridChecked&&inspection->currentIndex()==0;
+        fine->setChecked(true);
+        gridChecked=gridChecked&&inspection->currentIndex()==2;
+        inspection->setCurrentIndex(1);
+        notes->setText("Liner intact");
+        gridChecked=gridChecked&&save->isEnabled()&&snapshot->isEnabled()&&preview->isEnabled()
+            &&!table->item(2,0)->icon().isNull()&&table->item(2,1)->text().contains("Hooked");
+        if(app.arguments().contains("--capture"))dialog->grab().save("blade76.png");
+        if(!gridChecked){dialog->reject();return;}
         dialog->findChild<QLineEdit*>("trialMaterial")->setText("Trial vinyl");
         dialog->findChild<QPushButton*>("snapshotTrial")->click();
         dialog->findChild<QTabWidget*>()->setCurrentIndex(0);
@@ -41,6 +61,8 @@
     if(!gridChecked||window.materialName!="Trial vinyl"||qAbs(window.jobProfile().offset-.25)>.001||
        window.defaultPasses!=1||!window.calibrationLog().value(0).contains("Liner intact"))return 832;
     savedMaterials.sync();
+    if(!window.materialFine()||!window.calibrationLog().first().contains("Clean cut")||
+       !window.calibrationLog().first().contains("5 mm"))return 906;
     if(savedMaterials.value("Trial vinyl/force").toInt()!=24||savedMaterials.value("Gloss vinyl/offset").toDouble()!=.3)return 833;
     bool restored=false;
     auto originalMachine=window.profiles;

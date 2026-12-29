@@ -55,7 +55,7 @@ static QString calibrationValues(const cutter::Profile &p){
 
 void calibrationLab(){
     const auto base=jobProfile();
-    QDialog d(this);d.setWindowTitle("Machine Calibration Studio   /   Omega Vinyl Studio");d.resize(1080,660);
+    QDialog d(this);d.setWindowTitle("Machine Calibration Studio   /   Omega Vinyl Studio");d.resize(1120,720);
     QVBoxLayout body(&d);
     QLabel title("MACHINE CALIBRATION     /     "+base.name+"     /     "+base.language());
     title.setTextFormat(Qt::PlainText);title.setWordWrap(true);
@@ -86,7 +86,11 @@ void calibrationLab(){
         auto p=profiles.current();
         bool ok=readCalibration(presets.value(selected()).toObject(),p);
         apply.setEnabled(ok);remove.setEnabled(!selected().isEmpty());
-        savedInfo.setText(ok?"SAVED SETTINGS\n"+calibrationValues(p)+"\n\nCURRENT DEFAULTS\n"+calibrationValues(profiles.current()):
+        const auto data=presets.value(selected()).toObject();
+        QString trial=data.contains("pattern")?QString("\nTrial    %1    /    %2    /    %3")
+            .arg(data["pattern"].toString(),data["fine"].toBool()?"Fine detail":"Standard",data["inspection"].toString()):QString();
+        if(data["fine"].toBool())trial+="\nEnable Fine detail separately or use a matching material preset.";
+        savedInfo.setText(ok?"SAVED SETTINGS\n"+calibrationValues(p)+trial+"\n\nCURRENT DEFAULTS\n"+calibrationValues(profiles.current()):
             presets.isEmpty()?"Choose a test cell and save a named machine preset to compare it here.":"Invalid or missing calibration. Select another preset.");
     };
     connect(&list,&QListWidget::currentRowChanged,&d,inspect);
@@ -116,7 +120,20 @@ void calibrationLab(){
     QComboBox mode,pattern;
     mode.setObjectName("trialMode");
     mode.addItems({"Blade offset × overcut","Speed × pressure"});
-    pattern.addItems({"Square + triangle","Circle + diamond","Stepped corners"});
+    pattern.setObjectName("trialPattern");
+    pattern.addItems({"Square + triangle","Circle + diamond","Stepped corners","Lettering AE   /   8 mm","Lettering AE   /   5 mm"});
+    QCheckBox fine("Fine detail");fine.setObjectName("trialFine");fine.setChecked(materialFine());
+    QComboBox verdict;verdict.setObjectName("trialInspection");
+    verdict.addItems({"Unrated","Clean cut","Rounded corners","Hooked corners","Open seam","Lifting detail","Liner scored","Incomplete cut"});
+    const QStringList guidance={
+        "", "Check the inner opening and liner before saving.",
+        "Check blade depth. In the blade grid, test a slightly higher offset on fresh scrap.",
+        "Check for double compensation. In the blade grid, test a slightly lower offset.",
+        "Check blade rotation and slip before increasing overcut in the blade grid.",
+        "Check blade sharpness. Try lower speed and less overcut.",
+        "Stop. Reduce blade exposure or pressure before another test.",
+        "Check blade condition, depth and support before adjusting pressure."
+    };
     grid->addWidget(&mode,0,0);grid->addWidget(&pattern,0,1);
     QTableWidget table(3,3);table.setObjectName("couponGrid");
     table.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
@@ -141,9 +158,11 @@ void calibrationLab(){
     for(auto *box:{&vs,&fs})box->setRange(1,49);
     form->addRow("Offset step",&offset);form->addRow("Overcut step",&extra);
     form->addRow("Speed step",&vs);form->addRow("Pressure step",&fs);
-    QLabel help;help.setWordWrap(true);help.setMaximumWidth(310);form->addRow(&help);
-    QLineEdit notes;notes.setMaxLength(160);notes.setPlaceholderText("Weeding, corners, liner condition...");
-    form->addRow("Result",&notes);
+    form->addRow(&fine);
+    QLabel help;help.setWordWrap(true);help.setFixedWidth(305);form->addRow(&help);
+    QLineEdit notes;notes.setMaxLength(160);notes.setPlaceholderText("Add a note...");
+    form->addRow("Inspection",&verdict);
+    form->addRow("Notes",&notes);
     QLineEdit name;name.setMaxLength(48);name.setPlaceholderText("New preset name");
     form->addRow("Preset name",&name);
     QPushButton snapshot("Save machine preset");
@@ -166,35 +185,57 @@ void calibrationLab(){
         return couponProfile(base,mode.currentIndex()==1,n,vs.value(),fs.value(),offset.value(),extra.value());
     };
     auto setting=[](int n){return n?QString::number(n):QString("device");};
-    auto summary=[&]{
-        auto p=candidate(cell());
+    auto trialPath=[&](const cutter::Profile &p,int n){
+        auto options=p.options();options["fine"]=fine.isChecked();
+        // Pattern IDs 3 and 4 are open pen tests, outside the blade grid.
+        int id=pattern.currentIndex();
+        return js.globalObject().property("testPattern").call({85,85,js.toScriptValue(options),id<3?id:id+2,n});
+    };
+    auto summary=[&](int n){
+        auto p=candidate(n);
         return QString("Cell %1   /   %2   /   VS %3   FS %4   /   Offset %5 mm   Overcut %6 mm")
-              .arg(cell()+1).arg(pattern.currentText(),setting(p.speed),setting(p.force))
-              .arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2);
+              .arg(n+1).arg(pattern.currentText(),setting(p.speed),setting(p.force))
+              .arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2)+(fine.isChecked()?"   /   Fine detail":"   /   Standard");
     };
     QSet<int> reviewed;
     QHash<QString,QString> drafts;
-    auto key=[&]{return summary();};
+    QHash<QString,int> inspections;
+    auto key=[&]{return summary(cell());};
+    // Record the inspection against the actual test parameters, not just the tile.
+    auto trialKey=[&](int n){
+        return QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(candidate(n).options()))
+            .toJson(QJsonDocument::Compact))+summary(n);
+    };
     auto refresh=[&]{
         bool pressure=mode.currentIndex()==1;
         offset.setEnabled(!pressure);extra.setEnabled(!pressure);
         vs.setEnabled(pressure&&base.speed);fs.setEnabled(pressure&&base.force);
         help.setText(pressure?"Columns increase speed. Rows increase pressure upward. The highest values come from the active preset. Check VS and FS support.":"Columns increase blade offset. Rows increase overcut upward. Rounded corners suggest more offset, hooks suggest less. Disable hardware compensation first.");
-        QString geometryError;
+        if(verdict.currentIndex()>0)help.setText(guidance.at(verdict.currentIndex()));
+        QString geometryError,detailInfo;
         for(int n=0;n<9;n++){
             auto p=candidate(n);
             auto *item=table.item(2-n/3,n%3);
             auto label=pressure?QString("VS %1\nFS %2").arg(setting(p.speed),setting(p.force)):
                 QString("Offset %1 mm\nOvercut %2 mm").arg(p.offset,0,'f',2).arg(p.overcut,0,'f',2);
             if(pressure&&(p.speed<1||p.force<1))label="Unavailable";
-            item->setText(QString::number(n+1)+(reviewed.contains(n)?"   /   Previewed":"")+"\n"+label);
+            int resultIndex=inspections.value(trialKey(n));
+            QString mark=resultIndex?"   /   "+verdict.itemText(resultIndex):reviewed.contains(n)?"   /   Previewed":"";
+            item->setBackground(QColor(resultIndex==1?"#c1efdf":resultIndex>1?"#ffe0c7":"#f2f6fa"));
+            item->setToolTip(summary(n)+"\n"+guidance.at(resultIndex));
+            item->setText(QString::number(n+1)+mark+"\n"+label);
             item->setIcon(QIcon());
             if(p.speed<0||p.force<0||label=="Unavailable")continue;
             // Draw the actual device-grid geometry, including compensation.
             p.name=profiles.current().name;
-            auto result=js.globalObject().property("testPattern").call({85,85,js.toScriptValue(p.options()),pattern.currentIndex(),n});
+            auto result=trialPath(p,n);
             try{
                 if(result.isError())throw result.toString();
+                if(n==cell()&&fine.isChecked()){
+                    auto stats=result.property("detail");
+                    detailInfo=QString("   /   %1 shifted starts, %2 refined turns, %3 overcut limits")
+                        .arg(stats.property("starts").toInt()).arg(stats.property("pivots").toInt()).arg(stats.property("limited").toInt());
+                }
                 cutting::Plan plan(result,85);
                 auto bytes=p.driver.encode(plan.output(1),85,85);
                 spool::Job job{"Calibration",bytes,p,85,85,1};
@@ -218,11 +259,22 @@ void calibrationLab(){
         if(pressure&&(base.dmpl||!base.speed||!base.force))error="Enable both VS and FS in a supported HP-GL profile or material first.";
         else if(pressure&&(base.speed<=2*vs.value()||base.force<=2*fs.value()))error="Reduce the step. All nine speed and pressure values must be positive.";
         else if(widthMM.value()<85||heightMM.value()<85)error="Set media to at least 85 × 85 mm for the grid.";
-        status.setText(error.isEmpty()?summary()+"\nOrigin at lower left. Keep it fixed for this grid. Use fresh scrap for each new grid.":error);
-        preview.setEnabled(error.isEmpty());record.setEnabled(error.isEmpty());savePreset.setEnabled(error.isEmpty());snapshot.setEnabled(error.isEmpty());
+        status.setText(error.isEmpty()?key()+"\nFixed lower-left origin. Use fresh scrap for each grid."+detailInfo:error);
+        preview.setEnabled(error.isEmpty());record.setEnabled(error.isEmpty());
+        verdict.setEnabled(error.isEmpty());
+        const bool canSave=error.isEmpty()&&verdict.currentIndex()<=1;
+        savePreset.setEnabled(canSave);snapshot.setEnabled(canSave);
     };
-    connect(&notes,&QLineEdit::textEdited,&d,[&](QString text){drafts[key()]=text;});
-    auto changed=[&]{notes.setText(drafts.value(key()));refresh();};
+    connect(&notes,&QLineEdit::textEdited,&d,[&](QString text){drafts[trialKey(cell())]=text;});
+    connect(&verdict,QOverload<int>::of(&QComboBox::currentIndexChanged),&d,[&](int index){
+        inspections[trialKey(cell())]=index;refresh();
+    });
+    auto changed=[&]{
+        QSignalBlocker guard(verdict);
+        verdict.setCurrentIndex(inspections.value(trialKey(cell())));
+        notes.setText(drafts.value(trialKey(cell())));refresh();
+    };
+    connect(&fine,&QCheckBox::toggled,&d,changed);
     connect(&table,&QTableWidget::currentCellChanged,&d,changed);
     for(auto *box:{&mode,&pattern})connect(box,QOverload<int>::of(&QComboBox::currentIndexChanged),&d,changed);
     for(auto *box:{&vs,&fs})connect(box,QOverload<int>::of(&QSpinBox::valueChanged),&d,changed);
@@ -232,15 +284,15 @@ void calibrationLab(){
            "This position was previewed earlier. Is the position unused or the scrap replaced?",
            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
         auto p=candidate(cell());
-        auto result=js.globalObject().property("testPattern").call({85,85,js.toScriptValue(p.options()),pattern.currentIndex(),cell()});
+        auto result=trialPath(p,cell());
         if(!result.isError()){reviewed.insert(cell());refresh();}
-        showJob(result,true,{},85,QString("trial-%1.plt").arg(cell()+1),85,false,&p,false,summary());
+        showJob(result,true,{},85,QString("trial-%1.plt").arg(cell()+1),85,false,&p,false,key());
     });
     auto log=[&](QString suffix){
-        history->clear();history->addItems(calibrationLog(base.name+"   /   "+summary()+"   /   "+notes.text().trimmed()+suffix));
+        history->clear();history->addItems(calibrationLog(base.name+"   /   "+key()+"   /   "+verdict.currentText()+"   /   "+notes.text().trimmed()+suffix));
     };
     connect(&record,&QPushButton::clicked,&d,[&]{
-        if(notes.text().trimmed().isEmpty())return warn("Enter a result after inspecting the sample.");
+        if(!verdict.currentIndex()&&notes.text().trimmed().isEmpty())return warn("Choose an inspection result or enter notes.");
         log({});tabs.setCurrentIndex(1);
     });
     connect(&snapshot,&QPushButton::clicked,&d,[&]{
@@ -250,7 +302,8 @@ void calibrationLab(){
         if(presets.size()>=100)return warn("Delete a machine preset before adding another.");
         auto p=candidate(cell());
         QJsonObject values{{"offset",p.offset},{"overcut",p.overcut},{"speed",p.speed},
-                           {"force",p.force},{"scaleX",p.scaleX},{"scaleY",p.scaleY}};
+                           {"force",p.force},{"scaleX",p.scaleX},{"scaleY",p.scaleY},
+                           {"pattern",pattern.currentText()},{"fine",fine.isChecked()},{"inspection",verdict.currentText()}};
         auto next=presets;next.insert(label,values);
         if(!persist(next))return;
         list.setCurrentRow(presets.keys().indexOf(label));log("   /   Machine preset "+label);
@@ -264,7 +317,7 @@ void calibrationLab(){
         if(store.childGroups().contains(label,Qt::CaseInsensitive))return warn("Choose a new name to keep the existing preset.");
         auto p=candidate(cell());
         store.beginGroup(label);store.setValue("speed",p.speed);store.setValue("force",p.force);
-        store.setValue("offset",p.offset);store.setValue("overcut",p.overcut);store.setValue("passes",1);
+        store.setValue("offset",p.offset);store.setValue("overcut",p.overcut);store.setValue("passes",1);store.setValue("fine",fine.isChecked());
         store.endGroup();store.sync();
         if(store.status()!=QSettings::NoError)return warn("Could not save the new material.");
         materialName=label;materialSettings=p;defaultPasses=1;

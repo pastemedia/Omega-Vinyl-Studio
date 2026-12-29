@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.5
+# Omega Vinyl Studio 7.6
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,15 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Blade calibration and small lettering in 7.6
+
+Open **Cutting → Machine Calibration Studio** with **Ctrl+Alt+F**. Use at least 85 × 85 mm of scrap. Verify blade exposure and disable duplicate hardware compensation. Keep the lower-left origin fixed. Each preview covers one cell. Confirm each send separately.
+
+1. Choose **Lettering AE** at 8 mm or 5 mm. Check the opening inside A, the tips and the inside corners of E. Sizes are nominal before travel correction. Use **Blade offset × overcut** first. Test **Speed × pressure** only when your HP-GL cutter supports VS and FS.
+2. Compare **Fine detail** with standard cutting on fresh scrap. Fine detail chooses a start with the greatest available corner clearance among eligible straight edges. The readout counts shifted starts, refined pivots and contours where the requested overcut was reduced. Orange marks the first tool-down point.
+3. Inspect each physical sample and select a result. Green means clean and orange marks a defect. Follow the advice for that result. Change one variable at a time. Results and notes follow the cell, pattern, settings and detail mode for this session. **Record result** saves the observation in history.
+4. A marked defect blocks both preset buttons. An unrated trial can still be saved and is labelled unrated in history. **Save new material and apply** carries Fine detail into Cut & Plot, Cutting Console and Production workspace. Machine presets show the inspection and detail mode for reference and apply only the six cutter settings.
 
 ## Advanced plotter controls in 7.5
 
@@ -579,7 +588,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
