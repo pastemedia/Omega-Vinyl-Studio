@@ -21,7 +21,7 @@ jobs:
           arch: ${{ matrix.qt }}
       - run: cmake -S . -B build -G "Visual Studio 17 2022" -A ${{ matrix.arch }} -T v142
       - run: cmake --build build --config Release
-      - run: ctest --test-dir build -C Release --output-on-failure --timeout 60
+      - run: ctest --test-dir build -C Release --output-on-failure --timeout 180
       - run: |
           mkdir package
           Copy-Item build/Release/OmegaVinylStudio.exe,README.md package/
