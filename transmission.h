@@ -53,7 +53,27 @@ struct Reply {
     }
 };
 
+struct BufferPolicy {
+    int reserve=8,replyMs=1800;
+    bool batch=false;
+    bool valid()const{return reserve>=8&&reserve<=256&&replyMs>=500&&replyMs<=10000;}
+};
+
 struct TransferReport {
+    BufferPolicy policy;
+    int replies=0,freeMin=0,freeMax=0,lastFree=0,batched=0;
+    qint64 lastMs=0,peakMs=0;
+    void sample(int freeBytes,qint64 ms){
+        freeMin=replies?qMin(freeMin,freeBytes):freeBytes;
+        freeMax=qMax(freeMax,freeBytes);lastFree=freeBytes;
+        lastMs=ms;peakMs=qMax(peakMs,ms);++replies;
+    }
+    QString bufferSummary()const{
+        auto settings=QString("Reserve %1 B   /   Reply limit %2 ms   /   %3")
+            .arg(policy.reserve).arg(policy.replyMs).arg(policy.batch?"Batch up to 4":"Single block");
+        return settings+QString("\n%1/%2 replies   /   %3 low-space waits   /   %4 extra blocks").arg(replies).arg(queries).arg(waits).arg(batched)
+            +(replies?QString("\nFree %1–%2 B   /   Peak reply %3 ms").arg(freeMin).arg(freeMax).arg(peakMs):QString());
+    }
     int blocks=0, smallest=0, largest=0, queries=0, waits=0;
     qint64 activeMs=0;
     void addBlock(int size){
@@ -65,15 +85,39 @@ struct TransferReport {
         return QString("%1 (%2 B limit, %3 ms delay)\n%4/%5 B sent in %6 s • %7 B/s • %8 writes (%9–%10 B)")
             .arg(mode).arg(block).arg(delay).arg(sent).arg(total).arg(activeMs/1000.,0,'f',2)
             .arg(sent*1000/qMax<qint64>(1,activeMs)).arg(blocks).arg(smallest).arg(largest)
-            +(queries?QString("\n%1 buffer queries • %2 low-space waits").arg(queries).arg(waits):QString());
+            +(queries?"\n"+bufferSummary():QString());
     }
 };
 
-// ESC . B must never interrupt an HP-GL command. Leave room in the
-// advertised buffer for serial control traffic and discard unused credit.
-inline int bufferBlock(const QByteArray &data,int start,int limit,int available){
-    int n=qMin(limit,qMax(0,available-8));
-    while(n&&data.at(start+n-1)!=';')--n;
-    return n;
-}
+// One allowance per valid ESC . B reply. Only complete HP-GL commands
+// can cross the serial interface. Reuse is opt-in and never adds credit.
+struct BufferWindow {
+    BufferPolicy policy;
+    int available=0,used=0,backoff=0;
+    bool fresh=false;
+    QElapsedTimer age;
+    explicit BufferWindow(BufferPolicy p):policy(p){}
+    void clear(){available=0;used=0;fresh=false;}
+    void grant(int bytes){
+        available=qMax(0,bytes-policy.reserve);used=0;fresh=true;age.start();
+    }
+    bool needsQuery()const{
+        if(!fresh&&(used==0||used>=4||available==0))return true;
+        return policy.batch&&age.elapsed()>=250;
+    }
+    int take(const QByteArray &data,int start,int limit){
+        if(needsQuery())return 0;
+        int n=qMin(limit,qMin(available,data.size()-start));
+        while(n>0&&data.at(start+n-1)!=';')--n;
+        fresh=false;
+        if(!n)return 0;
+        available-=n;++used;backoff=0;
+        if(!policy.batch)available=0;
+        return n;
+    }
+    int waitMs(){
+        backoff=backoff?qMin(640,backoff*2):80;
+        return backoff;
+    }
+};
 }

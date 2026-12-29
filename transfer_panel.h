@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include <cmath>
+#include "transmission.h"
 
 namespace cutter {
 inline QString durationText(double seconds){
@@ -67,7 +68,14 @@ inline void fullScreenButton(QDialog *owner,QPushButton *button){
     });
 }
 struct TransferPanel:QDialog {
-    QLabel phase,elapsed,rate,left,remaining;
+    QLabel phase,elapsed,rate,left,remaining,buffer;
+    void showBuffer(const TransferReport &stats,QString state){
+        auto reading=stats.replies?QString("Last free %1 B    /    Low %2 B    /    Reply %3 ms    /    Peak %4 ms")
+            .arg(stats.lastFree).arg(stats.freeMin).arg(stats.lastMs).arg(stats.peakMs):QString("Awaiting first free-space reply");
+        buffer.setText(QString("BUFFER    /    %1    /    Reserve %2 B    /    %3 waits    /    %4 writes    /    %5 queries\n%6")
+            .arg(state).arg(stats.policy.reserve).arg(stats.waits).arg(stats.blocks).arg(stats.queries).arg(reading));
+        buffer.show();
+    }
     QQueue<QPair<qint64,qint64>> samples;
     QProgressBar bar;
     QPushButton pause{"Pause sending"},stop{"Stop sending   F12"},expand;
@@ -91,6 +99,9 @@ struct TransferPanel:QDialog {
             grid->addWidget(job,1,3);
             if(run->monitor)grid->addWidget(run->monitor(this),6,0,1,4);
         }
+        buffer.setStyleSheet("background:#174b60;color:white;font-weight:bold;padding:10px;");
+        buffer.setWordWrap(true);buffer.setMinimumHeight(62);buffer.hide();
+        grid->addWidget(&buffer,7,0,1,4);
         bar.setRange(0,int(bytes));bar.setValue(0);bar.setFormat("%p% transmitted");bar.setAlignment(Qt::AlignCenter);
         bar.setStyleSheet("QProgressBar{border:1px solid #aac0ce;background:#edf4fa;color:#132f48;font-weight:bold;height:38px;}QProgressBar::chunk{background:#66d3bc;}");
         grid->addWidget(&bar,2,0,1,4);

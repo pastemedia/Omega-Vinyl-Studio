@@ -12,7 +12,11 @@ struct RunSetup:QDialog {
     QDoubleSpinBox extra;
     QSpinBox speed;
     QComboBox ports,preset;
-    QSpinBox block,delay;
+    QSpinBox block,delay,reserve,replyMs;
+    QCheckBox batch{"Batch up to 4 blocks per reply (250 ms maximum)"};
+    cutter::BufferPolicy bufferPolicy()const{
+        return buffered()?cutter::BufferPolicy{reserve.value(),replyMs.value(),batch.isChecked()}:cutter::BufferPolicy{};
+    }
     QCheckBox verified{"My cutter manual confirms ESC . B during cutting"};
     plotout::Destination destination;
     QPushButton choose{"Output..."};
@@ -42,6 +46,8 @@ struct RunSetup:QDialog {
         int index=preset.currentIndex();
         verified.setChecked(false);
         verified.setVisible(buffered());
+        reserve.setVisible(buffered());replyMs.setVisible(buffered());batch.setVisible(buffered());
+        reserve.setValue(8);replyMs.setValue(1800);batch.setChecked(false);
         block.setEnabled(index!=0);delay.setEnabled(index!=0);
         int cap=index==1?32:index==2?128:1024;
         block.setValue(qMin(cap,job.profile.driver.block));
@@ -99,6 +105,15 @@ struct RunSetup:QDialog {
         delay.setRange(0,1000);delay.setSuffix(" ms");
         settings->addWidget(new QLabel("Block limit"));settings->addWidget(&block,1);
         settings->addWidget(new QLabel("Command delay"));settings->addWidget(&delay,1);
+        auto *adaptive=new QHBoxLayout;
+        reserve.setRange(8,256);reserve.setPrefix("Reserve  ");reserve.setSuffix(" B");
+        reserve.setToolTip("Leave this much reported free space unused for controller overhead.");
+        replyMs.setRange(500,qMin(10000,job.profile.timeout*1000));replyMs.setSingleStep(100);
+        replyMs.setPrefix("Reply limit  ");replyMs.setSuffix(" ms");
+        adaptive->addWidget(&reserve);adaptive->addWidget(&replyMs);
+        left->addLayout(adaptive);
+        batch.setToolTip("Requires zero command delay. Only use on a tested cutter with reliable byte counts.");
+        left->addWidget(&batch);
         left->addWidget(&verified);
         verified.setToolTip("Requires bidirectional serial and free space replies in bytes. A missing or invalid reply stops transmission.");
         auto *side=new QVBoxLayout;grid->addLayout(side,1,1);
@@ -142,7 +157,13 @@ struct RunSetup:QDialog {
         applyPreset();
         connect(&preset,QOverload<int>::of(&QComboBox::currentIndexChanged),this,&RunSetup::applyPreset);
         connect(&block,QOverload<int>::of(&QSpinBox::valueChanged),this,changed);
-        connect(&delay,QOverload<int>::of(&QSpinBox::valueChanged),this,changed);
+        connect(&delay,QOverload<int>::of(&QSpinBox::valueChanged),this,[this,changed](int ms){
+            if(ms)batch.setChecked(false);
+            batch.setEnabled(!ms);changed();
+        });
+        connect(&reserve,QOverload<int>::of(&QSpinBox::valueChanged),this,changed);
+        connect(&replyMs,QOverload<int>::of(&QSpinBox::valueChanged),this,changed);
+        connect(&batch,&QCheckBox::toggled,this,changed);
         connect(&verified,&QCheckBox::toggled,this,changed);
         connect(&ports,QOverload<int>::of(&QComboBox::currentIndexChanged),this,changed);
         connect(&feed,&QCheckBox::toggled,this,changed);

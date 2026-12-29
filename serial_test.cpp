@@ -40,10 +40,14 @@ int main(int argc,char **argv){
     profile.port=name;
     if(!cutter::openPort(port,name,profile,true).isEmpty())return 45;
     {
+        cutter::BufferWindow stale({16,800,true});
+        stale.grant(512);
+        QThread::msleep(260);
+        if(!stale.needsQuery()||stale.take("PU;",0,3))return 91;
         QByteArray job="IN;PA;PU400,400;"+QByteArray("PD800,800;").repeated(300)+"PU;";
         QByteArray request=cutter::queryBytes(cutter::Inquiry::Buffer),received,pending;
-        int requests=0,limit=0;
-        bool invalid=false,cancelSecond=false;
+        int requests=0,limit=0,reserve=8;
+        bool invalid=false,cancelSecond=false,pauseFirst=false;
         QByteArray fixed;
         QTimer peer;
         QObject::connect(&peer,&QTimer::timeout,[&]{
@@ -56,6 +60,13 @@ int main(int argc,char **argv){
             if(pending.size()>limit||(!pending.isEmpty()&&!pending.endsWith(';')))invalid=true;
             received+=pending;pending.clear();
             ++requests;
+            if(pauseFirst&&requests==1){
+                auto *dialog=QApplication::activeModalWidget();
+                auto *pause=dialog?dialog->findChild<QPushButton*>("pauseTransfer"):nullptr;
+                if(!pause){invalid=true;return;}
+                pause->click();
+                QTimer::singleShot(40,pause,&QPushButton::click);
+            }
             if(cancelSecond&&requests==2){
                 if(auto *dialog=QApplication::activeModalWidget()){
                     QKeyEvent key(QEvent::KeyPress,Qt::Key_F12,Qt::NoModifier);
@@ -64,7 +75,7 @@ int main(int argc,char **argv){
                 return;
             }
             auto reply=fixed.isNull()?QByteArray(requests==1?"0\r":requests==2?"24\r":"128\r"):fixed;
-            limit=qMax(0,reply.trimmed().toInt()-8);
+            limit=qMax(0,reply.trimmed().toInt()-reserve);
             if(write(master,reply.constData(),reply.size())!=reply.size())invalid=true;
         });
         peer.start(1);
@@ -73,18 +84,30 @@ int main(int argc,char **argv){
         auto run=[&]{return cutter::transfer(port,job,1,nullptr,128,0,false,{},nullptr,false,&sent,true,&stats);};
         if(!run().isEmpty()||sent!=job.size()||stats.waits!=1||stats.queries!=requests||
            stats.largest!=120||stats.blocks!=requests-1||received+pending+receive(job.size()-received.size()-pending.size())!=job||invalid)return 81;
+        received.clear();pending.clear();requests=0;limit=0;reserve=16;fixed="528\r";
+        auto batched=cutter::transfer(port,job,1,nullptr,128,0,false,{},nullptr,false,&sent,true,&stats,{16,800,true});
+        if(!batched.isEmpty()||stats.batched==0||requests>8||stats.replies!=requests||
+           stats.lastFree!=528||sent!=job.size()||invalid||
+           received+pending+receive(job.size()-received.size()-pending.size())!=job)return 88;
+        received.clear();pending.clear();requests=0;limit=0;pauseFirst=true;
+        auto paused=cutter::transfer(port,job.left(16),1,nullptr,128,0,false,{},nullptr,false,&sent,true,&stats,{16,800,true});
+        if(!paused.isEmpty()||sent!=16||!received.isEmpty()||stats.queries!=2||invalid||
+           pending+receive(16-pending.size())!=job.left(16))return 90;
+        pauseFirst=false;reserve=8;
+        if(cutter::transfer(port,job,1,nullptr,128,1,false,{},nullptr,false,&sent,true,&stats,{8,800,true}).isEmpty()||sent)return 89;
         received.clear();pending.clear();
         cancelSecond=true;requests=0;limit=0;fixed="24\r";
         if(!run().contains("cancelled")||sent!=16||received!=job.left(16)||stats.queries!=2||invalid)return 87;
         received.clear();cancelSecond=false;
         fixed="0\r";
-        if(!run().contains("stalled")||stats.waits<2||sent)return 82;
+        auto stalled=run();
+        if(!stalled.contains("free space")||!stalled.contains("stalled")||stats.waits<2||sent)return 82;
         fixed="32\r64\r";
         if(run().isEmpty()||sent||stats.queries!=1)return 83;
         fixed=request;
         if(run().isEmpty()||sent)return 84;
         fixed="";
-        if(run().isEmpty()||sent||!received.isEmpty()||!pending.isEmpty())return 85;
+        if(!cutter::transfer(port,job,1,nullptr,128,0,false,{},nullptr,false,&sent,true,&stats,{8,500,false}).contains("No buffer reply")||sent||!received.isEmpty()||!pending.isEmpty())return 85;
         if(cutter::transfer(port,job,1,nullptr,128,0,true,{},nullptr,false,&sent,true).isEmpty()||sent)return 86;
     }
     profile.dmpl=true;

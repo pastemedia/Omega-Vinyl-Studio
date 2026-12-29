@@ -495,11 +495,12 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool r
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
 inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={},const RunInfo *run=nullptr,bool full=false,qint64 *sent=nullptr,
-                        bool buffered=false,TransferReport *report=nullptr){
+                        bool buffered=false,TransferReport *report=nullptr,BufferPolicy policy={}){
     if(sent)*sent=0;
-    TransferReport stats;
+    TransferReport stats;stats.policy=policy;
     if(report)*report=stats;
     if(buffered){
+        if(!policy.valid()||(policy.batch&&delayMs))return "Check buffer settings. Batching requires zero command delay.";
         if(dmpl||!device.isReadable()||!bytes.endsWith(';'))return "Buffer checks require bidirectional HP-GL.";
         for(int start=0;start<bytes.size();){
             int end=bytes.indexOf(';',start)+1;
@@ -517,15 +518,21 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QEventLoop loop;
     QTimer stall,pacing,response;
     response.setSingleShot(true);
-    int probeRemaining=0,credit=-1;
-    bool asking=false;
+    int probeRemaining=0;
+    BufferWindow window(policy);
+    QElapsedTimer queryClock;
+    bool asking=false,discardReply=false,lowSpace=false;
     Reply reply;
     pacing.setSingleShot(true);pacing.setTimerType(Qt::PreciseTimer);
     stall.setSingleShot(true);stall.setInterval(seconds*1000);
     QString failure;
     qint64 queued=0,written=0;
     QTimer heartbeat;
-    auto update=[&]{progress.report(written,(paused?heldAt:elapsed.elapsed())-heldTime,paused);};
+    auto update=[&]{
+        progress.report(written,(paused?heldAt:elapsed.elapsed())-heldTime,paused);
+        if(buffered)progress.showBuffer(stats,paused?"Paused":written==bytes.size()?"Sent":asking?"Checking":
+            lowSpace?QString("Waiting %1 ms").arg(window.backoff):policy.batch?"Batch":"Single block");
+    };
     QObject::connect(&heartbeat,&QTimer::timeout,&loop,update);
     bool done=false;
     auto finish=[&](QString message){
@@ -537,11 +544,12 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         if(written==bytes.size()){finish({});return;}
         if(paused||pacing.isActive()||asking||probeRemaining)return;
         if(!stall.isActive())stall.start();
-        if(buffered&&credit<0){
+        if(buffered&&window.needsQuery()){
+            window.clear();
             if(device.bytesAvailable()){finish("Unexpected input before buffer query.");return;}
             auto query=queryBytes(Inquiry::Buffer);
             asking=true;reply=Reply();probeRemaining=query.size();
-            response.start(1800);
+            discardReply=false;queryClock.start();response.start(policy.replyMs);
             ++stats.queries;
             if(device.write(query)!=query.size())finish("Buffer query write failed.");
             return;
@@ -552,20 +560,25 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
             if(end>=0)size=qMin(size,end+1-int(queued));
         }
         if(buffered){
-            size=bufferBlock(bytes,int(queued),size,credit);
-            progress.phase.setText(QString("%1    /    %2 B free    /    %3")
-                .arg(device.portName()).arg(credit).arg(size?QString("Sending %1 B").arg(size):QString("Waiting for space")));
-            credit=-1;
-            if(!size){++stats.waits;pacing.start(120);return;}
+            bool extra=window.used>0;
+            size=window.take(bytes,int(queued),size);
+            if(!size){
+                window.clear();
+                // A partly spent grant never implies the cutter itself is full.
+                if(extra){pacing.start(0);return;}
+                lowSpace=true;++stats.waits;
+                pacing.start(window.waitMs());return;
+            }
+            lowSpace=false;
         }
         auto n=device.write(bytes.constData()+queued,size);
         if(buffered&&n!=size){finish("Incomplete serial write. Check cutter buffer.");return;}
-        if(n>0)stats.addBlock(int(n));
+        if(n>0){stats.addBlock(int(n));if(buffered&&window.used>1)++stats.batched;}
         if(n<=0)finish("Serial write failed: "+device.errorString());
         else queued+=n;
     };
     if(buffered){
-        QObject::connect(&response,&QTimer::timeout,&loop,[&]{finish("No buffer reply. Check ESC . B support.");});
+        QObject::connect(&response,&QTimer::timeout,&loop,[&]{finish(QString("No buffer reply within %1 ms. Check ESC . B support, baud and return wiring.").arg(policy.replyMs));});
         QObject::connect(&device,&QSerialPort::readyRead,&loop,[&]{
             if(done)return;
             auto input=device.readAll();
@@ -580,7 +593,8 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
             if(!reply.error.isEmpty()){finish(reply.error);return;}
             if(!reply.complete)return;
             response.stop();asking=false;
-            if(!paused)credit=reply.number;
+            stats.sample(reply.number,queryClock.elapsed());
+            if(!paused&&!discardReply)window.grant(reply.number);
             QTimer::singleShot(0,&loop,pump);
         });
     }
@@ -591,12 +605,17 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         progress.phase.setText((paused?"PAUSED    /    ":"SENDING    /    ")+device.portName()+"    /    "+language);
         update();
         pause.setText(paused?"Resume sending":"Pause sending");
-        if(paused){stall.stop();credit=-1;}
+        if(paused){stall.stop();window.clear();discardReply=true;lowSpace=false;}
         else{if(!pacing.isActive())stall.start();QTimer::singleShot(0,&loop,pump);}
     });
     QObject::connect(&stop,&QPushButton::clicked,&progress,&QDialog::reject);
     QObject::connect(&progress,&QDialog::rejected,&loop,[&]{finish("Transfer cancelled.");});
-    QObject::connect(&stall,&QTimer::timeout,&loop,[&]{finish("Transfer stalled.");});
+    QObject::connect(&stall,&QTimer::timeout,&loop,[&]{
+        QString reason=asking?"Awaiting ESC . B reply. Check the return cable and query support.":
+            lowSpace?"Insufficient free space for the next command and reserve. Check online state and media.":
+            "Serial write pending. Check handshake, cable and controller.";
+        finish(QString("Transfer stalled after %1 s without payload progress at %2/%3 B. ").arg(seconds).arg(written).arg(bytes.size())+reason);
+    });
     QObject::connect(&device,&QSerialPort::errorOccurred,&loop,[&](QSerialPort::SerialPortError e){
         if(e!=QSerialPort::NoError)finish("Serial error: "+device.errorString());
     });
@@ -614,6 +633,7 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
             stall.stop();pacing.start(delayMs);
         }else QTimer::singleShot(0,&loop,pump);
     });
+    if(buffered)update();
     if(full)progress.showFullScreen();else progress.show();
     if(full)progress.expand.setText("Window   F11");
     heartbeat.start(200);stall.start();

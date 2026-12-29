@@ -36,6 +36,14 @@
     if(!setup.send.isEnabled())return 763;
     setup.block.setValue(64);
     if(setup.send.isEnabled())return 764;
+    if(setup.bufferPolicy().batch||setup.reserve.value()!=8||setup.replyMs.value()!=1800)return 980;
+    setup.delay.setValue(0);setup.ready.setChecked(true);setup.reserve.setValue(16);
+    if(setup.send.isEnabled())return 981;
+    setup.replyMs.setValue(2000);setup.ready.setChecked(true);setup.batch.click();
+    if(setup.send.isEnabled()||!setup.bufferPolicy().batch||setup.bufferPolicy().reserve!=16)return 982;
+    app.processEvents();if(app.arguments().contains("--capture"))setup.grab().save("settings92.png");
+    setup.delay.setValue(2);
+    if(setup.batch.isEnabled()||setup.bufferPolicy().batch)return 983;
     setup.preset.setCurrentIndex(0);
     if(setup.verified.isChecked()||setup.block.value()!=p.driver.block||setup.delay.value()!=p.delayMs)return 765;
     setup.ready.setChecked(true);
@@ -74,6 +82,21 @@
     panel.report(11700,13000,false);
     if(!panel.rate.text().contains("600 B/s"))return 970;
     if(app.arguments().contains("--capture"))panel.grab().save("transfer84.png");
+    {
+        cutter::BufferWindow window({8,800,true});
+        QByteArray commands=QByteArray("PD800,800;").repeated(6);
+        window.grant(28);
+        if(window.take(commands,0,14)!=10||window.take(commands,10,14)!=10||!window.needsQuery())return 984;
+        window.grant(120);
+        for(int i=0;i<4;++i)if(window.take(commands,10*i,10)!=10)return 985;
+        if(window.take(commands,40,10)||!window.needsQuery())return 986;
+        window.grant(17);
+        if(window.take(commands,0,10)||window.waitMs()!=80||window.waitMs()!=160)return 987;
+        cutter::TransferReport stats;stats.policy={16,2000,true};stats.queries=43;stats.blocks=129;stats.waits=2;
+        stats.sample(0,28);stats.sample(512,15);panel.showBuffer(stats,"Batch");app.processEvents();
+        if(stats.freeMin||stats.peakMs!=28||!panel.buffer.text().contains("512 B"))return 988;
+        if(app.arguments().contains("--capture"))panel.grab().save("transfer92.png");
+    }
     panel.report(11700,13000,true);
     if(!panel.rate.text().contains("Paused"))return 971;
     panel.report(11700,13000,false);

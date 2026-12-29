@@ -39,6 +39,10 @@ struct Manager:QDialog {
         body.addWidget(&heading);
         auto *notice=new QLabel("A partial transfer may have moved the blade. Recovery creates a new job from the beginning. No commands are sent now.");
         notice->setWordWrap(true);notice->setMinimumWidth(415);body.addWidget(notice);
+        QPlainTextEdit report;
+        report.setObjectName("recoveryReport");report.setReadOnly(true);report.setMaximumHeight(125);
+        report.setPlainText(db.one("SELECT detail FROM transfers WHERE id=?",{selected}).value(0).toString());
+        body.addWidget(&report);
         QCheckBox idle("Cutter stopped and tool lifted"),clear("Machine buffer and any Windows print queue checked and cleared"),
                   stock("Partial cut inspected and fresh material and origin planned");
         QDialogButtonBox buttons(QDialogButtonBox::Cancel);

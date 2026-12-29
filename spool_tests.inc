@@ -49,6 +49,8 @@
             QTimer::singleShot(30,&manager,[&]{
                 auto *d=qobject_cast<QDialog*>(app.activeModalWidget());
                 if(!d||d->objectName()!="recoveryCheck")return;
+                auto *report=d->findChild<QPlainTextEdit*>("recoveryReport");
+                if(!report||report->toPlainText().isEmpty()||!report->isReadOnly()){d->reject();return;}
                 auto *buttons=d->findChild<QDialogButtonBox*>();
                 for(auto *b:buttons->buttons())if(buttons->buttonRole(b)==QDialogButtonBox::AcceptRole){
                     guarded=!b->isEnabled();
