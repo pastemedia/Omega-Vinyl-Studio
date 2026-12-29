@@ -11,9 +11,19 @@ namespace cutter {
 inline QStringList flows(){return {"None","RTS/CTS","XON/XOFF"};}
 inline QStringList rates(){return {"1200","2400","4800","9600","19200","38400","57600","115200"};}
 
+inline QMap<QString,QString> artCutModels(){
+    return {{"Bravo","BX Series (4 ft)"},{"MyCut","MC Series (4 ft)"}};
+}
+inline bool artCutTemplate(const QString &maker,const QString &model){
+    return !model.isEmpty()&&artCutModels().value(maker)==model;
+}
+inline bool artCutWidth(double width){return width>0&&width<=1219.2;}
+
 // Labels and setup guidance only. A model name cannot establish the active dialect.
 inline QMap<QString,QStringList> machineCatalog(){
     return {
+        {"Bravo",{artCutModels().value("Bravo")}},
+        {"MyCut",{artCutModels().value("MyCut")}},
         {"Creation PCUT",{"CT630","CT1200","CS630","CT900","CT1500","CS1200"}},
         {"Refine",{"MH721","MH1351","MH365","MH871"}},
         {"Redsail",{"RS720C","RS1360C","RS360C","RS800C","RS1120C"}},
@@ -30,6 +40,7 @@ inline QMap<QString,QStringList> machineCatalog(){
         {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
 }
 inline QString machineGuide(QString maker){
+    if(artCutModels().contains(maker))return "Copy verified ArtCut settings for this cutter. Four feet is 1219.2 mm nominal. Enter usable X after margins. USB does not establish protocol or port.";
     if(maker=="Skycut")return "Check the exact interface and command set on your board. A USB socket alone does not provide a serial port. Confirm HP-GL support before testing.";
     if(maker=="Mimaki")return "Check the command mode and step size. MGL-IIc and MGL-Ic are not native Omega protocols. Confirm the exact HP-GL subset before testing.";
     if(maker=="Creation PCUT"||maker=="Refine"||maker=="Redsail"||maker=="USCutter"||maker=="Liyu"||maker=="Jinka"||maker=="Vevor")
@@ -457,6 +468,9 @@ struct Editor:QDialog {
         connect(buttons,&QDialogButtonBox::accepted,[this]{
             capture();QSet<QString> names;
             for(auto p:draft.list){
+                if(artCutTemplate(p.maker,p.model)&&!artCutWidth(p.driver.maxWidth)){
+                    QMessageBox::warning(this,"ArtCut settings",p.name+" needs a measured usable X width greater than zero and at most 1219.2 mm.");return;
+                }
                 if(!p.valid()||names.contains(p.name.toCaseFolded())){
                     QMessageBox::warning(this,"Profiles","Each profile needs a unique, nonempty name.");return;
                 }

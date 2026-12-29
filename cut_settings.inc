@@ -203,6 +203,12 @@ void cuttingTools(){
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Communication terminal...",this,[this]{communicationTerminal();},QKeySequence("Ctrl+Alt+T"));
+    auto *artCutMenu=menu->addMenu("USB and ArtCut setup");
+    artCutMenu->addAction("Detect USB devices...",this,[this]{cutter::UsbFinder finder(this,false);finder.exec();});
+    artCutMenu->addSeparator();
+    const auto families=cutter::artCutModels();
+    for(const auto &brand:families.keys())
+        artCutMenu->addAction("New "+brand+" "+families.value(brand)+"...",this,[this,brand]{guidedSetup(brand);});
     menu->addAction("Guided cutter setup...",this,[this]{guidedSetup();},QKeySequence("Ctrl+Alt+U"));
     menu->addAction("Plotter Driver Library...",this,[this]{compatibilityCentre();},QKeySequence("Ctrl+Alt+K"));
     menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});

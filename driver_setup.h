@@ -124,7 +124,7 @@ struct GuidedSetup:QWizard {
     Profile draft;
     QSet<QString> names;
     QJSEngine &js;
-    GuidedSetup(QJSEngine &engine,const Profiles &fleet,QWidget *owner):QWizard(owner),js(engine){
+    GuidedSetup(QJSEngine &engine,const Profiles &fleet,QWidget *owner,QString artCutMaker={}):QWizard(owner),js(engine){
         for(const auto &p:fleet.list)names.insert(p.name.trimmed().toCaseFolded());
         setWindowTitle("Guided cutter setup");setWizardStyle(QWizard::ModernStyle);resize(865,700);
         auto *setup=new QWizardPage;setup->setTitle("01    Match the controller");
@@ -188,6 +188,18 @@ struct GuidedSetup:QWizard {
             swap.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
             block.setValue(p.driver.block);delay.setValue(p.delayMs);timeout.setValue(p.timeout);
         });
+        if(artCutModels().contains(artCutMaker)){
+            maker.setCurrentText(artCutMaker);
+            model.setCurrentText(artCutModels().value(artCutMaker));
+            name.setText(maker.currentText()+" "+model.currentText()+" - ArtCut");
+            source.setItemText(0,"Manual entry from ArtCut");
+            source.setEnabled(false);maker.setEnabled(false);model.setEnabled(false);
+            setWindowTitle("ArtCut settings   /   "+maker.currentText()+" "+model.currentText());
+            setup->setTitle("01    "+maker.currentText()+" "+model.currentText()+"    /    USB serial");
+            setup->setSubTitle("Match ArtCut Cut/Plot and the cutter panel. Use only a confirmed 8N1 COM interface. If your device uses a printer queue or proprietary USB, cancel serial setup.");
+            confirm.setText("I verified ArtCut settings, axes and usable width on this machine");
+            configure.setText("Open Connection wizard to detect USB and check the COM port");
+        }
         addPage(setup);
         auto *proof=new QWizardPage;proof->setTitle("02    Review the command tests");
         proof->setSubTitle("Select any pattern to review the encoded output. Saving activates a new profile and clears the material override. Speed, pressure and tool tap start off.");
@@ -209,6 +221,8 @@ struct GuidedSetup:QWizard {
         draft.driver.block=block.value();draft.delayMs=delay.value();draft.timeout=timeout.value();
         if(slow.isChecked()){draft.driver.block=32;draft.delayMs=20;}
         if(language.currentIndex()!=1&&language.currentIndex()!=2)error.setText("Select a supported command mode. GP-GL is unsupported.");
+        else if(artCutTemplate(draft.maker,draft.model)&&!artCutWidth(draft.driver.maxWidth))
+            error.setText("Enter the measured usable X width above zero and at most 1219.2 mm.");
         else if(!draft.valid()||draft.maker.isEmpty()||draft.model.isEmpty())error.setText("Enter the maker, model, name, resolution, baud rate and flow control.");
         else if(names.contains(draft.name.toCaseFolded()))error.setText("Choose a unique profile name.");
         else if(names.size()>=100)error.setText("The library already has 100 profiles.");

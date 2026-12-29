@@ -1,5 +1,5 @@
 #pragma once
-#include "serial_inventory.h"
+#include "usb_finder.h"
 
 namespace cutter {
 // Only operator-requested HP-GL identity and status checks. No retry.
@@ -80,6 +80,24 @@ struct ConnectionWizard:QWizard {
         auto *form=new QFormLayout(setup);
         auto *rescan=new QPushButton("Refresh");
         auto *row=new QHBoxLayout;row->addWidget(&port,1);row->addWidget(rescan);
+        auto *detect=new QPushButton("Detect USB...");
+        row->addWidget(detect);
+        connect(detect,&QPushButton::clicked,this,[this]{
+            UsbFinder finder(this,true);
+            if(finder.exec()!=QDialog::Accepted)return;
+            const auto selected=finder.ports.currentText();
+            scan();
+            const int index=port.findText(selected);
+            const auto entry=finder.current.ports.value(selected);
+            if(index<0||port.itemData(index).toString()!=entry.description||
+               port.itemData(index,Qt::UserRole+1).toString()!=entry.identity||
+               (!draft.adapter.isEmpty()&&matchPort(draft,finder.current.ports).port!=selected)){
+                port.setCurrentIndex(-1);
+                details.setText("Port changed or conflicts with the saved binding. Check the adapter and refresh.");
+                return;
+            }
+            port.setCurrentIndex(index);updateAdapter();
+        });
         form->addRow("Port",row);
         details.setWordWrap(true);details.setTextFormat(Qt::PlainText);form->addRow(&details);
         form->addRow(&bindAdapter);

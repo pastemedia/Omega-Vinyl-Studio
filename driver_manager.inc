@@ -1,5 +1,5 @@
-void guidedSetup(){
-    cutter::GuidedSetup wizard(js,profiles,this);
+void guidedSetup(QString artCutMaker={}){
+    cutter::GuidedSetup wizard(js,profiles,this,artCutMaker);
     if(wizard.exec()!=QDialog::Accepted||!wizard.check.passed||!wizard.confirm.isChecked())return;
     auto next=profiles;next.active=next.list.size();next.list<<wizard.draft;
     if(!next.save(profileFile))return warn("Cannot save the new cutter profile.");

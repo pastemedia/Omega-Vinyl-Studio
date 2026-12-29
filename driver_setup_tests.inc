@@ -1,4 +1,47 @@
 {
+    cutter::UsbSnapshot first,attached;
+    first.ports.insert("COM1",{"","Onboard"});
+    attached=first;
+    attached.ports.insert("COM7",{"0403:6001:unit","USB serial"});
+    attached.devices.insert("instance1","Bridge");
+    if(attached.changes(first).size()!=2||first.changes(attached).size()!=2)return 1701;
+    cutter::UsbFinder finder(nullptr,true);
+    finder.timer.stop();finder.baseline=first;finder.refresh(attached);
+    if(finder.choose.isEnabled()||finder.ports.currentIndex()!=-1)return 1702;
+    finder.ports.setCurrentText("COM7");finder.refresh(attached);
+    if(!finder.choose.isEnabled()||finder.ports.currentText()!="COM7")return 1703;
+    auto replaced=attached;replaced.ports["COM7"].identity="0403:6001:other";
+    finder.refresh(replaced);
+    if(finder.choose.isEnabled()||replaced.changes(attached).size()!=1)return 1704;
+    finder.ports.setCurrentText("COM7");finder.refresh(first);
+    if(finder.choose.isEnabled())return 1705;
+
+    cutter::Profiles fleet;
+    for(QString brand:{"Bravo","MyCut"}){
+        cutter::GuidedSetup setup(js,fleet,nullptr,brand);
+        setup.show();app.processEvents();
+        if(setup.maker.currentText()!=brand||!setup.model.currentText().contains(brand=="Bravo"?"BX":"MC")||
+           setup.source.isEnabled()||setup.language.currentIndex()||setup.units.currentIndex()||
+           setup.baud.currentIndex()!=-1||setup.flow.currentIndex()!=-1||setup.width.value()!=0)return 1706;
+        // Synthetic values exercise independent persistence, never manufacturer defaults.
+        setup.language.setCurrentIndex(1);setup.units.setCurrentIndex(setup.units.findData(40));
+        setup.baud.setCurrentText(brand=="Bravo"?"19200":"38400");setup.flow.setCurrentIndex(1);
+        if(setup.validateCurrentPage())return 1707;
+        setup.width.setValue(1219.21);if(setup.validateCurrentPage())return 1708;
+        setup.width.setValue(brand=="Bravo"?1190:1200);setup.next();app.processEvents();
+        if(setup.currentId()!=1||!setup.check.passed||setup.draft.allowTap||setup.draft.force||
+           setup.draft.speed||!setup.draft.adapter.isEmpty()||!setup.draft.port.isEmpty())return 1709;
+        setup.confirm.click();if(!setup.validateCurrentPage())return 1710;
+        fleet.list<<setup.draft;setup.reject();
+    }
+    QTemporaryDir temp;
+    cutter::Profiles loaded;
+    auto path=temp.filePath("fleet.json");
+    if(!temp.isValid()||!fleet.save(path)||!loaded.load(path)||loaded.list.size()!=3||
+       loaded.list[1].baud!=19200||loaded.list[2].baud!=38400||loaded.list[1].driver.maxWidth!=1190||
+       loaded.list[2].driver.maxWidth!=1200||loaded.list[1].name==loaded.list[2].name)return 1711;
+}
+{
     if(cutter::writeSize("PU;PA;",0,32,0,false)!=6||cutter::writeSize("PU;PA;",0,32,20,false)!=3||
        cutter::writeSize("U1,2 D3,4 ",0,32,20,true)!=5||cutter::writeSize("PU12345;",0,4,20,false)!=4)return 1056;
     if(!cutter::bridgeHint(0x0403,0x6010).contains("multi-interface")||
