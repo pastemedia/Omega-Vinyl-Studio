@@ -10,6 +10,9 @@ int main(int argc,char **argv){
     QSerialPort port;
     auto name=QString::fromLocal8Bit(ptsname(master));
     cutter::Profile profile;
+    profile.adapter="1234:ABCD:missing";
+    if(cutter::openPort(port,name,profile).isEmpty()||port.isOpen())return 39;
+    profile.adapter.clear();
     if(!cutter::openPort(port,name,profile).isEmpty())return 2;
     char probe;
     if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;

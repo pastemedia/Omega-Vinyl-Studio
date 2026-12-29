@@ -5,7 +5,7 @@ void diagnostics(){
     QVBoxLayout layout(&dialog);
     QLabel title;title.setTextFormat(Qt::PlainText);title.setWordWrap(true);
     title.setText("PLOTTER DIAGNOSTICS     /     "+p.language()+"     /     "+p.name+
-                  "\n"+(p.model.isEmpty()?QString("Model unspecified"):p.model)+"     /     "+p.driver.description());
+                  "\n"+(p.machine().isEmpty()?QString("Model unspecified"):p.machine())+"     /     "+p.driver.description());
     title.setStyleSheet("background:#19334c;color:white;padding:14px;font-weight:bold;");layout.addWidget(&title);
     QComboBox ports;QPushButton refresh("Refresh ports"),probe("Check access...");
     ports.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);ports.setMinimumContentsLength(20);
@@ -33,7 +33,7 @@ void diagnostics(){
         const bool available=!port.isEmpty();
         probe.setEnabled(available);
         QString text=QString("Profile   %1\nModel     %2\nOutput    %3\nMapping   %4\n")
-            .arg(p.name,p.model.isEmpty()?"Unspecified":p.model,p.language(),p.driver.description());
+            .arg(p.name,p.machine().isEmpty()?"Unspecified":p.machine(),p.language(),p.driver.description());
         text+=QString("Serial    %1 baud, 8N1, %2 flow control\nTiming    %3 byte blocks, %4 ms command delay, %5 s stall timeout\n")
             .arg(p.baud).arg(cutter::flows().at(p.flow)).arg(p.driver.block).arg(p.delayMs).arg(p.timeout);
         text+="Saved     "+(p.port.isEmpty()?QString("Choose at send"):p.port)+"\n";
@@ -52,7 +52,7 @@ void diagnostics(){
         auto label=pattern.currentText()+"   /   "+QString::number(bytes.size())+" bytes";
         commands.setPlainText(bytes.isEmpty()?"Pattern exceeds the sheet or profile limits.":label+"\n\n"+QString::fromLatin1(bytes));
         text+="Pattern   "+label+"\n";
-        text+=bytes.isEmpty()?"Encoding blocked. Check sheet size and settings.\n":"Encoding passed locally. No physical test results recorded.\n";
+        text+=bytes.isEmpty()?"Encoding blocked. Check sheet size and settings.\n":"Encoding passed locally. See Driver Manager for operator inspections.\n";
         text+="\nPort access cannot verify protocol, scaling, axis direction or mechanical readiness.\n"
               "Use Connection wizard to save a port. Remove the tool before a travel check.";
         if(p.dmpl)text+="\nDMPL mode 2 uses device speed and force. Manual jog and advance require HP-GL.";
@@ -81,7 +81,7 @@ void diagnostics(){
         if(QMessageBox::question(&dialog,"Check port access","Opening the port can toggle control lines. Confirm the machine is idle and safe. Open and close without sending any commands?",QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
         QSerialPort device;auto error=cutter::openPort(device,ports.currentData().toString(),p);
         if(device.isOpen())device.close();
-        access=error.isEmpty()?"Port opened and closed. No commands sent.":error+" Close other applications using the port.";
+        access=error.isEmpty()?"Port opened and closed. No commands sent.":error;
         update();
     });
     connect(&review,&QPushButton::clicked,&dialog,[&]{

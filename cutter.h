@@ -15,7 +15,8 @@ struct Profile {
     double offset=0,overcut=0,scaleX=1,scaleY=1;
     int speed=0,force=0;
     Driver driver;
-    QString model;
+    QString model,maker,adapter;
+    QString machine() const{return (maker+" "+model).trimmed();}
     bool dmpl=false,allowTap=false;
     int delayMs=0;
     QString language() const{return dmpl?"DMPL mode 2 (experimental)":"HP-GL";}
@@ -26,7 +27,7 @@ struct Profile {
     }
     QString filter() const{return dmpl?"DMPL (*.dmpl)":"Plotter (*.plt)";}
     bool valid() const{
-        return delayMs>=0&&delayMs<=1000&&model.size()<=60&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
+        return delayMs>=0&&delayMs<=1000&&model.size()<=60&&maker.size()<=60&&adapter.size()<=256&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
             scaleX>=.9&&scaleX<=1.1&&scaleY>=.9&&scaleY<=1.1&&
@@ -46,7 +47,10 @@ struct Profile {
         QString protocol=o.value("protocol").toString();
         if(o.contains("protocol")&&protocol!="hpgl"&&protocol!="dmpl2"){p.driver.resolution=0;return p;}
         p.dmpl=protocol=="dmpl2";
+        for(auto field:{"model","maker","adapter","port"})
+            if(o.contains(field)&&!o[field].isString()){p.driver.resolution=0;return p;}
         p.model=o["model"].toString();
+        p.maker=o["maker"].toString();p.adapter=o["adapter"].toString();
         p.allowTap=o["allowTap"].toBool(false);
         if(o.contains("delayMs"))p.delayMs=o["delayMs"].toInt(-1);
         p.name=o["name"].toString();p.port=o["port"].toString();
@@ -66,6 +70,7 @@ struct Profile {
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
+        o["maker"]=maker;o["adapter"]=adapter;
         o["allowTap"]=allowTap;o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
         o["name"]=name;o["port"]=port;o["baud"]=baud;o["flow"]=flow;o["timeout"]=timeout;
         return o;
@@ -110,13 +115,50 @@ struct Profiles {
     }
 };
 
+// A USB-serial bridge identifies the adapter, never the attached plotter.
+inline QString adapterId(const QSerialPortInfo &info){
+    if(!info.hasVendorIdentifier()||!info.hasProductIdentifier()||info.serialNumber().trimmed().isEmpty())return {};
+    return QString("%1:%2:").arg(info.vendorIdentifier(),4,16,QChar('0'))
+        .arg(info.productIdentifier(),4,16,QChar('0')).toUpper()+info.serialNumber().trimmed();
+}
+inline QString connectedAdapter(const QString &port){
+    for(const auto &info:QSerialPortInfo::availablePorts())
+        if(info.portName()==port)return adapterId(info);
+    return {};
+}
+inline bool matchesAdapter(const Profile &p,const QString &id){
+    return p.adapter.isEmpty()||p.adapter==id;
+}
+
+// The portable format never carries a local port, USB serial or tool-test permission.
+inline bool exportDriver(Profile p,const QString &file){
+    p.port.clear();p.adapter.clear();p.allowTap=false;
+    Profiles one;one.list[0]=p;
+    return one.save(file);
+}
+inline bool importDriver(Profiles &dest,const QString &file){
+    Profiles one;
+    if(dest.list.size()>=100||!QFileInfo(file).isFile()||!one.load(file)||one.list.size()!=1)return false;
+    auto p=one.current();p.port.clear();p.adapter.clear();p.allowTap=false;
+    auto original=p.name;
+    for(int i=1;;i++){
+        bool unique=true;
+        for(const auto &existing:dest.list)if(existing.name.trimmed().compare(p.name.trimmed(),Qt::CaseInsensitive)==0)unique=false;
+        if(unique)break;
+        p.name=original.left(50)+" ("+QString::number(i+1)+")";
+    }
+    dest.list<<p;dest.active=dest.list.size()-1;
+    return true;
+}
+
 struct Editor:QDialog {
     Profiles draft;
     QComboBox profiles,port,baud,flow;
     QLineEdit name;
     QSpinBox timeout,speed,force,block;
     QComboBox resolution,protocol;
-    QLineEdit model;
+    QComboBox maker,models;
+    QLineEdit &model=*new QLineEdit;
     QSpinBox delay;
     QCheckBox swapAxes{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
     QLabel mapping;
@@ -138,7 +180,7 @@ struct Editor:QDialog {
         p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();p.timeout=timeout.value();
         p.offset=offset.value();p.overcut=overcut.value();
         p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
-        p.model=model.text().trimmed();p.dmpl=protocol.currentIndex()==1;p.delayMs=delay.value();
+        p.maker=maker.currentText().trimmed();p.model=model.text().trimmed();p.dmpl=protocol.currentIndex()==1;p.delayMs=delay.value();
         p.allowTap=!p.dmpl&&!p.delayMs&&allowTap.isChecked();
         p.speed=!p.dmpl&&useSpeed.isChecked()?speed.value():0;p.force=!p.dmpl&&useForce.isChecked()?force.value():0;
     }
@@ -148,7 +190,7 @@ struct Editor:QDialog {
         for(auto p:draft.list)profiles.addItem(p.name);
         profiles.setCurrentIndex(draft.active);
         auto p=draft.current();
-        model.setText(p.model);protocol.setCurrentIndex(p.dmpl?1:0);delay.setValue(p.delayMs);
+        maker.setCurrentText(p.maker);model.setText(p.model);protocol.setCurrentIndex(p.dmpl?1:0);delay.setValue(p.delayMs);
         name.setText(p.name);ports(p.port);
         baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);timeout.setValue(p.timeout);
         offset.setValue(p.offset);overcut.setValue(p.overcut);
@@ -160,7 +202,7 @@ struct Editor:QDialog {
         remove.setEnabled(draft.list.size()>1);copy.setEnabled(draft.list.size()<100);
     }
     explicit Editor(const Profiles &profilesIn,QWidget *owner):QDialog(owner),draft(profilesIn){
-        setWindowTitle("Cutter profiles   /   Plotter output");resize(620,628);
+        setWindowTitle("Cutter profiles   /   Plotter output");resize(650,675);
         auto *layout=new QVBoxLayout(this);
         auto *top=new QHBoxLayout;
         top->addWidget(&profiles,1);top->addWidget(&copy);top->addWidget(&remove);layout->addLayout(top);
@@ -169,8 +211,24 @@ struct Editor:QDialog {
         auto *form=new QFormLayout(general);
         auto *driverTab=new QWidget;tabs->addTab(driverTab,"Driver and transmission");
         auto *driverForm=new QFormLayout(driverTab);
-        model.setMaxLength(60);model.setPlaceholderText("Manufacturer and model (optional)");
-        driverForm->addRow("Cutter model",&model);
+        // These are identification labels only. Do not infer a command dialect.
+        QMap<QString,QStringList> catalog{
+            {"Graphtec",{"CE6000-60","CE7000-60","FC9000-75"}},
+            {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24"}},
+            {"GCC",{"Expert II 24","Jaguar V"}},
+            {"Summa",{"S One D60","S One D120"}},
+            {"USCutter",{"MH 721","SC2 28"}}};
+        for(const auto &p:draft.list)if(!p.maker.isEmpty()&&!p.model.isEmpty()&&!catalog[p.maker].contains(p.model))
+            catalog[p.maker]<<p.model;
+        maker.setEditable(true);maker.addItem("");maker.addItems(catalog.keys());
+        maker.lineEdit()->setMaxLength(60);maker.lineEdit()->setPlaceholderText("Select or type manufacturer");
+        models.setEditable(true);models.setLineEdit(&model);
+        model.setMaxLength(60);model.setPlaceholderText("Select or type model");
+        connect(&maker,&QComboBox::currentTextChanged,this,[this,catalog](const QString &brand){
+            models.clear();models.addItems(catalog.value(brand));models.setCurrentIndex(-1);
+        });
+        driverForm->addRow("Manufacturer",&maker);
+        driverForm->addRow("Cutter model",&models);
         protocol.addItems({"HP-GL","DMPL mode 2 (experimental)"});
         driverForm->addRow("Protocol",&protocol);
         delay.setRange(0,1000);delay.setSuffix(" ms");delay.setSpecialValueText("No delay");
@@ -190,6 +248,7 @@ struct Editor:QDialog {
         };
         connect(&protocol,QOverload<int>::of(&QComboBox::currentIndexChanged),this,enableTap);
         connect(&delay,QOverload<int>::of(&QSpinBox::valueChanged),this,enableTap);
+        mapping.setMinimumHeight(66);
         mapping.setStyleSheet("background:#e3f3f1;color:#085c58;padding:12px;font-weight:bold");
         driverForm->addRow(&mapping);
         auto showMap=[this]{
@@ -207,7 +266,7 @@ struct Editor:QDialog {
                 name.setText(index?"Generic DMPL 2":"Generic HP-GL");
         });
         connect(&resolution,QOverload<int>::of(&QComboBox::currentIndexChanged),this,showMap);
-        auto *help=new QLabel("Reversal sends negative coordinates before swapping axes. Confirm the machine accepts them. Remove the tool and check travel with a small move first.");
+        auto *help=new QLabel("Model labels do not select settings. Verify the dialect in the manual. Reversed axes send negative coordinates.");
         help->setWordWrap(true);driverForm->addRow(help);
         auto *backup=new QPushButton("Back up profiles...");
         auto *restore=new QPushButton("Restore profiles...");
@@ -283,12 +342,29 @@ struct Editor:QDialog {
 inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool receive=false){
     if(port.isEmpty()||p.flow<0||p.flow>=flows().size()||!rates().contains(QString::number(p.baud)))
         return "Choose a port, supported baud rate and flow control.";
+    if(!p.adapter.isEmpty()&&!matchesAdapter(p,connectedAdapter(port)))
+        return "USB adapter mismatch or missing identity. Check the cable and review the binding in Connection wizard.";
     device.setPortName(port);
     const QSerialPort::FlowControl flow[]={QSerialPort::NoFlowControl,QSerialPort::HardwareControl,QSerialPort::SoftwareControl};
     if(!device.setBaudRate(p.baud)||!device.setDataBits(QSerialPort::Data8)||
        !device.setStopBits(QSerialPort::OneStop)||!device.setParity(QSerialPort::NoParity)||
        !device.setFlowControl(flow[p.flow])||!device.open(receive?QIODevice::ReadWrite:QIODevice::WriteOnly))
-        return "Cannot open "+port+": "+device.errorString();
+    {
+        QString help;
+        switch(device.error()){
+        case QSerialPort::DeviceNotFoundError:
+        case QSerialPort::ResourceError:
+            help="Reconnect the adapter, check Device Manager and refresh ports.";break;
+        case QSerialPort::PermissionError:
+        case QSerialPort::OpenError:
+            help="Close other programs using this port and check your access permissions.";break;
+        case QSerialPort::UnsupportedOperationError:
+            help="Check baud rate and flow control against the adapter documentation.";break;
+        default:
+            help="Check the USB serial driver, cable and 8N1 settings.";break;
+        }
+        return "Cannot open "+port+": "+device.errorString()+"\n"+help;
+    }
     return {};
 }
 // Queue at most one block at a time. Never resend a partially written block

@@ -145,6 +145,7 @@ void cuttingTools(){
     menu->addAction("Manual plotter control...",this,[this]{manualPlotter();});
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
+    menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});
     menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
     menu->addAction("Calibration lab...",this,[this]{calibrationLab();});
