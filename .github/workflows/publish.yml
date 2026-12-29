@@ -1,0 +1,37 @@
+name: Attach verified 10.2.1 files
+on:
+  push:
+    branches: [publish-10.2.1]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check candidate bytes and attach to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: pastemedia/Omega-Vinyl-Studio
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/releases/502836421 | jq -e '.draft and .prerelease and .target_commitish=="a0f5f5131109d29f8a57bd3bd7cab4fd81282a3c"'
+          mkdir files
+          cd files
+          cat > SHA256SUMS.txt <<'SUMS'
+$(sed 's/^/          /' /tmp/omega-1021/files/SHA256SUMS.txt)
+          SUMS
+          gh api repos/$GH_REPO/actions/artifacts/18172316787/zip > ../OmegaVinylStudio-Setup-Win32.zip
+          echo 'e6976e1959784d27aa190b7eaf64f55f6e6993b50bfb81ab3a2388f4a68669c5  ../OmegaVinylStudio-Setup-Win32.zip' | sha256sum -c -
+          unzip -j ../OmegaVinylStudio-Setup-Win32.zip '*.exe'
+          gh api repos/$GH_REPO/actions/artifacts/18171718637/zip > ../OmegaVinylStudio-Win32.zip
+          echo '8775c09b91709f64df63a36b0d3d9ccc6477505db8fdefec8c043690aa830922  ../OmegaVinylStudio-Win32.zip' | sha256sum -c -
+          mv ../OmegaVinylStudio-Win32.zip OmegaVinylStudio-10.2.1-Win32-Portable.zip
+          gh api repos/$GH_REPO/actions/artifacts/18170773486/zip > ../OmegaVinylStudio-x64.zip
+          echo '39c9f22ca1559b00ad047813121c7484a552b5ed784330d66eba248a91f9e2b2  ../OmegaVinylStudio-x64.zip' | sha256sum -c -
+          mv ../OmegaVinylStudio-x64.zip OmegaVinylStudio-10.2.1-x64-Portable.zip
+          gh api repos/$GH_REPO/actions/artifacts/18170359076/zip > ../OmegaVinylStudio-Setup-x64.zip
+          echo 'd92b28d7e607865b140173d72492eb03cd997c1e4aface174eaa9898126167fd  ../OmegaVinylStudio-Setup-x64.zip' | sha256sum -c -
+          unzip -j ../OmegaVinylStudio-Setup-x64.zip '*.exe'
+          sha256sum -c SHA256SUMS.txt
+          gh release upload v10.2.1 OmegaVinylStudio-10.2.1-* SHA256SUMS.txt
