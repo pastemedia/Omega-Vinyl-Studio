@@ -306,7 +306,7 @@ int main(int argc,char **argv){
         if(receive(moved)!=expectedMove||!panel.jog.waiting)return 96;
         panel.ack.click();
         panel.feed.setValue(100);panel.rewind.click();
-        if(!panel.command().isEmpty()||panel.send.isEnabled()||!panel.code.text().contains("Outside"))return 97;
+        if(!panel.command().isEmpty()||panel.send.isEnabled()||panel.rewind.isEnabled()||!panel.rewind.toolTip().contains("Outside"))return 97;
         for(int mode:{cutter::JogPanel::Lift,cutter::JogPanel::Settings,cutter::JogPanel::Tap}){
             panel.action.setCurrentIndex(mode);
             if(panel.send.isEnabled()||panel.map.isEnabled())return 34;
@@ -382,7 +382,7 @@ int main(int argc,char **argv){
         panel.ready.setChecked(true);
         if(!panel.send.isEnabled())return 141;
         panel.expiry.start(1);spin();
-        if(panel.matched||panel.ready.isChecked()||panel.send.isEnabled()||read(master,&probe,1)>0)return 142;
+        if(panel.matched||panel.countdown.isActive()||panel.ready.isChecked()||panel.send.isEnabled()||read(master,&probe,1)>0)return 142;
         panel.readHead.click();spin();
         if(receive(3)!="OA;"||!respond("0,0,0\r"))return 143;
         move();
@@ -394,14 +394,41 @@ int main(int argc,char **argv){
         if(!panel.jog.waiting||panel.ack.isEnabled()||!panel.jog.confirmed.isNull())return 144;
         panel.readHead.click();spin();
         if(receive(3)!="OA;"||!respond("-2500,1200,0\r"))return 145;
-        panel.ack.click();panel.feed.setValue(20);panel.advance.click();
+        panel.ack.click();
+        panel.setBoundary(QRectF(12,50,300,155),230);
+        panel.action.setCurrentIndex(cutter::JogPanel::Checkpoints);
+        if(panel.stops.size()!=4||panel.send.isEnabled()||panel.matches!=4||
+           !panel.countdown.isActive()||!panel.feedback.text().contains("s left"))return 146;
+        for(QPoint pt:QVector<QPoint>{{31200,2500},{31200,18000},{1200,18000},{1200,2500}}){
+            auto axes=QByteArray::number(-pt.y())+","+QByteArray::number(pt.x());
+            auto expected="PU;PA;PU"+axes+";PU;";
+            if(panel.jog.target!=pt||panel.command()!=expected||panel.ready.isChecked())return 147;
+            move();
+            if(receive(expected.size())!=expected||!panel.jog.waiting||panel.ack.isEnabled())return 148;
+            panel.readHead.click();spin();
+            if(receive(3)!="OA;"||!respond(axes+",0\r")||!panel.ack.isEnabled())return 149;
+            panel.ack.click();spin();
+            if(panel.jog.confirmed!=pt||panel.send.isEnabled()||read(master,&probe,1)>0)return 150;
+            if(panel.leg==2&&app.arguments().contains("--capture"))panel.grab().save("/tmp/checkpoints95.png");
+        }
+        if(panel.leg!=4||panel.matches!=8||!panel.command().isEmpty()||!panel.feedback.text().contains("Peak"))return 151;
+        panel.action.setCurrentIndex(cutter::JogPanel::Travel);
+        panel.feed.setValue(20);panel.advance.click();
         if(panel.jog.confirmed!=QPoint(1200,2500)||panel.jog.target!=QPoint(1200,4500))return 134;
         if(app.arguments().contains("--capture"))panel.grab().save("/tmp/verified90.png");
         move();
         if(receive(travel.size())!="PU;PA;PU-4500,1200;PU;"||!panel.jog.waiting)return 135;
         panel.readHead.click();spin();
         if(receive(3)!="OA;"||!respond("-4499,1200,0\r")||panel.device.isOpen()||
-            !panel.recovery||panel.ack.isEnabled()||panel.checkedMode.isChecked())return 136;
+            !panel.recovery||panel.ack.isEnabled()||panel.checkedMode.isChecked()||
+            !panel.log.toPlainText().contains("Device delta 1, 0 steps"))return 136;
+        if(!connectChecked()||!respond("0,0,0\r"))return 152;
+        panel.action.setCurrentIndex(cutter::JogPanel::Checkpoints);
+        move();
+        if(receive(travel.size())!=travel||!panel.jog.waiting||panel.leg)return 153;
+        panel.readHead.click();spin();
+        if(receive(3)!="OA;"||!respond("-2500,1201,0\r")||panel.device.isOpen()||
+           !panel.recovery||panel.leg||!panel.stops.isEmpty()||panel.countdown.isActive()||read(master,&probe,1)>0)return 154;
         if(!connectChecked()||!respond("0,0,1\r")||panel.device.isOpen()||!panel.status.text().contains("Tool down"))return 137;
         if(!connectChecked()||!respond("bad\r")||panel.device.isOpen()||panel.querying)return 138;
         if(!connectChecked())return 139;

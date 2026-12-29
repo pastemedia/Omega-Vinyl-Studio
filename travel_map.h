@@ -6,7 +6,7 @@ namespace cutter {
 struct TravelMap:QWidget {
     QPoint limit,current,target,zero;
     QVector<QPoint> boundary;
-    bool tracing=false,tracking=false;
+    bool tracing=false,tracking=false,checking=false;
     QPoint turn;
     std::function<void(QPoint)> stage;
     QRectF bed() const{
@@ -45,7 +45,7 @@ struct TravelMap:QWidget {
             p.drawPolygon(route);
             if(tracing){
                 p.setPen(QPen(QColor("#c45a0c"),1.5,Qt::DashLine));
-                p.drawLine(screen(current),route.first());
+                if(!checking)p.drawLine(screen(current),route.first());
                 p.setBrush(QColor("#087870"));p.setPen(Qt::NoPen);
                 for(auto pt:route)p.drawEllipse(pt,4,4);
                 for(int i=1;i<route.size();++i){
@@ -69,7 +69,7 @@ struct TravelMap:QWidget {
                 }
             }
         }
-        p.setPen(QPen(QColor("#546e86"),2,Qt::DashLine));p.drawLine(a,t);
+        p.setPen(checking?QPen(QColor("#c45a0c"),3,Qt::DashLine):QPen(QColor("#546e86"),2,Qt::DashLine));p.drawLine(a,t);
         p.setPen(Qt::NoPen);p.setBrush(QColor("#087870"));p.drawEllipse(a,6,6);
         p.setBrush(Qt::NoBrush);p.setPen(QPen(QColor("#18364d"),2));
         p.drawRect(QRectF(screen(zero)-QPointF(9,9),QSizeF(18,18)));

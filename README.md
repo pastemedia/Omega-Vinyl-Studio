@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.4
+# Omega Vinyl Studio 9.5
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,25 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter checkpoints and precision jogging in 9.5
+
+Open **Cutting → Plotter Control Panel** with **Ctrl+Alt+H** for a serial HP-GL cutter. Remove the tool, check roller grip and unwind enough material. Match the resolution, axis directions and sheet limits to the machine. Verify that machine zero is at the lower left before connecting.
+
+![Simulated cutter halfway through a boundary inspection](docs/checkpoints95.png)
+
+### Check clearance one move at a time
+
+1. Prepare artwork with a valid two-dimensional boundary. Select **Boundary checkpoints**. The orange dashed line shows the staged move. Check the coordinates and clear the entire path, including the approach and return.
+2. Start at the operator reference. The sequence visits the lower left, lower right, upper right, upper left and lower left, then returns to the starting point. Consecutive duplicate positions are skipped.
+3. Confirm clearance and choose **Send one checkpoint**. Wait for motion to stop. Check the tool is up and verify the physical position, roller clearance and vinyl alignment. Acknowledge the stop to stage the next leg. Every leg requires its own confirmation. No cutting commands are part of this check.
+4. Inspect the vinyl for drift at the end. Switching modes between stops abandons the remaining route. Re-entering starts a new check from the current confirmed reference. Use the machine stop for motion already buffered.
+
+**Optional OA checks** require documented support for absolute device-step replies. Enable verification only on a compatible cutter. Choose **Check position** before the first move and after each stop. A countdown shows when the 30-second match expires. The panel shows the latest and slowest successful reply times and the number of matches on this connection. The log reports actual minus expected coordinates in device-axis steps. Mismatch, tool-down, invalid reply or timeout disconnects the session for inspection. A matching reply cannot establish physical clearance or detect vinyl slip.
+
+### Fine movement and feed
+
+In **Jog / feed**, press **Alt+0** for one device step, then **Alt+arrow** to stage movement. At 40 units/mm one step is 0.025 mm. The X and Y arrow controls follow the selected step. Roll distances accept three decimals and round to device steps. **Roll +Y** and **Roll −Y** work from the confirmed reference. A direction is disabled if the move would leave the configured sheet. Review the staged displacement before sending.
 
 ## Precision blade trials in 9.4
 
@@ -817,7 +836,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

@@ -35,6 +35,11 @@
         }
         return false;
     };
+    if(!invoke(Qt::Key_0)||panel.step.currentData().toInt()!=1||!invoke(Qt::Key_Left)||
+       panel.jog.target!=QPoint(9599,4800)||!invoke(Qt::Key_Right))return 1050;
+    panel.feed.setValue(.025);panel.advance.click();
+    if(panel.jog.target!=QPoint(0,1)||panel.rewind.isEnabled())return 1051;
+    panel.map.stage({9600,4800});
     if(!invoke(Qt::Key_1)||!invoke(Qt::Key_Right)||panel.jog.target!=QPoint(9604,4800))return 861;
     if(!invoke(Qt::Key_4)||!invoke(Qt::Key_Up)||panel.jog.target!=QPoint(9604,8800))return 862;
     if(!invoke(Qt::Key_Up)||!panel.jog.target.isNull()||!panel.command().isEmpty())return 863;
@@ -63,6 +68,14 @@
     app.processEvents();
     if(panel.pad.isVisible()||!panel.routeInfo.isVisible()||!panel.routeInfo.text().contains("Right 75.00"))return 715;
     if(app.arguments().contains("--capture"))panel.grab().save("dashboard61.png");
+    panel.action.setCurrentIndex(cutter::JogPanel::Checkpoints);
+    if(panel.stops.size()!=6||panel.stops.last()!=QPoint()||panel.command()!="PU;PA;PU1000,2000;PU;"||
+       panel.pad.isVisible()||panel.send.isEnabled()||panel.feed.isEnabled())return 1052;
+    panel.map.stage({1100,2100});
+    if(panel.jog.target!=QPoint(1000,2000))return 1053;
+    panel.setBoundary({},230);
+    if(!panel.command().isEmpty()||!panel.stops.isEmpty())return 1054;
+    panel.setBoundary(QRectF(25,35,320,145),230);
     panel.jog.confirmed=panel.jog.target={4800,800};
     panel.action.setCurrentIndex(cutter::JogPanel::Tracking);
     panel.feed.setValue(175);app.processEvents();
