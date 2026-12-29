@@ -148,7 +148,7 @@ struct Manager:QDialog {
         }
         layout->addWidget(&details,3,0);layout->addWidget(&note,3,1);
         auto *runs=new QHBoxLayout;layout->addLayout(runs,4,0,1,2);
-        copies.setRange(1,50);copies.setPrefix("Copies   ");copies.setToolTip("Each copy becomes a separate ready job. Confirm each load and origin.");
+        copies.setRange(1,50);copies.setPrefix("Copies   ");copies.setToolTip("Copies keep any release hold and start at normal priority. Confirm each load and origin.");
         repeat.setAutoDefault(false);
         runs->addWidget(&copies);runs->addWidget(&copy);runs->addWidget(&repeat);
         runs->addWidget(new QLabel("Full cuts only. Reset the origin on fresh material for each job."));runs->addStretch();
@@ -168,7 +168,8 @@ struct Manager:QDialog {
         });});
         connect(&copy,&QPushButton::clicked,this,[this]{safe([&]{
             if(!reviewRecovery())return;
-            auto next=db.repeatCopies(selected,copies.value(),true);
+            int state=db.one("SELECT state FROM transfers WHERE id=?",{selected}).value(0).toInt();
+            auto next=state==Waiting?db.duplicateWaiting(selected,copies.value()):db.repeatCopies(selected,copies.value(),true);
             copies.setValue(1);showAll(next);
         });});
         connect(&repeat,&QPushButton::clicked,this,[this]{safe([&]{
@@ -290,7 +291,7 @@ struct Manager:QDialog {
         if(state==Waiting)note.setText("Check the loaded width, feed clearance and origin before opening the controller.");
         if(state==Sent&&!record.value(4).toInt())
             note.setText("Sent to the host. Verify the cut at the machine, then choose Record usage.");
-        if(source&&state==Waiting)note.setText(QString("Full re-cut of #%1. Inspect any partial cut and reset the origin on fresh media before sending.").arg(source));
+        if(source&&state==Waiting)note.setText(QString("Copy of #%1. Inspect any partial cut and reset the origin on fresh media before sending.").arg(source));
         else if(!record.value(1).toString().isEmpty())note.setText((state==Sent&&!record.value(4).toInt()?note.text()+"\n":QString())+record.value(1).toString());
         if(state==Waiting&&db.paused(station(job.profile)))
             note.setText("Queue paused. Select this cutter above and choose Resume queue to allow new sends.");
@@ -311,11 +312,12 @@ struct Manager:QDialog {
         }
         if(state==Waiting){
             double reach=job.height-path.boundingRect().top();
-            note.setText(QString("Planned reach %1 mm   /   Full width %2 m²\n").arg(reach,0,'f',2)
-                         .arg(reach*job.width/1e6,0,'f',4)+note.text());
+            cutter::RunInfo motion(path,job.width,job.height);
+            note.setText(QString("Planned reach %1 mm   /   %2 m²\nTool down %3 m   /   %4 at 100 mm/s\n").arg(reach,0,'f',2)
+                         .arg(reach*job.width/1e6,0,'f',4).arg(motion.cut/1000,0,'f',3).arg(cutter::durationText(motion.seconds()))+note.text());
         }
-        route.setEnabled(state==Waiting);gate();copy.setEnabled(state!=Waiting&&state!=Sending);
-        copy.setText(recovery?"Review re-cut...":"Queue re-cut");
+        route.setEnabled(state==Waiting);gate();copy.setEnabled(state!=Sending&&(state!=Waiting||!db.isRollPanel(selected)));
+        copy.setText(state==Waiting?"Duplicate":recovery?"Review re-cut...":"Queue re-cut");
     }
     void fit(){
         if(scene.items().isEmpty())return;

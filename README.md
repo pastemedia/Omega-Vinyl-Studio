@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.7
+# Omega Vinyl Studio 9.8
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,20 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutting production manager in 9.8
+
+Open **Studio → Cutting Manager** with **Ctrl+Alt+J**. Compare **Est. motion** across cutters before assigning a waiting job. The board includes paused queues and excludes future releases. Select a waiting job for its tool-down distance and estimated motion time. These estimates use the saved paths, including all passes, at 100 mm/s cutting, 300 mm/s travel and 0.15 seconds per lift. Allow extra time for setup, acceleration and transfers. Check the physical cutter before starting each job.
+
+![Machine queues with priority and estimated motion](docs/production98.png)
+
+Choose **Copies → Duplicate** for 1–50 additional waiting jobs. Each copy keeps the saved cutter and release time and starts at normal priority. Use **Move to front** to prioritize a released job. Each send needs confirmation. Plan additional roll panels in the roll layout. For an interrupted transfer, inspect the stock and follow **Review re-cut**.
+
+After inspecting the output, choose **Record usage**. Enter the actual stock width and feed once per sheet. To track a blade, give it a unique ID. For completed work, leave blade travel at **Use full planned cut** or enter the tool-down distance in millimetres. For scrap or partial work, enter the distance actually cut or leave the ID blank if unknown. Leave it blank for pen plots. Editing a record replaces the previous entry. **No vinyl used** clears both material and blade usage.
+
+![Daily production report with waste percentage and blade totals](docs/report98.png)
+
+**Daily report** groups blade metres by ID for the transfer date and selected cutter filter. The CSV identifies planned and operator-entered distances. These are estimates or manual records, without machine telemetry. Scrap percentage counts the whole recorded area of scrap and partial sheets divided by all recorded area. A dash means there is no area to compare.
 
 ## Optical registration and pen-proof correction in 9.7
 
@@ -870,7 +884,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

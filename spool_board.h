@@ -14,11 +14,16 @@ struct Board:QTableWidget {
         bool paused=false;
         int ready=0,scheduled=0,inspect=0;
         QString sending,next;
+        QVector<int> waiting;
+        double seconds=0;
+        bool incomplete=false;
     };
     QMap<QString,Row> rows;
+    // Saved plot geometry is immutable. Keep only the duration between refreshes.
+    QHash<int,double> durations;
     Board(Queue &store,const cutter::Profiles &fleet,QWidget *owner=nullptr):QTableWidget(owner),db(store),profiles(fleet){
-        setColumnCount(7);
-        setHorizontalHeaderLabels({"Cutter queue","Serial link","Host status","Waiting","Scheduled","Inspect","Next job"});
+        setColumnCount(8);
+        setHorizontalHeaderLabels({"Cutter queue","Serial link","Host status","Waiting","Scheduled","Inspect","Next job","Est. motion"});
         verticalHeader()->hide();verticalHeader()->setDefaultSectionSize(29);
         horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
@@ -73,7 +78,7 @@ struct Board:QTableWidget {
                 ++r.scheduled;
                 if(!due||when<due)due=when;
             }else{
-                ++r.ready;
+                ++r.ready;r.waiting.append(jobs.value(0).toInt());
                 if(r.next.isEmpty())r.next="#"+jobs.value(0).toString()+"   "+jobs.value(1).toString();
             }
         }
@@ -90,16 +95,26 @@ struct Board:QTableWidget {
         QSignalBlocker guard(this);
         if(focus.isEmpty()&&currentRow()>=0)focus=item(currentRow(),0)->text();
         readRows(db,profiles,rows,due);
+        for(auto &row:rows)for(int id:row.waiting){
+            if(!durations.contains(id)){
+                auto job=db.read(id);
+                try{durations.insert(id,cutter::RunInfo(job.inspect(),job.width,job.height).seconds());}
+                catch(const QString &){row.incomplete=true;continue;}
+            }
+            row.seconds+=durations.value(id);
+        }
         setRowCount(0);setRowCount(rows.size());
         int i=0;
         for(auto it=rows.cbegin();it!=rows.cend();++it,++i){
             const auto &r=it.value();
             QString status=!r.sending.isEmpty()?r.sending:r.paused?"Paused":r.ready?"Waiting":r.scheduled?"Scheduled":r.inspect?"Inspect":"Idle";
             QStringList values{it.key(),{},status,QString::number(r.ready),QString::number(r.scheduled),QString::number(r.inspect),
-                               r.next.isEmpty()?QString("—"):r.next};
+                               r.next.isEmpty()?QString("—"):r.next,
+                               r.incomplete?"Check jobs":r.ready?cutter::durationText(r.seconds):QString("—")};
             for(int c=0;c<values.size();++c){
                 auto *cell=new QTableWidgetItem(values[c]);cell->setToolTip(values[c]);
-                if(c>=3&&c<=5)cell->setTextAlignment(Qt::AlignCenter);
+                if(c==7)cell->setToolTip("Waiting jobs including paused queues. Excludes scheduled jobs, setup and sending. Estimated at 100 mm/s.");
+                if((c>=3&&c<=5)||c==7)cell->setTextAlignment(Qt::AlignCenter);
                 if(c==2||c==5){
                     cell->setForeground(QColor((c==2?(r.paused||status=="Inspect"):r.inspect>0)?"#a44319":"#08695e"));
                     auto f=cell->font();f.setBold(true);cell->setFont(f);

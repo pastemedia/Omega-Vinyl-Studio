@@ -7,6 +7,38 @@
     auto different=other;different.offset=.5;
     Job job{"Window graphics","IN;PA;PU400,400;PD3200,400;PD3200,2200;PD400,2200;PD400,400;PU;PU800,800;PD1500,1650;PD1850,1150;PD2250,1780;PD2850,800;PD800,800;PU;",p,90,65,1};
     routes.list<<other<<different;
+    {
+        Queue db(scratch.filePath("copies98.sqlite"));
+        int id=db.add(job);
+        auto hold=Queue::clockNow()+3600;
+        db.plan(id,other,hold);db.prioritize(id);
+        Manager m(db,routes,nullptr);m.refresh(id);m.copies.setValue(2);m.copy.click();
+        if(m.selected!=2||m.send.isEnabled()||m.board.rows[other.name].scheduled!=3||
+           db.one("SELECT count(*) FROM transfers JOIN work ON job=id WHERE due=? AND priority=0 AND source=?",{hold,id}).value(0).toInt()!=2)return 1374;
+        int panel=db.addRun({job},200);
+        try{db.duplicateWaiting(panel,1);return 1375;}catch(const QString &){}
+        db.plan(id,other,0);db.start(id,other);db.finish(id,Sent);
+        db.recordUsage(id,1,"Gloss",100,80,"A");
+        m.refresh(id);
+        bool checked=false;
+        QTimer::singleShot(80,&m,[&]{
+            if(auto *page=qobject_cast<QDialog*>(app.activeModalWidget())){
+                auto *result=page->findChild<QComboBox*>();
+                auto *box=page->findChild<QDialogButtonBox*>();
+                if(result&&box){
+                    auto *save=box->button(QDialogButtonBox::Save);
+                    checked=save->isEnabled();
+                    result->setCurrentIndex(result->findData(2));
+                    checked=checked&&!save->isEnabled();
+                }
+                page->reject();
+            }
+        });
+        m.measure.click();
+        if(!checked)return 1377;
+        db.recordUsage(id,3,{},0,0);
+        if(Daily(db,QDate::currentDate(),{}).totalMm!=0)return 1376;
+    }
     int pending=0;
     {
         Queue db(file);
@@ -76,9 +108,10 @@
         try{db.plan(1,other,0);return 890;}catch(const QString &){}
         try{db.plan(4,different,0);return 891;}catch(const QString &){}
         db.plan(4,other,Queue::clockNow()+3600);
-        db.recordUsage(1,1,"Matte",610,100);
-        db.recordUsage(1,1,"Matte",610,200);
-        db.recordUsage(2,2,"=sample, blue",610,50);
+        db.recordUsage(1,1,"Matte",610,100,"Old",560);
+        db.recordUsage(1,1,"Matte",610,200,"Blade 45");
+        try{db.recordUsage(2,2,"Matte",610,50,"Blade 60");return 1371;}catch(const QString &){}
+        db.recordUsage(2,2,"=sample, blue",610,50,"Blade 60",152.25);
         try{db.recordUsage(pending,1,"Gloss",300,900);return 892;}catch(const QString &){}
         try{db.recordUsage(4,1,"Gloss",300,900);return 893;}catch(const QString &){}
     }
@@ -86,6 +119,9 @@
         Queue db(file);
         try{db.start(4,other);return 894;}catch(const QString &){}
         Daily report(db,QDate::currentDate(),other.name);
+        if(report.bladeMm.size()!=2||report.bladeMm.value("Blade 60")!=152.25||report.waste()!="20.0%"||
+           qAbs(report.bladeMm.value("Blade 45")-db.read(1).inspect().length())>.001||
+           !report.csv().contains("Planned")||!report.csv().contains("Entered")||report.csv().contains("Old"))return 1372;
         if(report.rows.size()!=2||report.completed!=1||qAbs(report.area-.1525)>.00001||
            qAbs(report.scrap-.0305)>.00001||report.feed!=250||!report.csv().contains("'=sample, blue"))return 895;
         Manager manager(db,routes,nullptr);
@@ -98,7 +134,7 @@
             if(auto *page=qobject_cast<QDialog*>(app.activeModalWidget())){
                 auto *rows=page->findChild<QTableWidget*>();
                 verifiedReport=rows&&rows->rowCount()==5;
-                if(app.arguments().contains("--capture"))page->grab().save("daily58.png");
+                if(app.arguments().contains("--capture"))page->grab().save("report98.png");
                 page->reject();
             }
         });
@@ -164,7 +200,9 @@
         Manager m(db,fleet,nullptr);m.show();app.processEvents();
         if(m.board.rows[a.name].ready!=3||!m.board.rows[a.name].next.contains("Door lettering")||
            m.board.rows[c.name].inspect!=1||m.board.rowCount()!=3)return 948;
-        if(app.arguments().contains("--capture"))m.grab().save("spooler73.png");
+        if(app.arguments().contains("--capture"))m.grab().save("production98.png");
+        if(qAbs(m.board.rows[a.name].seconds-3*cutter::RunInfo(job.inspect(),job.width,job.height).seconds())>.001||
+           m.board.rows[b.name].seconds!=cutter::RunInfo(job.inspect(),job.width,job.height).seconds())return 1373;
         auto selectCard=[&](int mode){
             for(auto *button:m.counters)if(button->property("mode").toInt()==mode)button->click();
             return m.filter.currentIndex()==mode;

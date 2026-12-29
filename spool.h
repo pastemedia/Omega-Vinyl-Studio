@@ -66,6 +66,7 @@ public:
         // Keep existing transfer snapshots untouched when upgrading older databases.
         query("CREATE TABLE IF NOT EXISTS work(job INTEGER PRIMARY KEY,due INTEGER DEFAULT 0,"
               "outcome INTEGER DEFAULT 0,stock TEXT,usedWidth REAL,usedLength REAL,started INTEGER DEFAULT 0)");
+        query("CREATE TABLE IF NOT EXISTS blade_usage(job INTEGER PRIMARY KEY,blade TEXT,mm REAL,planned INTEGER)");
         query("UPDATE transfers SET state=?,detail='App closed during transfer. Inspect the cutter before re-cutting. ' || coalesce(detail,'') WHERE state=?",
               {Interrupted,Sending});
     }
@@ -132,11 +133,23 @@ public:
         int state=row.value(0).toInt();
         return state==Interrupted||((state==Cancelled||state==Failed)&&row.value(1).toInt());
     }
+    bool isRollPanel(int id){
+        return one("SELECT EXISTS(SELECT 1 FROM roll_panels WHERE job=?)",{id}).value(0).toBool();
+    }
     int repeatCopies(int source,int count,bool verified=false){
+        return queueCopies(source,count,false,verified);
+    }
+    int duplicateWaiting(int source,int count){
+        return queueCopies(source,count,true,false);
+    }
+private:
+    int queueCopies(int source,int count,bool duplicate,bool verified){
         if(!verified&&needsRecovery(source))throw QString("Inspect the previous transfer before queuing a full re-cut.");
-        auto state=one("SELECT state FROM transfers WHERE id=?",{source}).value(0).toInt();
-        if(state==Sending||state==Waiting||count<1||count>50)
-            throw QString("Select a finished or interrupted transfer and choose 1–50 copies.");
+        auto original=one("SELECT state,coalesce(due,0) FROM transfers LEFT JOIN work ON job=id WHERE id=?",{source});
+        int state=original.value(0).toInt();
+        if(state==Waiting&&isRollPanel(source))throw QString("Plan additional panels from the roll layout.");
+        if(state==Sending||(state==Waiting)!=duplicate||count<1||count>50)
+            throw QString("Select a waiting or finished transfer and choose 1–50 copies.");
         auto job=read(source);
         if(qint64(job.data.size())*count>64000000)throw QString("Reduce copies to keep the run below 64 MB.");
         int first=0;
@@ -145,12 +158,14 @@ public:
             for(int i=1;i<=count;++i){
                 if(count>1)job.title=QString("%1    /    Copy %2 of %3").arg(name).arg(i).arg(count);
                 int id=add(job,source);
-                query("INSERT INTO roll_panels SELECT ?,run,panel,stockMm FROM roll_panels WHERE job=?",{id,source});
+                if(state==Waiting)query("INSERT INTO work(job,due) VALUES(?,?)",{id,original.value(1)});
+                else query("INSERT INTO roll_panels SELECT ?,run,panel,stockMm FROM roll_panels WHERE job=?",{id,source});
                 if(!first)first=id;
             }
         });
         return first;
     }
+public:
     int repeatLast(int count=1,QString machine={}){
         int source=0;
         {
@@ -175,7 +190,7 @@ public:
             query("UPDATE work SET due=? WHERE job=?",{due,id});
         });
     }
-    void recordUsage(int id,int outcome,QString stock,double width,double length){
+    void recordUsage(int id,int outcome,QString stock,double width,double length,QString blade={},double enteredMm=0){
         int state=one("SELECT state FROM transfers WHERE id=?",{id}).value(0).toInt();
         if(state==Waiting||state==Sending||outcome<1||outcome>3||(outcome==1&&state!=Sent))
             throw QString("Check the transfer status before recording an outcome.");
@@ -183,7 +198,21 @@ public:
         if(outcome==3){width=length=0;stock.clear();}
         else if(stock.isEmpty()||stock.size()>80||!(width>0&&width<=50000&&length>0&&length<=1000000))
             throw QString("Enter the material and actual width and feed in millimetres.");
+        blade=blade.trimmed();
+        if(outcome==3)blade.clear();
+        double mm=enteredMm;
+        if(!blade.isEmpty()){
+            if(blade.size()>48||!(mm>=0&&mm<=1e9)||(!mm&&outcome!=1))
+                throw QString("Enter the blade ID and the distance cut for partial work.");
+            if(!mm){
+                auto job=read(id);
+                mm=cutter::RunInfo(job.inspect(),job.width,job.height).cut;
+            }
+        }else if(outcome!=3&&enteredMm!=0)throw QString("Enter a blade ID.");
         atomic([&]{
+            query("DELETE FROM blade_usage WHERE job=?",{id});
+            if(!blade.isEmpty())query("INSERT INTO blade_usage(job,blade,mm,planned) VALUES(?,?,?,?)",
+                                      {id,blade,mm,int(enteredMm==0)});
             query("INSERT OR IGNORE INTO work(job) VALUES(?)",{id});
             query("UPDATE work SET outcome=?,stock=?,usedWidth=?,usedLength=? WHERE job=?",
                   {outcome,stock,width,length,id});
