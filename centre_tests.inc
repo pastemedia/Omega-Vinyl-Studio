@@ -20,6 +20,15 @@
     });
     window.materials();
     if(window.materialName!="Cardstock"||window.defaultPasses!=2||window.jobProfile().offset!=.25)return 242;
+    QTimer::singleShot(80,&window,[&]{
+        if(auto *d=qobject_cast<QDialog*>(app.activeModalWidget())){
+            auto *starter=d->findChild<QComboBox*>("materialStarter");
+            starter->setCurrentIndex(5);starter->activated(5);
+            d->findChild<QPushButton*>("applyMaterial")->click();
+        }
+    });
+    window.materials();
+    if(!window.materialFine()||window.defaultPasses!=1||window.jobProfile().force||window.jobProfile().speed)return 724;
     window.materialName="Gloss vinyl";window.materialSettings.offset=.3;window.defaultPasses=1;
     cutter::ConnectionWizard setup(saved.current(),&window);
     setup.show();app.processEvents();

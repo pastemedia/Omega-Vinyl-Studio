@@ -874,6 +874,7 @@ struct Studio:QMainWindow {
         if(calibration){profile=profiles.current();profile.scaleX=profile.scaleY=1;profile.offset=profile.overcut=0;profile.speed=profile.force=0;}
         if(result.isError())return warn(result.toString());
         cutting::Plan plan(result,jobHeight);
+        double beforeTravel=plan.travel(plan.order);
         if(reduceTravel)plan.optimize();
         bool weedOnly=result.property("weeding").isObject()&&result.property("weeding").property("output").toString()=="weed";
         int passes=(test||pen||weedOnly)?1:defaultPasses;
@@ -895,6 +896,15 @@ struct Studio:QMainWindow {
             layout.addWidget(new QLabel(QString("Sheet %1 m²     /     Copy bounds %2 m²     /     Outside bounds %3 m² (%4%)")
                 .arg(area/1e6,0,'f',4).arg(used/1e6,0,'f',4).arg(qMax(0.,area-used)/1e6,0,'f',4)
                 .arg(qMax(0.,100*(1-used/area)),0,'f',1)));
+        }
+        if(reduceTravel&&result.property("detail").property("small").toInt()>0){
+            auto info=result.property("detail");
+            auto *quality=new QLabel(QString("FINE DETAIL     /     %1 small loops     /     %2 starts moved     /     %3 sharp pivots     /     %4 overcuts limited     /     %5")
+                .arg(info.property("small").toInt()).arg(info.property("starts").toInt())
+                .arg(info.property("pivots").toInt()).arg(info.property("limited").toInt())
+                .arg(plan.paths.size()>2000?QString("Route limit exceeded"):QString("Initial travel saved %1 mm").arg(beforeTravel-plan.travel(plan.order),0,'f',1)));
+            quality->setStyleSheet("background:#12625e;color:white;font-weight:bold;padding:8px;");
+            quality->setWordWrap(true);layout.addWidget(quality);
         }
         cutting::Preview sim(plan,width,test,profile.offset>0||profile.overcut>0);
         if((test&&printWidth>0)||weedOnly)sim.passes.setMaximum(1);
@@ -1081,7 +1091,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 6.1.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 6.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1203,7 +1213,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   6.1");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   6.2");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1473,6 +1483,7 @@ int main(int argc,char **argv){
             if(!calibrated.save(profileTest)||!calibrated.load(profileTest)||calibrated.current().scaleX!=1.05)return 156;
         }
         #include "smart_tests.inc"
+        #include "lettering_tests.inc"
         Studio window;
         window.recovery=scratch.filePath("test.cutproj");
         app.processEvents();

@@ -1,6 +1,6 @@
 // Follow a drag knife's pivot ahead of its tip. At each change of direction
 // the pivot swings about the fixed tip before moving along the next edge.
-function toolPath(points,offset,extra,budget,fine) {
+function toolPath(points,offset,extra,budget,fine,stats) {
     if(!offset&&!extra)return points;
     var result=[],end=points.length-1,closed=String(points[0])===String(points[end]);
     var lastAngle=null;
@@ -19,6 +19,10 @@ function toolPath(points,offset,extra,budget,fine) {
             var turn=Math.atan2(Math.sin(diff),Math.cos(diff));
             // Fine mode caps pivot chord sag at half a device unit before rounding.
             var step=Math.PI/12;
+            if(fine&&Math.abs(turn)>=Math.PI/3){
+                step=Math.PI/24;
+                if(stats)stats.pivots++;
+            }
             if(fine&&offset>0.5)step=Math.min(step,2*Math.acos(1-0.5/offset));
             var steps=Math.ceil(Math.abs(turn)/step);
             for(var j=1;j<steps;j++)emit(p,lastAngle+turn*j/steps);
@@ -31,6 +35,8 @@ function toolPath(points,offset,extra,budget,fine) {
     }
     for(var i=0;i<end;i++)edge(i,Infinity);
     if(closed){
+        // Finish the swivel at the seam even when no repeat cut was requested.
+        if(fine&&offset&&!extra)edge(0,0);
         for(var k=0;k<end&&extra>0;k++)extra-=edge(k,extra);
         if(extra>1e-6)throw Error("Overcut exceeds a contour perimeter. Reduce overcut.");
     }
@@ -55,15 +61,22 @@ function fineContour(p,units,stats){
     }
     out.push(p[n]);
     // Start a small loop on a straight run, away from the fragile corner.
-    var best=-1,longest=0,l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
+    var best=-1,longest=0,split=0,l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
     for(var k=0;k<out.length-1;k++){
         var pt=out[k],dx=out[k+1][0]-pt[0],dy=out[k+1][1]-pt[1];
         l=Math.min(l,pt[0]);r=Math.max(r,pt[0]);t=Math.min(t,pt[1]);h=Math.max(h,pt[1]);
         var length=dx*dx+dy*dy;
-        if(length>longest&&dx%2===0&&dy%2===0){best=k;longest=length;}
+        if(length>longest){
+            // Only split at an exact grid point on the original edge.
+            var a0=Math.abs(dx),b0=Math.abs(dy);
+            while(b0){var rem=a0%b0;a0=b0;b0=rem;}
+            if(a0>=2){best=k;longest=length;split=Math.floor(a0/2)/a0;}
+        }
     }
     if(best<0||longest<units*units||Math.max(r-l,h-t)>25*units)return out;
-    var mid=[(out[best][0]+out[best+1][0])/2,(out[best][1]+out[best+1][1])/2];
+    var mid=[0,1].map(function(axis){
+        return out[best][axis]+Math.round((out[best+1][axis]-out[best][axis])*split);
+    });
     stats.starts++;
     return [mid].concat(out.slice(best+1,-1),out.slice(0,best+1),[mid]);
 }
@@ -244,10 +257,18 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
             }
         });
         var boxLast=options&&options.lastBox&&index===input.length-1;
-        paths.push({points:p,box:box,area:boxLast?Infinity:(closed?Math.abs(area):0),kind:boxLast?"Box":"Art"});
+        var rank=closed?(box[2]-box[0])*(box[3]-box[1]):-1;
+        paths.push({points:p,box:box,rank:rank,area:boxLast?Infinity:(closed?Math.abs(area):0),kind:boxLast?"Box":"Art"});
     });
     if(!paths.length)throw Error("Nothing to cut");
-    paths.sort(function(a,b){return a.area-b.area;});
+    // A strictly enclosed loop has smaller bounds even for winding paths
+    // whose signed areas cancel. Keep open strokes first and weed boxes last.
+    paths.sort(function(a,b){
+        if(options&&options.fine&&a.kind==="Art"&&b.kind==="Art"){
+            if(a.rank!==b.rank)return a.rank-b.rank;
+        }
+        return a.area-b.area;
+    });
     var weedMM=options&&options.weedMM!==undefined?options.weedMM:3;
     if(border&&(!isFinite(weedMM)||weedMM<1||weedMM>50))throw Error("Weed border must be 1 to 50 mm");
     var pad=border?Math.ceil(weedMM*units-1e-7):0, step=right-left+2*pad+Math.round(gap*units);
@@ -269,7 +290,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     var kinds=[],bounds=[],out=[],nominal=[],cmd=["IN;PA;"],budget=500000;
     if(speed)cmd.push("VS"+speed+";");
     if(force)cmd.push("FS"+force+";");
-    var detail={smoothed:0,starts:0},processed={};
+    var detail={smoothed:0,starts:0,pivots:0,limited:0,small:0},processed={};
     function add(p,kind){
         if(sx!==1||sy!==1)p=p.map(function(pt){
             return [Math.round(pt[0]*sx),Math.round(pt[1]*sy)];
@@ -291,7 +312,15 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         });
         bounds.push(box);kinds.push(kind||"Art");
         if(offset||extra)nominal.push(p);
-        p=toolPath(p,offset,extra,budget,fine);
+        var repeat=extra;
+        if(fine&&String(p[0])===String(p[p.length-1])&&Math.max(box[2]-box[0],box[3]-box[1])<=25*units){
+            detail.small++;
+            // Leave at least half the entry segment untouched on the repeat.
+            var dx=p[1][0]-p[0][0],dy=p[1][1]-p[0][1];
+            repeat=Math.min(extra,Math.floor(Math.sqrt(dx*dx+dy*dy)/2));
+            if(repeat<extra)detail.limited++;
+        }
+        p=toolPath(p,offset,repeat,budget,fine,detail);
         if(p.length<2||!p.some(function(pt){return pt[0]!==p[0][0]||pt[1]!==p[0][1];}))
             throw Error("A path collapses at this calibration. Enlarge the artwork.");
         budget-=p.length;

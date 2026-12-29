@@ -143,7 +143,7 @@ void cuttingCentre(){
     place.setToolTip("Move the lower-left of all visible artwork for this job. Leave room for blade compensation and weed borders.");
     auto *actions=new QHBoxLayout;foot->addLayout(actions);
     QCheckBox fine("Fine detail");fine.setObjectName("fineDetail");
-    fine.setToolTip("Smooth gentle closed curves within 0.025 mm and start small shapes on a straight edge. Console vinyl job only.");
+    fine.setToolTip("Protect small loops up to 25 mm, limit overcut, refine blade pivots and reduce travel in preview.");
     actions->addWidget(&place);actions->addWidget(&fine);actions->addStretch();
     auto *history=new QPushButton("Queue and history...");
     auto *repeat=new QPushButton("Queue last cut again...");
@@ -162,6 +162,7 @@ void cuttingCentre(){
     QSpinBox speed,force;
     auto resetTool=[&]{
         QSignalBlocker a(speed),b(force);
+        QSignalBlocker guard(fine);fine.setChecked(materialFine());
         auto p=jobProfile();speed.setValue(p.speed);force.setValue(p.force);
     };
     auto *tuning=new QHBoxLayout;
@@ -215,7 +216,9 @@ void cuttingCentre(){
             results<<QString("Paths %1   /   Open contours %2   /   Duplicates removed %3").arg(plan.paths.size()).arg(open).arg(duplicates);
             if(fine.isChecked()&&!pen){
                 auto info=job.property("detail");
-                results<<QString("Fine detail   /   %1 vertices removed   /   %2 starts moved").arg(info.property("smoothed").toInt()).arg(info.property("starts").toInt());
+                results<<QString("Fine detail   /   %1 small loops   /   %2 starts moved   /   %3 sharp pivots   /   %4 overcuts limited")
+                    .arg(info.property("small").toInt()).arg(info.property("starts").toInt())
+                    .arg(info.property("pivots").toInt()).arg(info.property("limited").toInt());
             }
             if(duplicates)results<<"Source contours   "+job.property("examples").toVariant().toStringList().join(", ");
             if(audit.affected)results<<QString("Red edges repeat %1 mm per pass. Review in simulation.").arg(audit.repeated,0,'f',2);
@@ -262,7 +265,7 @@ void cuttingCentre(){
     connect(run,&QPushButton::clicked,&dialog,[&]{
         bool pen=tool.currentIndex()==1;
         auto profile=outputProfile();
-        showJob(job,false,colour.currentData().toString(),heightMM.value(),pen?"pen.plt":"job.plt",0,false,&profile,pen);
+        showJob(job,false,colour.currentData().toString(),heightMM.value(),pen?"pen.plt":"job.plt",0,false,&profile,pen,{},fine.isChecked()&&!pen);
     });
     connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
     refresh();dialog.exec();

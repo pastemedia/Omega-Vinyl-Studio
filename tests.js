@@ -123,3 +123,21 @@ true;
     check(blocked);
 })();
 true;
+
+(function(){
+    var odd=[[2,2],[4.025,2],[4.025,3.025],[2,3.025],[2,2]];
+    function job62(paths,opts){return prepare(paths,50,50,1,0,false,false,40,null,opts);}
+    var capped=job62([odd],{fine:true,overcut:5});
+    check(capped.detail.starts===1&&capped.detail.limited===1&&capped.detail.small===1);
+    check(String(capped.paths[0][0])==="120,1920"&&String(capped.paths[0].slice(-1)[0])==="140,1920");
+    var blade=job62([odd],{fine:true,offset:.25});
+    check(blade.detail.pivots===4&&String(blade.paths[0][0])===String(blade.paths[0].slice(-1)[0]));
+    var open=odd.slice(0,-1);
+    check(job62([open],{fine:true,overcut:3}).hpgl===job62([open],{}).hpgl);
+    var large=[[3,3],[35,3],[35,35],[3,35],[3,3]];
+    check(job62([large],{fine:true,overcut:4}).detail.limited===0);
+    var inner=[[9,9],[15,9],[15,15],[9,15],[9,9]];
+    var nested=job62([large,inner],{fine:true});
+    check(nested.bounds[0][0]===360&&nested.bounds[1][0]===120);
+})();
+true;

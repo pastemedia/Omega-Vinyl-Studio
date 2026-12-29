@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.1
+# Omega Vinyl Studio 6.2
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,17 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Fine detail cutting in 6.2
+
+Choose **Cutting → Material presets → Small lettering** and save the preset, or tick **Fine detail** in the Cutting Console or Production workspace. The preset uses the cutter offset, one pass and zero overcut. Speed and force remain on device defaults. Verify offset on scrap before a production run.
+
+- On closed artwork up to 25 mm across, Omega looks for a straight edge at least 1 mm long with an interior point on the 0.025 mm grid. It starts near the midpoint and limits any requested overcut to half the first segment. Start positions on curves without a suitable edge stay unchanged.
+- With offset enabled, turns of 60° or more use pivot increments of at most 7.5° before rounding. A closed contour with no overcut finishes the blade swivel at its seam. Open strokes stay open.
+- Fine detail orders nested artwork from smaller bounds to larger and attempts to shorten tool-up travel for up to 2,000 paths. Each production layer uses the same initial cutting plan for preview and batch queueing. Manual preview edits only apply to output from that preview.
+- In the animated preview choose **Inspect path**, select a contour and press **Play**. Blue shows the holder route, dashed orange shows the nominal contour when compensated, and the ring marks entry. The local timeline includes repeat passes. Turn inspection off to review the whole sheet. Playback uses planned coordinates before final device rounding.
+
+![Inspecting a letter contour](docs/lettering62.png)
 
 ## Plotter dashboard in 6.1
 
@@ -78,7 +89,7 @@ Open **Cutting → Plotter Driver Manager**. This manages Omega’s serial plott
 
 ![Cut preview with reverse feed estimates](docs/engine56.png)
 
-1. For small lettering, open **Cutting → Cutting Console** and enable **Fine detail** for the current vinyl job. It removes alternating, nearly straight vertices on closed contours within 0.025 mm of a chord up to 2 mm long, preserving turns above 12°. Eligible loops up to 25 mm across start midway along a straight segment at least 1 mm long. The midpoint must land exactly on the working grid. With blade offset enabled, larger swivels can use finer arc steps. Inspect a scrap cut before production. This setting leaves source artwork, pen plots, test patterns and separate batch exports unchanged.
+1. For small lettering, open **Cutting → Cutting Console** and enable **Fine detail** for the current vinyl job. It removes alternating, nearly straight vertices on closed contours within 0.025 mm of a chord up to 2 mm long, preserving turns above 12°. Eligible loops up to 25 mm across start near the midpoint of a straight segment at least 1 mm long, on the working grid. With blade offset enabled, larger swivels can use finer arc steps. Inspect a scrap cut before production. This setting leaves source artwork, pen plots, test patterns and separate batch exports unchanged.
 2. Choose **Simulate and review**. Smaller closed contours precede enclosing outlines. Adjacent manual moves are limited to disjoint artwork bounds. Review repeated edges in red. Whole duplicates are suppressed automatically. **Cut shared edges once** remains optional for uncompensated paths.
 3. For long rolls try **Reduce reverse feed**. It reorders up to 2,000 paths, keeping overlapping artwork in sequence and weed cuts at the end. A reduction in reverse feed can add sideways travel. Compare distance and time before choosing. **Reset order** restores the generated order.
 4. **Reverse limit** is off by default. A positive value blocks output from this preview above the cumulative backward sheet-Y distance, including cutting, lifted travel and repeat passes. This calculation assumes Y is the feed axis. It uses planned coordinates before final device rounding. It cannot detect actual slip or restrict independent exports, queued jobs or the cutter panel. Use the pen tracking test and split long work into panels as needed.
@@ -431,7 +442,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 6.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

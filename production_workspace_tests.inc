@@ -17,6 +17,16 @@
     if(navy.size()!=3||orange.size()!=3||navy.last().path!=orange.last().path||
         navy.first().path.boundingRect().center().x()!=orange.first().path.boundingRect().center().x())return 708;
     auto jobs=shop.workspaceJobs(model,shop.jobProfile());
+    auto fineJobs=shop.workspaceJobs(model,shop.jobProfile(),true);
+    if(fineJobs.size()!=2||fineJobs.first().inspect().isEmpty()||fineJobs.last().inspect().isEmpty())return 725;
+    for(int j=0;j<fineJobs.size();++j){
+        const auto &queued=fineJobs.at(j);
+        auto colour=model.colours(0).at(j);
+        auto result=shop.prepareArt(model.pass(0,colour),{},queued.height,true,queued.width,false,0,false,&queued.profile,-1,false,true);
+        cutting::Plan preview(result,queued.height);
+        preview.optimize();
+        if(queued.data!=queued.profile.driver.encode(preview.output(queued.passes),queued.width,queued.height))return 726;
+    }
     if(jobs.size()!=2||jobs.first().height!=jobs.last().height||jobs.first().data==jobs.last().data)return 709;
     auto traceProfile=shop.jobProfile();traceProfile.driver={100,64,true,true,false};
     auto pass=shop.prepareArt(navy,{},jobs.first().height,true,s.width,false,0,false,&traceProfile);

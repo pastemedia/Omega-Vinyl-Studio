@@ -192,6 +192,36 @@ struct Preview:QWidget {
     QSlider slider{Qt::Horizontal};
     QTimer clock;
     QPushButton play{"Play"};
+    QCheckBox inspect{"Inspect path"};
+    QGraphicsPathItem *design=nullptr,*travelLines=nullptr;
+    QLabel legend;
+    void showLegend(bool detail){
+        travelLines->setVisible(!detail);
+        legend.setText(detail?
+            "<font color='#196cee'>Holder path</font> &nbsp; <font color='#a54c18'>Dashed design</font> &nbsp; Ring = entry":
+            "<font color='#007975'>Art</font> &nbsp; <font color='#8556ba'>Weeding</font> &nbsp; <font color='#af652b'>Travel</font> &nbsp; <font color='#196cee'>Selected</font>");
+    }
+    QGraphicsEllipseItem *entry=nullptr;
+    int inspectRow() const{return inspect.isChecked()?list.currentRow():-1;}
+    void inspectPath(){
+        pause();
+        int row=inspectRow();
+        showLegend(row>=0);
+        entry->setVisible(row>=0);design->setVisible(row>=0);
+        if(row>=0){
+            auto &part=plan.paths[plan.order[row]];
+            QPainterPath outline;
+            if(!part.nominal.isEmpty())outline.addPolygon(part.nominal);
+            design->setPath(outline);
+            if(outline.isEmpty())legend.setText("<font color='#196cee'>Selected path</font> &nbsp; Ring = entry");
+            entry->setPos(part.points.first());
+            auto box=part.points.boundingRect();
+            if(!outline.isEmpty())box|=outline.boundingRect();
+            double pad=qMax(.5,.12*qMax(box.width(),box.height()));
+            screen.fitInView(box.adjusted(-pad,-pad,pad,pad),Qt::KeepAspectRatio);
+        }else screen.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
+        slider.setValue(0);seek(0);
+    }
     QVector<double> distances;
     QPolygonF route;
     QGraphicsEllipseItem *head=nullptr;
@@ -204,13 +234,17 @@ struct Preview:QWidget {
     }
     void pause(){clock.stop();play.setText("Play");}
     void seek(int tick){
-        double at=distances.last()*tick/10000;
+        int row=inspectRow();
+        int first=row<0?0:starts[row*passes.value()];
+        int last=row<0||row+1==plan.order.size()?route.size()-1:starts[(row+1)*passes.value()]-1;
+        double at=distances[first]+(distances[last]-distances[first])*tick/10000;
         int i=int(std::upper_bound(distances.cbegin(),distances.cend(),at)-distances.cbegin());
-        if(i>=route.size())head->setPos(route.last());
+        if(i>last)head->setPos(route[last]);
         else head->setPos(QLineF(route[i-1],route[i]).pointAt((at-distances[i-1])/(distances[i]-distances[i-1])));
         int step=int(std::upper_bound(starts.cbegin(),starts.cend(),i)-starts.cbegin())-1;
-        auto action=i>=route.size()?"Complete":i==starts[step]?"Travel":"Cut";
-        position.setText(QString("%1%    /    %2    /    Path %3 of %4    /    Pass %5 of %6    /    X %7   Y %8 mm")
+        if(i>last)step=row<0?starts.size()-1:(row+1)*passes.value()-1;
+        auto action=i>last?"Complete":i==starts[step]?"Travel":"Cut";
+        position.setText((row>=0?QString("DETAIL    /    "):QString())+QString("%1%    /    %2    /    Path %3 of %4    /    Pass %5 of %6    /    X %7   Y %8 mm")
             .arg(tick/100.,0,'f',1).arg(action).arg(1+step/passes.value()).arg(plan.order.size())
             .arg(1+step%passes.value()).arg(passes.value()).arg(head->pos().x(),0,'f',2).arg(plan.height-head->pos().y(),0,'f',2));
     }
@@ -237,7 +271,8 @@ struct Preview:QWidget {
                 }
             }
         }
-        scene.addPath(travel,QPen(QColor("#c88245"),0,Qt::DashLine));
+        travelLines=scene.addPath(travel,QPen(QColor("#c88245"),0,Qt::DashLine));
+        showLegend(false);
         scene.addPath(cut,QPen(QColor("#007975"),0));
         scene.addPath(weed,QPen(QColor("#8556ba"),0));
         focusPath=scene.addPath(QPainterPath(),QPen(QColor("#196cee"),2));
@@ -246,9 +281,14 @@ struct Preview:QWidget {
             QPen mark(QColor("#e13356"),3.5);mark.setCosmetic(true);
             scene.addPath(audit.marks,mark);
         }
-        list.setCurrentRow(row);highlight();
+        QPen nominalPen(QColor("#cd622b"),2,Qt::DashLine);nominalPen.setCosmetic(true);
+        design=scene.addPath(QPainterPath(),nominalPen);design->hide();
+        entry=scene.addEllipse(-7,-7,14,14,QPen(QColor("#19334c"),2),Qt::NoBrush);
+        entry->setFlag(QGraphicsItem::ItemIgnoresTransformations);entry->hide();
+        list.setCurrentRow(inspect.isChecked()?qMax(0,row):row);highlight();
         head=scene.addEllipse(-5,-5,10,10,QPen(Qt::white,0),QBrush(QColor("#e04036")));
-        head->setFlag(QGraphicsItem::ItemIgnoresTransformations);seek(0);
+        head->setFlag(QGraphicsItem::ItemIgnoresTransformations);
+        if(inspect.isChecked())inspectPath();else seek(0);
         compare();
         stats.setText(QString("%1 paths   /   %2 knife lifts").arg(plan.order.size()).arg(plan.order.size()*passes.value()));
     }
@@ -289,7 +329,14 @@ struct Preview:QWidget {
         side->addWidget(new QLabel("CUT SEQUENCE"));
         list.setFixedWidth(205);list.setUniformItemSizes(true);
         side->addWidget(&list,1);
-        connect(&list,&QListWidget::currentRowChanged,this,[this]{highlight();});
+        connect(&list,&QListWidget::currentRowChanged,this,[this]{highlight();if(inspect.isChecked())inspectPath();});
+        inspect.setObjectName("inspectPath");
+        inspect.setToolTip("Magnify the selected path. Dashed orange shows the design, blue the holder path and the ring the entry point.");
+        if(!fixed)side->addWidget(&inspect);
+        connect(&inspect,&QCheckBox::toggled,this,[this](bool on){
+            if(on&&list.currentRow()<0)list.setCurrentRow(0);
+            else inspectPath();
+        });
         passes.setRange(1,qMin(8,500000/p.points));passes.setPrefix("Passes per path   ");
         if(!fixed){
             auto *buttons=new QHBoxLayout;side->addLayout(buttons);
@@ -350,7 +397,7 @@ struct Preview:QWidget {
         }
         auto *summary=new QHBoxLayout;
         summary->addWidget(&stats);summary->addStretch();
-        summary->addWidget(new QLabel("<font color='#007975'>Art</font> &nbsp; <font color='#8556ba'>Weeding</font> &nbsp; <font color='#af652b'>Travel</font> &nbsp; <font color='#196cee'>Selected</font>"));
+        summary->addWidget(&legend);
         layout->addLayout(summary);layout->addWidget(&status);
         position.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:7px;");
         layout->addWidget(&position);

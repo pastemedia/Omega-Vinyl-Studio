@@ -13,6 +13,11 @@ cutter::Profile jobProfile() const{
     return p;
 }
 
+bool materialFine() const{
+    if(materialName.isEmpty())return false;
+    QSettings store(QFileInfo(recovery).absolutePath()+"/materials.ini",QSettings::IniFormat);
+    return store.value(materialName+"/fine",false).toBool();
+}
 void materials(){
     QSettings store(QFileInfo(recovery).absolutePath()+"/materials.ini",QSettings::IniFormat);
     QDialog dialog(this);dialog.setWindowTitle("Material presets");
@@ -21,7 +26,7 @@ void materials(){
     names.setCurrentText(materialName);
     form.addRow("Material name",&names);
     QComboBox starter;starter.setObjectName("materialStarter");
-    starter.addItems({"Choose starting settings...","Adhesive vinyl","Heat transfer film","Stencil film","Cardstock"});
+    starter.addItems({"Choose starting settings...","Adhesive vinyl","Heat transfer film","Stencil film","Cardstock","Small lettering"});
     form.addRow("Start from",&starter);
     QLabel tips;tips.setWordWrap(true);tips.setMaximumWidth(390);form.addRow(&tips);
     QSpinBox speed,force,passes;
@@ -33,6 +38,8 @@ void materials(){
     form.addRow("VS speed",&speed);form.addRow("FS pressure",&force);
     form.addRow("Blade offset",&offset);form.addRow("Overcut",&overcut);
     form.addRow("Passes per path",&passes);
+    QCheckBox fine("Fine detail in console and production workspace");
+    fine.setObjectName("materialFine");form.addRow(&fine);
     auto load=[&](QString name){
         auto p=jobProfile();
         auto key=name+"/";
@@ -41,17 +48,19 @@ void materials(){
         offset.setValue(store.value(key+"offset",p.offset).toDouble());
         overcut.setValue(store.value(key+"overcut",p.overcut).toDouble());
         passes.setValue(store.value(key+"passes",defaultPasses).toInt());
+        fine.setChecked(store.value(key+"fine",false).toBool());
     };
     connect(&starter,QOverload<int>::of(&QComboBox::activated),&dialog,[&](int i){
         if(!i)return;
         auto p=profiles.current();
         names.setCurrentText(starter.currentText());
         speed.setValue(0);force.setValue(0);offset.setValue(p.offset);overcut.setValue(0);
-        passes.setValue(i==4?2:1);
+        passes.setValue(i==4?2:1);fine.setChecked(i==5);
         const QStringList notes={"","Kiss cut the face film. Check that the liner stays intact.",
             "Check the carrier side and mirror setting before cutting.",
             "Test small bridges and corners before weeding.",
-            "Two passes. Use a cutting mat and test on scrap first."};
+            "Two passes. Use a cutting mat and test on scrap first.",
+            "Use a calibrated offset. Test a small letter and weed its inner openings."};
         tips.setText(notes.at(i)+" Speed and force use device defaults. Save under a new name to keep earlier settings.");
     });
     if(!materialName.isEmpty())load(materialName);
@@ -76,7 +85,7 @@ void materials(){
         auto key=name+"/";
         store.setValue(key+"speed",speed.value());store.setValue(key+"force",force.value());
         store.setValue(key+"offset",offset.value());store.setValue(key+"overcut",overcut.value());
-        store.setValue(key+"passes",passes.value());store.sync();
+        store.setValue(key+"fine",fine.isChecked());store.setValue(key+"passes",passes.value());store.sync();
         if(store.status()!=QSettings::NoError)return warn("Could not save this preset.");
         materialSettings.speed=speed.value();materialSettings.force=force.value();
         materialSettings.offset=offset.value();materialSettings.overcut=overcut.value();

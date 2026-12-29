@@ -1,4 +1,4 @@
-QVector<spool::Job> workspaceJobs(const rollstudio::Layout &model,const cutter::Profile &profile){
+QVector<spool::Job> workspaceJobs(const rollstudio::Layout &model,const cutter::Profile &profile,bool fine=false){
     QVector<spool::Job> jobs;
     const auto run=QDateTime::currentDateTime().toString("yyMMdd-hhmmss");
     double width=model.settings.width;
@@ -9,9 +9,10 @@ QVector<spool::Job> workspaceJobs(const rollstudio::Layout &model,const cutter::
             QString title=QString("Run %1  P%2  %3  %4").arg(run).arg(i+1).arg(colour,sheet.label);
             try{
                 if(jobs.size()>=500)throw QString("Split runs over 500 colour jobs.");
-                auto result=prepareArt(model.pass(i,colour),{},sheet.length,true,width,false,0,false,&profile);
+                auto result=prepareArt(model.pass(i,colour),{},sheet.length,true,width,false,0,false,&profile,-1,false,fine);
                 if(result.isError())throw result.toString();
                 cutting::Plan route(result,sheet.length);
+                if(fine)route.optimize();
                 if(route.order.isEmpty()||route.points*defaultPasses>500000)throw QString("Check paths and pass count.");
                 auto bytes=profile.driver.encode(route.output(defaultPasses),width,sheet.length);
                 total+=bytes.size();
@@ -62,6 +63,10 @@ void productionWorkspace(){
     form->addRow("Max feed",&feed);form->addRow("Edge margin",&margin);form->addRow("Piece gap",&spacing);form->addRow("Overlap",&overlap);
     QCheckBox rotate("Allow 90° rotation"),flip("Mirror vinyl");
     rotate.setChecked(true);flip.setChecked(mirror.isChecked());form->addRow(&rotate);form->addRow(&flip);
+    QCheckBox detail("Fine detail");detail.setObjectName("workspaceFine");
+    detail.setChecked(materialFine());
+    detail.setToolTip("Protect small lettering and reduce travel on each layer. Review the blade path before queueing.");
+    form->addRow(&detail);
     section("02    REGISTRATION");
     marks.addItems({"Off","Squares  /  6 mm","Diamonds  /  6 mm"});marks.setCurrentIndex(inks.size()>1?1:0);
     form->addRow("Marks",&marks);
@@ -179,7 +184,7 @@ void productionWorkspace(){
             if(layers.size()>500)throw QString("Choose one vinyl layer.");
             QRectF extent;
             for(const auto &ink:layers){
-                auto result=prepareArt(model.pass(map.panel,ink),{},h,true,w,false,0,false,&profile);
+                auto result=prepareArt(model.pass(map.panel,ink),{},h,true,w,false,0,false,&profile,-1,false,detail.isChecked());
                 extent|=inspectedBounds(result,profile,w,h);
             }
             control.setBoundary(extent,h);
@@ -189,11 +194,11 @@ void productionWorkspace(){
     connect(&manager,&QPushButton::clicked,&dialog,[&]{cuttingManager(&dialog);});
     connect(&preview,&QPushButton::clicked,&dialog,[&]{
         double height=model.plan.sheets[map.panel].length,width=model.settings.width;
-        auto result=prepareArt(model.pass(map.panel,map.colour),{},height,true,width,false,0,false,&profile);
-        showJob(result,false,QString("Panel %1  ").arg(map.panel+1)+map.colour,height,panelName(map.panel,map.colour),width,false,&profile);
+        auto result=prepareArt(model.pass(map.panel,map.colour),{},height,true,width,false,0,false,&profile,-1,false,detail.isChecked());
+        showJob(result,false,QString("Panel %1  ").arg(map.panel+1)+map.colour,height,panelName(map.panel,map.colour),width,false,&profile,false,{},detail.isChecked());
     });
     connect(&queue,&QPushButton::clicked,&dialog,[&]{
-        try{auto jobs=workspaceJobs(model,profile);cuttingManager(&dialog,nullptr,false,false,&jobs);}
+        try{auto jobs=workspaceJobs(model,profile,detail.isChecked());cuttingManager(&dialog,nullptr,false,false,&jobs);}
         catch(const QString &error){refresh(error);}
     });
     connect(&close,&QPushButton::clicked,&dialog,&QDialog::reject);
