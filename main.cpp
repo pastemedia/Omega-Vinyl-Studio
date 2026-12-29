@@ -1002,6 +1002,7 @@ struct Studio:QMainWindow {
                 try{
                     const auto job=queuedJob();
                     cutting::RollDialog rollDialog(job,plan,sim.bands,&dialog);
+                    rollDialog.configureLimits(QFileInfo(recovery).absolutePath()+"/calibration.ini",machineLogKey(profiles.current()));
                     rollDialog.send=[&](QByteArray motion,QString title){
                         transmit(motion,profile,false,1,nullptr,0,false,title);
                     };
@@ -1010,8 +1011,10 @@ struct Studio:QMainWindow {
                         calibrationLog(entry);
                         rollDialog.record.setText("Record again");
                     };
-                    if(rollDialog.exec()==QDialog::Accepted&&rollDialog.canQueue())
-                        cuttingManager(&dialog,nullptr,false,false,&rollDialog.check.jobs);
+                    if(rollDialog.exec()==QDialog::Accepted&&rollDialog.canQueue()){
+                        auto batch=rollDialog.pendingJobs();
+                        cuttingManager(&dialog,nullptr,false,false,&batch);
+                    }
                 }catch(const QString &error){warn(error);}
             });
         }
@@ -1186,7 +1189,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 8.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 8.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1309,7 +1312,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   8.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   8.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

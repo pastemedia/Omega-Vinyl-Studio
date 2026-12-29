@@ -146,6 +146,42 @@
         if(single.jobs.size()!=1||single.jobs[0].data!=job.data)return 920;
         d.clearance.setValue(.01);d.grip.setValue(0);
         if(check.motion!="PU;PA;PU-9301,0;PU0,0;PU;")return 923;
+        QTemporaryDir store83;
+        if(!store83.isValid())return 942;
+        const auto file83=store83.filePath("limits.ini");
+        d.configureLimits(file83,"one");
+        d.limit.setValue(93);if(d.feed.isEnabled())return 931;
+        d.limit.setValue(100);d.drift.setValue(.25);d.slip.setValue(.1);
+        d.saveLimits.click();
+        cutting::RollDialog saved83(job,plan,bands),other83(job,plan,bands);
+        saved83.configureLimits(file83,"one");other83.configureLimits(file83,"two");
+        if(saved83.limit.value()!=100||saved83.clearance.value()!=.01||saved83.grip.value()!=0||
+           saved83.measured()||saved83.queue.isEnabled()||other83.limit.value()!=0)return 943;
+        d.correct.click();d.verified.click();d.fixed.click();
+        if(!d.canQueue()||d.pendingJobs().size()!=3)return 932;
+        auto tracked=d.pendingJobs();
+        for(int i=0;i<tracked.size();++i){
+            auto a=check.jobs[i].inspect(),b=tracked[i].inspect();
+            if(a.elementCount()!=b.elementCount()||tracked[i].passes!=2||!tracked[i].data.startsWith(plan.header))return 933;
+            for(int k=0;k<a.elementCount();++k){
+                auto p=a.elementAt(k),q=b.elementAt(k);
+                if(p.y!=q.y||p.type!=q.type||qAbs(q.x-p.x-.25*(100-p.y)/check.target)>.005001)return 934;
+            }
+        }
+        d.first.setValue(2);
+        if(d.feed.isEnabled()||d.canQueue())return 935;
+        d.verified.click();d.fixed.click();if(d.canQueue())return 936;
+        d.resume.click();
+        if(!d.canQueue()||d.pendingJobs().size()!=2||d.pendingJobs().first().data!=tracked[1].data)return 937;
+        d.drift.setValue(-.2);
+        if(d.correct.isChecked()||d.canQueue()||d.resume.isChecked()||!d.adjusted.isEmpty())return 938;
+        try{check.aligned(.5);return 939;}catch(const QString &){}
+        auto edge=js.evaluate("prepare([[[0,1],[1,5]]],30,100,1,0,false,false,40)");
+        cutting::Plan line(edge,100);
+        cutting::RollCheck left({"Left edge",line.output(1),{},30,100,1},line,{});
+        left.prepare(0,0);
+        try{left.aligned(-.2);return 940;}catch(const QString &){}
+        if(left.aligned(0).first().data!=line.output(1))return 941;
         auto bad=bands;bad[plan.order.first()]=10;
         try{cutting::RollCheck stale(job,plan,bad);return 924;}catch(const QString &){}
         auto other=job;other.profile.dmpl=true;
@@ -158,6 +194,11 @@
             preview.drift.setValue(-.32);preview.slip.setValue(.12);
             preview.verified.click();preview.fixed.click();
             preview.show();app.processEvents();preview.grab().save("roll77.png");
+            preview.configureLimits(file83,"demo");
+            preview.limit.setValue(1500);preview.drift.setValue(-.32);preview.slip.setValue(.12);
+            preview.correct.click();preview.first.setValue(2);preview.fixed.click();preview.verified.click();
+            preview.resume.click();preview.saveLimits.click();
+            app.processEvents();preview.grab().save("tracking83.png");
         }
     }catch(const QString &message){qWarning()<<message;return 921;}
 }

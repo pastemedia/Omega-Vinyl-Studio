@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 8.2
+# Omega Vinyl Studio 8.3
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter Production Control in 8.3
+
+![Roll tracking and recovery](docs/tracking83.png)
+
+In an HP-GL vinyl preview open **Roll check**. Set **Feed limit** to the maximum verified travel from zero including clearance. Off disables this extra limit. **Save limits** stores it with clearance, roller reserve and tolerance for this cutter and connection. These limits apply only inside Roll check.
+
+**Tracking** — With the tool removed, measure how far the vinyl moves sideways at full feed. Positive means toward sheet X+, negative toward X−. Repeat the test to establish consistency. Square the roll and resolve slip first. Only for repeatable movement within tolerance, enable **Follow repeatable X drift**. Each X coordinate follows the measured lateral movement in proportion to Y, rounded to the nearest device step. The additional cap is 5 mm/m. Review each run’s shift at its highest Y and check the adjusted paths in Cutting Manager before sending. Artwork and the regular preview stay unchanged. Avoid sending both versions. Verify on scrap.
+
+**Interrupted sections** — Stop motion, clear buffered commands using the cutter manual and inspect the vinyl and queue. If the original waiting jobs are intact, use those. To rebuild a missing tail, restore the identical design, sections, origin, settings and measurements. Select the first untouched run with **Start at run**. Earlier rows are omitted. Confirm those runs physically finished, no duplicate jobs remain pending and later paths are untouched. Feed testing is disabled when skipping runs. Do not continue from a partial contour or uncertain position. Restart on fresh stock if registration is uncertain. Queueing creates waiting jobs only.
 
 ## Precision Cutting Control in 8.2
 
@@ -646,7 +656,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 8.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 8.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
