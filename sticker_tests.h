@@ -175,6 +175,48 @@ inline int checkStickers(QJSEngine &js,QString folder,bool capture){
     if(proof86.isEmpty()||proof86!=fit.transform.map(before)||dialog.preview.isEnabled()||dialog.pen.isEnabled())return 995;
     dialog.verified.click();dialog.preview.click();
     if(cut86!=proof86||dialog.sheet.contour!=before)return 996;
+    if(!dialog.accuracy.isEnabled()||!dialog.driftX.isEnabled())return 1061;
+    auto toolPoints=dialog.readings.value(dialog.sheet.pageIndex);
+    bool opticalOK=false;
+    QTimer::singleShot(50,&dialog,[&]{
+        auto *test=dynamic_cast<MarkReview*>(QApplication::activeModalWidget());
+        if(!test)return;
+        bool ok=test->apply.isEnabled()&&test->fit.deltas.size()==4;
+        test->input[0].setValue(211);
+        ok=ok&&!test->apply.isEnabled()&&test->summary.text().contains("outside");
+        test->optical.click();
+        ok=ok&&!test->apply.isEnabled()&&test->input[0].value()<0;
+        for(int i=0;i<toolPoints.size();++i){
+            test->input[2*i].setValue(toolPoints[i].x()-2.25);
+            test->input[2*i+1].setValue(toolPoints[i].y()+1.125);
+        }
+        test->tool[0].setValue(toolPoints[0].x());test->tool[1].setValue(toolPoints[0].y());
+        test->tool[2].setValue(toolPoints[3].x()+1);test->tool[3].setValue(toolPoints[3].y());
+        ok=ok&&!test->apply.isEnabled()&&test->summary.text().contains("disagree");
+        test->tool[2].setValue(toolPoints[3].x());
+        test->input[14].setValue(toolPoints[7].x()-1.25);
+        ok=ok&&!test->apply.isEnabled()&&test->fit.worst==7;
+        test->input[14].setValue(toolPoints[7].x()-2.25);
+        opticalOK=ok&&test->apply.isEnabled()&&test->converted==toolPoints&&test->fit.transform==fit.transform;
+        if(capture){QApplication::processEvents();test->grab().save("sight97.png");}
+        if(test->apply.isEnabled())test->apply.click();else test->reject();
+    });
+    dialog.accuracy.click();
+    if(!opticalOK||dialog.verified.isChecked()||dialog.readings.value(dialog.sheet.pageIndex)!=toolPoints)return 1062;
+    dialog.verified.click();dialog.driftX.setValue(.325);dialog.driftY.setValue(-.175);
+    if(dialog.preview.isEnabled()||dialog.verified.isChecked()||dialog.view.cutShift!=QPointF(-.325,-.175))return 1063;
+    dialog.verified.click();dialog.pen.click();
+    dialog.verified.click();dialog.preview.click();
+    if(proof86!=fit.transform.map(before).translated(-.325,-.175)||cut86!=proof86||dialog.sheet.contour!=before)return 1064;
+    // Put the left edge within the allowed proof adjustment of the page edge.
+    dialog.sheet.contour=QPainterPath();
+    dialog.sheet.contour.addRect(1,30,20,10);
+    dialog.driftX.setValue(5);
+    if(dialog.preview.isEnabled()||dialog.pen.isEnabled()||dialog.verified.isEnabled()||
+       !dialog.correction.error.contains("outside"))return 1065;
+    dialog.sheet.contour=before;
+    dialog.driftX.setValue(.325);
+    if(!dialog.verified.isEnabled()||dialog.verified.isChecked())return 1066;
     if(!pdf(folder+"/eight.pdf",src,dialog.sheet))return 997;
     if(!artwork::renderer().isEmpty()){
         auto printed=artwork::render(artwork::renderer(),folder+"/eight.pdf",false,2,nullptr);
@@ -191,7 +233,8 @@ inline int checkStickers(QJSEngine &js,QString folder,bool capture){
         }
     }
     dialog.batchPage.setValue(2);
-    if(dialog.verified.isEnabled()||dialog.coords[15].value()>=0)return 998;
+    if(dialog.verified.isEnabled()||dialog.coords[15].value()>=0||dialog.driftX.value()!=0||
+       dialog.driftY.value()!=0||!dialog.view.cutShift.isNull())return 998;
     dialog.batchPage.setValue(1);
     if(!dialog.verified.isEnabled()||dialog.preview.isEnabled()||dialog.correction.worst!=7)return 999;
     dialog.four.setChecked(false);

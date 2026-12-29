@@ -264,6 +264,7 @@ struct Alignment {
     double sx=1,sy=1,angle=0,residual=0,skew=0;
     QPointF checkDelta;
     QVector<double> errors;
+    Marks deltas;
     int worst=4;
     QString checkName()const{return QString(QChar('A'+worst));}
 };
@@ -313,7 +314,7 @@ inline Alignment align(const Sheet &s,Marks measured){
             delta.setY(-delta.y());
             double error=std::hypot(delta.x(),delta.y());
             if(!std::isfinite(error)){a.error="Invalid projected check position.";return a;}
-            a.errors<<error;
+            a.errors<<error;a.deltas<<delta;
             if(error>a.residual){
                 a.worst=i;a.residual=error;a.checkDelta=delta;
             }

@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.6
+# Omega Vinyl Studio 9.7
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,25 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Optical registration and pen-proof correction in 9.7
+
+Open **Cutting → Print & Cut Registration Studio** with **Ctrl+Alt+R**. Choose **Four corners + check cross E** before printing. Add **F, G, H** for a check on each edge. Export the PDF at actual size and load the matching page. Set the cutter origin at bottom left, with positive X right and positive Y up.
+
+![Sight calibration and registration accuracy with simulated readings](docs/sight97.png)
+
+### Review the loaded sheet
+
+1. Open **Review marks and optical offset**. For tool-centred readings, enter the coordinates directly. You can also review readings from **Machine registration**. Dragging rings on the sheet gives rough positions. Enter measured coordinates before approving the sheet.
+2. For a manual, uncompensated sight, remove the blade and disable onboard correction. Select **Convert raw optical sight readings**. This starts a blank table. Centre the sight at every mark and enter its XY reading in millimetres. Independently centre a tool pointer at A and D and enter the two tool readings without changing the origin. Switching input modes discards edits in the review window.
+3. Omega computes tool minus sight at both corners. If the two offsets agree within the check tolerance, it adds their average to each raw reading. **Use tool coordinates** stores the converted values for this page. Do not apply another offset. Automatic optical scanning and proprietary sensor protocols are unsupported.
+4. Corners A–D determine the perspective correction. The other marks check it independently. ΔX and ΔY show measured minus predicted tool coordinates. RMS is the root mean square of the edge distances. Every edge must pass the tolerance, even when the average is small. Remeasure any failed marks. These checks cannot detect every interior print distortion.
+
+### Correct a uniform pen-proof shift
+
+Verify the loaded sheet, fit a pen and preview a proof. If every contour misses by the same amount, enter **actual minus intended** in **Measured drift**. For example, for a line 0.325 mm right and 0.175 mm below its target, enter X +0.325 and Y −0.175. Omega shifts the contour left and up after perspective correction. The print PDF and registration marks stay fixed.
+
+Drift is limited to ±5 mm per axis. A correction outside the sheet blocks both previews. Verify again and repeat the pen proof before cutting. Use the total error from the unadjusted proof. If the error varies across the sheet, recheck the print and measurements. Editing alignment, switching pages or changing the layout clears the drift adjustment. Remeasure after reloading the sheet.
 
 ## Cutter driver compatibility in 9.6
 
@@ -851,7 +870,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

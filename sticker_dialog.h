@@ -1,10 +1,11 @@
 #pragma once
-#include "sticker.h"
+#include "mark_review.h"
 namespace sticker {
 struct PaperView:QGraphicsView {
     Source *source=nullptr;
     Sheet *sheet=nullptr;
     QTransform alignment;
+    QPointF cutShift;
     bool showCuts=true,compare=false;
     Marks handles;
     int dragging=-1;
@@ -57,15 +58,20 @@ struct PaperView:QGraphicsView {
         }
         if(showCuts){
             p->setRenderHint(QPainter::Antialiasing);
+            p->restore();p->save();
+            p->setClipRect(sceneRect());
             p->setPen(QPen(QColor("#db2671"),0));p->setBrush(Qt::NoBrush);
-            p->drawPath(sheet->contour);
+            p->drawPath(alignment.map(sheet->contour).translated(cutShift));
         }
         p->restore();
         if(showCuts&&compare){
             p->save();
             p->setRenderHint(QPainter::Antialiasing);
             p->setPen(QPen(QColor("#1565c0"),0,Qt::DashLine));p->setBrush(Qt::NoBrush);
-            p->drawPath(sheet->contour);
+            p->restore();p->save();
+            p->setClipRect(sceneRect());
+            p->setPen(QPen(QColor("#db2671"),0));p->setBrush(Qt::NoBrush);
+            p->drawPath(alignment.map(sheet->contour).translated(cutShift));
             p->restore();
         }
         p->save();p->resetTransform();
@@ -88,7 +94,11 @@ struct Dialog:QDialog {
     QCheckBox fill{"Fill sheet"},holes{"Cut holes"},white{"Ignore white"},overlay{"Show pink cut lines"},manual{"Use measured marks"};
     QMap<int,Marks> readings;
     QCheckBox verified{"I verified this loaded sheet"},compare{"Blue dashed nominal outline"};
-    QDoubleSpinBox arm,stroke;
+    QDoubleSpinBox arm,stroke,driftX,driftY;
+    QPushButton accuracy{"Review marks and optical offset..."};
+    QPainterPath correctedPath()const{
+        return correction.transform.map(sheet.contour).translated(view.cutShift);
+    }
     QCheckBox four{"Four corners + check cross E"};
     QCheckBox perimeter{"Add bottom and side checks F, G, H"};
     QDoubleSpinBox width,gap,offset,inset,bleed,tolerance,coords[16];
@@ -180,6 +190,15 @@ struct Dialog:QDialog {
         perimeter.setToolTip("Choose before exporting the PDF. Measure each edge independently after printing.");
         tolerance.setRange(.05,2);tolerance.setValue(.5);tolerance.setSingleStep(.05);tolerance.setSuffix(" mm");
         form->addRow("Check tolerance",&tolerance);
+        form->addRow(&accuracy);
+        accuracy.setToolTip("Four-corner layouts only. Review tool readings or convert uncompensated optical readings.");
+        connect(&accuracy,&QPushButton::clicked,this,[this]{
+            if(timer.isActive()||!sheet.error.isEmpty()||!sheet.settings.four)return;
+            verified.setChecked(false);
+            MarkReview review(sheet,readings.value(sheet.pageIndex),labels,this);
+            if(review.exec()!=QDialog::Accepted||!review.apply.isEnabled())return;
+            manual.setChecked(true);loadMarks(review.converted);
+        });
         auto *actions=new QHBoxLayout;
         actions->addWidget(&manual);actions->addWidget(&reset);form->addRow(actions);
         auto *assist=new QHBoxLayout;
@@ -196,7 +215,7 @@ struct Dialog:QDialog {
             auto *pair=new QHBoxLayout;
             for(int j=0;j<2;j++){
                 auto *box=&coords[2*i+j];
-                box->setPrefix(j?"Y  ":"X  ");box->setRange(0,3000);box->setSingleStep(.1);
+                box->setDecimals(3);box->setPrefix(j?"Y  ":"X  ");box->setRange(0,3000);box->setSingleStep(.1);
                 pair->addWidget(box);
                 connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{if(!resetting)updateAlignment();});
             }
@@ -206,6 +225,16 @@ struct Dialog:QDialog {
             pair->insertWidget(0,name);pair->setContentsMargins(0,0,0,0);
             line->setLayout(pair);form->addRow(line);
         }
+        section("04    PEN PROOF    /    MEASURED DRIFT");
+        auto *explain=new QLabel("For a uniform shift only, enter actual minus intended position. Positive is right or up. Omega subtracts this error from the contour. Verify again with a pen.");
+        explain->setWordWrap(true);form->addRow(explain);
+        auto *drift=new QHBoxLayout;
+        for(auto *box:{&driftX,&driftY}){
+            box->setDecimals(3);box->setRange(-5,5);box->setSingleStep(.025);box->setSuffix(" mm");
+            box->setPrefix(box==&driftX?"X  ":"Y  ");drift->addWidget(box);
+            connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{updateAlignment(true);});
+        }
+        form->addRow(drift);
         scroll->setMinimumWidth(qMax(410,container->minimumSizeHint().width()+30));
         status.setWordWrap(true);
         status.setStyleSheet("background:#19334c;color:white;padding:8px;");
@@ -279,12 +308,12 @@ struct Dialog:QDialog {
         connect(&pen,&QPushButton::clicked,this,[this]{
             if(!proofOutput||!pen.isEnabled())return;
             verified.setChecked(false);
-            proofOutput(correction.transform.map(sheet.contour),sheet.settings.paper);
+            proofOutput(correctedPath(),sheet.settings.paper);
         });
         connect(&preview,&QPushButton::clicked,this,[this]{
             if(!output||!preview.isEnabled())return;
             verified.setChecked(false);
-            output(correction.transform.map(sheet.contour),sheet.settings.paper);
+            output(correctedPath(),sheet.settings.paper);
         });
         if(label){
             load->hide();canvas->hide();holes.hide();white.hide();
@@ -317,7 +346,7 @@ struct Dialog:QDialog {
         for(int i=0;i<sheet.marks.size();i++){
             auto *row=new QHBoxLayout;
             for(int j=2*i;j<2*i+2;j++){
-                pos[j].setRange(coords[j].minimum(),3000);pos[j].setSpecialValueText(coords[j].specialValueText());pos[j].setValue(coords[j].value());
+                pos[j].setDecimals(3);pos[j].setRange(coords[j].minimum(),3000);pos[j].setSpecialValueText(coords[j].specialValueText());pos[j].setValue(coords[j].value());
                 pos[j].setPrefix(j%2?"Y  ":"X  ");row->addWidget(&pos[j]);
             }
             form->addRow(labels.at(i),row);
@@ -399,14 +428,19 @@ struct Dialog:QDialog {
         view.viewport()->update();
     }
     void updateGate(){
+        accuracy.setEnabled(!timer.isActive()&&sheet.error.isEmpty()&&sheet.settings.four);
         const bool valid=!timer.isActive()&&sheet.error.isEmpty()&&correction.error.isEmpty();
         verified.setVisible(manual.isChecked());
         verified.setEnabled(valid&&manual.isChecked());
         bool ready=valid&&(manual.isChecked()?verified.isChecked():!four.isChecked());
         preview.setEnabled(ready);pen.setEnabled(ready);
     }
-    void updateAlignment(){
+    void updateAlignment(bool keepDrift=false){
         verified.setChecked(false);
+        if(!keepDrift){
+            QSignalBlocker xLock(driftX),yLock(driftY);
+            driftX.setValue(0);driftY.setValue(0);
+        }
         auto marks=nominal(sheet);
         for(auto &box:coords)box.setEnabled(manual.isChecked());
         if(manual.isChecked())for(int i=0;i<sheet.marks.size();i++)marks[i]={coords[2*i].value(),coords[2*i+1].value()};
@@ -429,6 +463,13 @@ struct Dialog:QDialog {
             label.setText(QString("%1   %2\n%3%4").arg(QChar(69+i)).arg(QStringList{"Top","Bottom","Left","Right"}[i],
                 known?QString::number(mm,'f',3)+" mm":QString("—"),failed?"  Recheck":""));
         }
+        bool canTrim=manual.isChecked()&&sheet.settings.four&&sheet.error.isEmpty()&&correction.error.isEmpty();
+        driftX.setEnabled(canTrim);driftY.setEnabled(canTrim);
+        view.cutShift=canTrim?QPointF(-driftX.value(),driftY.value()):QPointF();
+        if(!view.cutShift.isNull()&&!QRectF(QPointF(),sheet.settings.paper).contains(correctedPath().boundingRect())){
+            correction.error="Proof correction moves the contour outside the sheet. Check the drift values.";
+            view.cutShift={};
+        }
         view.alignment=correction.error.isEmpty()?correction.transform:QTransform();
         updateProof();updateGate();
         status.setStyleSheet(QString("background:%1;color:white;padding:8px;").arg(
@@ -450,6 +491,7 @@ struct Dialog:QDialog {
             .arg(a.residual,0,'f',3).arg(tolerance.value(),0,'f',2)
             .arg(a.checkDelta.x(),0,'f',3).arg(a.checkDelta.y(),0,'f',3)
             :"\nThree marks fitted. No independent accuracy check.";
+        if(!view.cutShift.isNull())result+=QString("\nContour adjustment    X %1    Y %2 mm").arg(-driftX.value(),0,'f',3).arg(-driftY.value(),0,'f',3);
         status.setText(result);
     }
 };
