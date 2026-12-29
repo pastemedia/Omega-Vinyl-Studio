@@ -295,7 +295,16 @@ struct Manager:QDialog {
         schedule.setEnabled(state==Waiting);measure.setEnabled(state!=Waiting&&state!=Sending);
         first.setEnabled(state==Waiting&&!held&&table.currentRow()>0);cancel.setEnabled(state==Waiting);
         auto job=db.read(selected);
-        auto path=job.inspect();
+        QPainterPath path;
+        try{path=job.inspect();}
+        catch(const QString &error){
+            // A damaged or legacy job must not lock operators out of the rest of the queue.
+            schedule.setEnabled(false);first.setEnabled(false);
+            send.setText("Output blocked");
+            details.setText(QString("Job #%1   /   %2").arg(selected).arg(job.title));
+            note.setText(error+(state==Waiting?" Cancel this job and prepare it again.":""));
+            return;
+        }
         scene.setSceneRect(0,0,job.width,job.height);
         scene.addRect(scene.sceneRect(),QPen(Qt::gray,0),QBrush(Qt::white));
         scene.addPath(path,QPen(QColor("#007872"),0,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));

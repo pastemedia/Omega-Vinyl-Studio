@@ -2,6 +2,17 @@
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
+## Production readiness
+
+Treat a new machine and driver combination as unverified until it passes checks on the intended computer. A successful host transfer only confirms that bytes were submitted. Inspect the cutter before reloading material.
+
+- Check the OS, architecture, Qt build, USB driver, cutter firmware, command language, axes, step size and flow control. Keep the profile backup and a copy of the original artwork.
+- Run the driver checks with a pen first. Verify the actual dimensions, orientation and return position. Repeat on a fresh sheet to check drift against your tolerance.
+- Use scrap vinyl to verify blade depth, offset, corner closure, weeding and liner condition. Check a representative long job for roller tracking and feed clearance. Log the measured results in Driver Manager.
+- If the queue blocks a stationary or invalid cut, cancel that entry and prepare it again from the artwork. Check tiny features and device resolution. Never assume that a failed transfer left the sheet untouched.
+
+The virtual serial and network tests exercise transport faults without moving hardware. They cannot qualify the Windows 7 USB driver, physical stop, blade lift, pressure or stock tracking.
+
 ## Running on Windows
 
 Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Windows 7 SP1 has Universal CRT and SHA-2 updates. Use x64 on 64-bit Windows or Win32 on 32-bit Windows.

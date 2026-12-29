@@ -71,3 +71,29 @@
     cutter::Editor editor(library,nullptr);editor.capture();
     if(editor.draft.current().driver.maxWidth!=20)return 938;
 }
+{
+    QByteArray valid="IN;PA;PU0,0;PD40,40;PU;";
+    QByteArray stationary=valid+"PU50,50;PD50,50;PU;";
+    for(int resolution:{10,40,100}){
+        cutter::Driver d;
+        d.resolution=resolution;
+        for(const auto &cmd:QList<QByteArray>{stationary,"IN;PA;PU0,0;PD401,40;PU;","IN;PA;PU0,0;PD40,401;PU;",
+            "IN;PA;PD40,40;PU;","IN;PA;VS101;PU0,0;PU;","IN;PA;FS-2;PU0,0;PU;","IN;PA;PU0,0;PD40,40;",
+            "IN;PA;PU0,0;PD40,40;PU1,1;PU;","IN;PA;PU0,0;FS12;PD40,40;PU;","IN;PA;PU0,0;PD40,40;SP2;PU;"})
+            if(!d.encode(cmd,10,10).isEmpty())return 1470;
+        if(d.encode("IN;PA;PU;PU400,400;PU0,0;PU;",10,10).isEmpty()||
+           d.encode("IN;PA;VS5;FS40;PU0,0;PD0,0;PD20,20;PD0,0;PU;",10,10).isEmpty())return 1471;
+    }
+    cutter::Profiles fleet;
+    spool::Job job{"Preflight",valid,fleet.current(),10,10,1};
+    spool::Queue q(scratch.filePath("preflight.sqlite"));
+    int damaged=q.add(job),good=q.add(job);
+    q.query("UPDATE transfers SET plot=? WHERE id=?",{stationary,damaged});
+    try{q.start(damaged,job.profile,"Simulated output");return 1472;}catch(const QString &){}
+    spool::Manager panel(q,fleet,nullptr);
+    panel.refresh(damaged);
+    if(panel.send.isEnabled()||panel.copy.isEnabled()||!panel.cancel.isEnabled()||
+       !panel.note.text().contains("Stationary cut"))return 1473;
+    panel.cancel.click();panel.refresh(good);
+    if(panel.selected!=good||!panel.send.isEnabled()||q.read(good).data!=valid)return 1474;
+}

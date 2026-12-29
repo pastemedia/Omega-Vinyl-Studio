@@ -32,33 +32,61 @@ struct Driver {
     // Only convert internally generated absolute PU/PD commands. Never rescale stored jobs.
     QByteArray encode(const QByteArray &src,double width,double height) const{
         if(!valid()||!(width>0&&height>0&&width<=1000000&&height<=1000000))return {};
-        if(resolution==40&&!swapAxes&&!reverseX&&!reverseY&&!maxWidth)return src;
+        // The native grid needs the same bounds and stroke checks as a remapped grid.
+        if(!src.startsWith("IN;PA;")||!src.endsWith("PU;"))return {};
+        const bool native=resolution==40&&!swapAxes&&!reverseX&&!reverseY;
         width=usableWidth(width);
-        QByteArray out;out.reserve(src.size());
+        QByteArray out;
+        if(!native){out.reserve(src.size());out="IN;PA;";}
         QPoint start;
-        bool cutting=false,moved=false;
-        for(int i=0;i<src.size();){
+        bool positioned=false,cutting=false,moved=false,hasPoint=false;
+        bool speed=false,force=false,header=true;
+        for(int i=6;i<src.size();){
             int end=src.indexOf(';',i);
             if(end<0||end-i>24)return {};
             QByteArray op=src.mid(i,end-i);i=end+1;
+            if(header&&(op.startsWith("VS")||op.startsWith("FS"))){
+                bool ok=false;
+                int value=op.mid(2).toInt(&ok);
+                if(!ok||value<1||value>100||op.mid(2)!=QByteArray::number(value))return {};
+                if(op.startsWith("VS")){
+                    if(speed||force)return {};
+                    speed=true;
+                }else{
+                    if(force)return {};
+                    force=true;
+                }
+                if(!native)out+=op+';';
+                continue;
+            }
+            header=false;
             if(op=="PU"){
                 if(cutting&&!moved)return {};
-                cutting=moved=false;
+                positioned=cutting=moved=false;
             }else if(op.startsWith("PU")||op.startsWith("PD")){
                 int comma=op.indexOf(',');
                 bool a=false,b=false;
                 int x=op.mid(2,comma-2).toInt(&a),y=op.mid(comma+1).toInt(&b);
                 if(comma<3||!a||!b||x<0||y<0||x>width*40+1e-6||y>height*40+1e-6)return {};
+                if(op.mid(2)!=QByteArray::number(x)+","+QByteArray::number(y))return {};
                 auto convert=[&](int n){return int((qint64(n)*resolution+20)/40);};
                 QPoint pt=axes({convert(x),convert(y)});
                 if(convert(x)>width*resolution+1e-6||convert(y)>height*resolution+1e-6)return {};
-                if(op.startsWith("PU"))start=pt;
-                else{cutting=true;moved|=pt!=start;}
+                hasPoint=true;
+                if(op.startsWith("PU")){
+                    if(cutting)return {};
+                    start=pt;positioned=true;
+                }else{
+                    if(!positioned)return {};
+                    cutting=true;moved|=pt!=start;
+                }
+                if(native)continue;
                 op=op.left(2)+QByteArray::number(pt.x())+","+QByteArray::number(pt.y());
-            }else if(op!="IN"&&op!="PA"&&!op.startsWith("VS")&&!op.startsWith("FS"))return {};
-            out+=op;out+=';';
+            }else return {};
+            if(!native){out+=op;out+=';';}
         }
-        return cutting?QByteArray():out;
+        if(cutting||!hasPoint)return {};
+        return native?src:out;
     }
 };
 }

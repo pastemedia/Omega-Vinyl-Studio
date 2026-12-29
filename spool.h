@@ -26,7 +26,8 @@ struct Job {
         if(profile.force)header+="FS"+QByteArray::number(profile.force)+";";
         if(!data.startsWith(header))throw invalid;
         QPainterPath path;
-        bool down=false,started=false;
+        bool down=false,started=false,moved=false;
+        QPoint start;
         int count=0;
         for(int i=header.size();i<data.size();){
             int end=data.indexOf(';',i);
@@ -34,7 +35,8 @@ struct Job {
             auto op=data.mid(i,end-i);i=end+1;
             if(op=="PU"){
                 if(!down)throw invalid;
-                started=down=false;continue;
+                if(!moved)throw QString("Stationary cut at command %1. Check the artwork and cutter resolution.").arg(count);
+                started=down=moved=false;continue;
             }
             int comma=op.indexOf(',');
             if(comma<3||++count>500000)throw invalid;
@@ -44,8 +46,8 @@ struct Job {
             if(!okX||!okY||mm.x()<0||mm.y()<0||mm.x()>profile.driver.usableWidth(width)+1e-7||mm.y()>height+1e-7||
                op.mid(2)!=QByteArray::number(x)+","+QByteArray::number(y))throw invalid;
             QPointF pt(mm.x(),height-mm.y());
-            if(!started&&op.startsWith("PU")){path.moveTo(pt);started=true;}
-            else if(started&&op.startsWith("PD")){path.lineTo(pt);down=true;}
+            if(!started&&op.startsWith("PU")){start=QPoint(x,y);path.moveTo(pt);started=true;}
+            else if(started&&op.startsWith("PD")){moved|=QPoint(x,y)!=start;path.lineTo(pt);down=true;}
             else throw invalid;
         }
         if(started||path.isEmpty()||(profile.dmpl&&profile.wire(data).isEmpty()))throw invalid;

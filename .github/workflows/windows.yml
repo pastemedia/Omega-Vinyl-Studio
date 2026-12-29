@@ -3,7 +3,21 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  virtual-cutters:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 5 test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qtbase5-dev qtdeclarative5-dev libqt5serialport5-dev libqt5sql5-sqlite
+      - run: cmake -S . -B build
+      - run: cmake --build build --target SerialTest NetworkTest --parallel 2
+      - name: Check cancellation, disconnects, stalls and byte delivery
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R '^(VirtualSerial|VirtualPlotter)$'
   build:
+    needs: virtual-cutters
     runs-on: windows-2022
     strategy:
       fail-fast: false
