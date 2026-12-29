@@ -68,6 +68,7 @@ inline void fullScreenButton(QDialog *owner,QPushButton *button){
 }
 struct TransferPanel:QDialog {
     QLabel phase,elapsed,rate,left,remaining;
+    QQueue<QPair<qint64,qint64>> samples;
     QProgressBar bar;
     QPushButton pause{"Pause sending"},stop{"Stop sending   F12"},expand;
     qint64 total;
@@ -93,6 +94,7 @@ struct TransferPanel:QDialog {
         bar.setRange(0,int(bytes));bar.setValue(0);bar.setFormat("%p% transmitted");bar.setAlignment(Qt::AlignCenter);
         bar.setStyleSheet("QProgressBar{border:1px solid #aac0ce;background:#edf4fa;color:#132f48;font-weight:bold;height:38px;}QProgressBar::chunk{background:#66d3bc;}");
         grid->addWidget(&bar,2,0,1,4);
+        rate.setWordWrap(true);
         int col=0;
         for(auto *label:{&elapsed,&rate,&left,&remaining}){
             label->setStyleSheet("background:#e6eef5;color:#183850;font-weight:bold;padding:10px;");
@@ -121,7 +123,20 @@ struct TransferPanel:QDialog {
         left.setText("BYTES LEFT\n"+QString::number(total-written));
         bool known=activeMs>=250&&written>0;
         double bps=written*1000./qMax<qint64>(1,activeMs);
-        rate.setText("MEAN RATE\n"+(known?QString::number(bps,'f',0)+" B/s":QString("Sampling")));
+        // The transfer clock excludes time spent paused. Discard any
+        // partly written block on resume when computing the recent rate.
+        if(held)samples.clear();
+        else{
+            if(!samples.isEmpty()&&activeMs-samples.last().first>2500)samples.clear();
+            if(!samples.isEmpty()&&samples.last().first==activeMs)samples.removeLast();
+            samples.enqueue(qMakePair(activeMs,written));
+            while(samples.size()>1&&samples.at(1).first<=activeMs-2000)samples.dequeue();
+        }
+        QString recent=held?"Paused":"Sampling";
+        if(!samples.isEmpty()&&activeMs-samples.head().first>=250)
+            recent=QString::number((written-samples.head().second)*1000./(activeMs-samples.head().first),'f',0)+" B/s";
+        rate.setText("RECENT   /   MEAN\n"+recent+"   /   "+(known?QString::number(bps,'f',0)+" B/s":QString("Sampling")));
+        rate.setToolTip("Recent serial throughput over about two active seconds. Mean rate and ETA use the entire active transfer.");
         remaining.setText("TRANSFER ETA\n"+transferEta(total,written,activeMs,held));
     }
 };

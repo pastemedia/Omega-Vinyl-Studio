@@ -156,6 +156,28 @@
         if(m.board.rows[a.name].ready!=3||!m.board.rows[a.name].next.contains("Door lettering")||
            m.board.rows[c.name].inspect!=1||m.board.rowCount()!=3)return 948;
         if(app.arguments().contains("--capture"))m.grab().save("spooler73.png");
+        auto selectCard=[&](int mode){
+            for(auto *button:m.counters)if(button->property("mode").toInt()==mode)button->click();
+            return m.filter.currentIndex()==mode;
+        };
+        if(!selectCard(Manager::Paused)||m.table.rowCount()!=3||m.send.isEnabled())return 961;
+        if(!selectCard(Manager::Scheduled)||m.table.rowCount()!=1||m.send.isEnabled())return 962;
+        if(!selectCard(Manager::Check)||m.selected!=lost||m.send.isEnabled()||!m.copy.isEnabled())return 963;
+        if(!selectCard(Manager::Unverified)||m.table.rowCount()!=2||!m.measure.isEnabled())return 964;
+        db.recordUsage(m.selected,1,"Frosted",610,1500);m.refresh();
+        if(m.table.rowCount()!=1||!m.stats.text().contains("0.9150 m² used"))return 965;
+        auto partial=db.add(job);db.start(partial,b);db.finish(partial,Failed);
+        db.recordUsage(partial,2,"Frosted",610,100);
+        m.refresh();
+        if(!m.stats.text().contains("0.9760 m² used")||!m.stats.text().contains("0.0610 m² scrap"))return 966;
+        m.machine.setCurrentIndex(m.machine.findData(a.name));
+        if(!m.stats.text().contains("0.0000 m² used")||m.table.rowCount()!=1)return 967;
+        m.machine.setCurrentIndex(0);selectCard(Manager::All);
+        m.table.selectRow(3);app.processEvents();
+        if(!m.note.text().contains("Planned reach")||m.note.text().contains("Sent means")||!m.send.isEnabled())return 968;
+        if(app.arguments().contains("--capture"))m.grab().save("dashboard84.png");
+        m.expand.click();if(!m.isFullScreen())return 974;
+        m.expand.click();if(m.isFullScreen())return 975;
         m.filter.setCurrentIndex(1);
         if(m.table.rowCount()!=1||m.table.item(0,3)->text()!=b.name)return 951;
         m.filter.setCurrentIndex(0);

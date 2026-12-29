@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 8.3
+# Omega Vinyl Studio 8.4
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Professional Cutter Dashboard in 8.4
+
+![Cutter dashboard](docs/dashboard84.png)
+
+Open **Studio → Cutting Manager** (Ctrl+Alt+J). Press F11 for full screen. Select a cutter row to focus its jobs or choose All cutters. The header totals operator-recorded consumption by local transfer date for the selected cutters. Used area includes scrap and partial cuts. The job counts below cover all dates.
+
+- **Ready**, **Paused** and **Scheduled** separate waiting jobs. A scheduled job on a paused queue moves to Paused when due. Resume allows manual dispatch. It never sends automatically.
+- **Inspect** finds unresolved interrupted transfers. Check the cutter, clear buffered output and inspect the stock before requesting a full re-cut. **Verify usage** finds sent jobs awaiting physical inspection and a recorded outcome. Use **Record usage** to enter actual stock consumption. Planned reach and full-width area are estimates from the selected path. Do not record the full sheet for each pass or section.
+- During serial transfers, compare recent throughput over about two active seconds with the mean for the entire transfer. Resuming starts a fresh sample. ETA uses the mean. Pause and F12 stop new host output only. Use the machine stop for buffered movement and verify physical completion at the cutter.
 
 ## Plotter Production Control in 8.3
 
@@ -656,7 +666,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 8.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 8.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

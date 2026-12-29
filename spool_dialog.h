@@ -10,6 +10,10 @@ struct Manager:QDialog {
     QGraphicsScene scene;
     QGraphicsView preview{&scene};
     QLabel stats,details,note;
+    QPushButton expand;
+    QVector<QPushButton*> counters;
+    QDate dashboardDay;
+    enum View { All, Ready, Check, History, Scheduled, Paused, Unverified, ViewCount };
     QComboBox filter,route,machine;
     Board board;
     QPushButton hold{"Pause queue"};
@@ -62,12 +66,29 @@ struct Manager:QDialog {
     QPushButton repeat{"Repeat last sent"};
     int selected=0;
     Manager(Queue &store,cutter::Profiles cutters,QWidget *owner):QDialog(owner),db(store),profiles(cutters),board(store,cutters){
-        setWindowTitle("Cutting Manager   /   Omega Vinyl Studio");resize(1180,750);
+        setWindowTitle("Cutting Manager   /   Professional Cutter Dashboard");resize(1180,750);
         auto *layout=new QGridLayout(this);
         layout->setColumnStretch(0,3);layout->setColumnStretch(1,2);layout->setRowStretch(2,1);
         stats.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:14px;");
         auto *overview=new QVBoxLayout;layout->addLayout(overview,0,0,1,2);
         auto *header=new QHBoxLayout;overview->addLayout(header);header->addWidget(&stats,1);header->addWidget(&hold);
+        stats.setTextFormat(Qt::PlainText);stats.setWordWrap(true);
+        stats.setToolTip("Usage is based on today’s transfer date and recorded measurements. Scrap includes partial cuts.");
+        header->addWidget(&expand);cutter::fullScreenButton(this,&expand);
+        auto *cards=new QHBoxLayout;overview->addLayout(cards);
+        for(int mode:{All,Ready,Paused,Scheduled,Check,Unverified}){
+            auto *card=new QPushButton;card->setAutoDefault(false);card->setCheckable(true);
+            card->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+            card->setStyleSheet("QPushButton{background:#e2ebf3;color:#19334c;border:0;border-bottom:3px solid #b8cedd;padding:8px;font-weight:bold;}"
+                                "QPushButton:hover{background:#cdece8;}QPushButton:checked{background:#087870;color:white;border-color:#055c59;}");
+            card->setProperty("mode",mode);
+            counters<<card;cards->addWidget(card,1);
+            connect(card,&QPushButton::clicked,this,[this,mode,card]{
+                card->setChecked(true);
+                if(filter.currentIndex()==mode)safe([&]{refresh();});
+                else filter.setCurrentIndex(mode);
+            });
+        }
         overview->addWidget(&board);
         hold.setAutoDefault(false);hold.setToolTip("Select a cutter row. Pausing prevents new jobs on that queue until resumed.");
         connect(&board,&QTableWidget::cellClicked,this,[this](int row,int){
@@ -78,7 +99,7 @@ struct Manager:QDialog {
             auto name=machine.currentData().toString();db.setPaused(name,!db.paused(name));refresh(selected);
         });});
         connect(&route,QOverload<int>::of(&QComboBox::activated),this,[this]{safe([&]{gate();});});
-        filter.addItems({"Queue and history","Ready to send","Needs inspection","Transfer history","Scheduled"});
+        filter.addItems({"Queue and history","Ready to send","Needs inspection","Transfer history","Scheduled","Paused jobs","Sent • verify usage"});
         auto *selectors=new QHBoxLayout;
         machine.addItem("All cutters",QString());
         for(const auto &p:profiles.list)if(machine.findData(p.name)<0)machine.addItem(p.name,p.name);
@@ -89,7 +110,8 @@ struct Manager:QDialog {
         connect(&measure,&QPushButton::clicked,this,[this]{safe([&]{usage();});});
         connect(&report,&QPushButton::clicked,this,[this]{safe([&]{daily();});});
         connect(&releaseTimer,&QTimer::timeout,this,[this]{
-            if(nextDue&&Queue::clockNow()>=nextDue&&QApplication::activeModalWidget()==this&&!route.view()->isVisible())
+            if(((nextDue&&Queue::clockNow()>=nextDue)||dashboardDay!=QDate::currentDate())&&
+               QApplication::activeModalWidget()==this&&!route.view()->isVisible()&&!filter.view()->isVisible()&&!machine.view()->isVisible())
                 safe([&]{
                     auto savedRoute=route.currentData();
                     int focus=selected;refresh(focus);
@@ -101,7 +123,7 @@ struct Manager:QDialog {
         table.setColumnCount(5);table.setHorizontalHeaderLabels({"ID","Job","Status","Cutter","Updated / due"});
         table.setEditTriggers(QAbstractItemView::NoEditTriggers);table.setSelectionBehavior(QAbstractItemView::SelectRows);
         table.setSelectionMode(QAbstractItemView::SingleSelection);table.setAlternatingRowColors(true);
-        table.verticalHeader()->hide();table.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table.verticalHeader()->hide();table.verticalHeader()->setDefaultSectionSize(25);table.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         table.horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
         table.setStyleSheet("QTableWidget{selection-background-color:#087870;selection-color:white;alternate-background-color:#edf4f7;}");
         layout->addWidget(&table,2,0);
@@ -161,11 +183,16 @@ struct Manager:QDialog {
         for(const auto &key:board.rows.keys())if(machine.findData(key)<0)machine.addItem(key,key);
         hold.setEnabled(!chosen.isEmpty());hold.setText(chosen.isEmpty()?"Select a cutter":db.paused(chosen)?"Resume queue":"Pause queue");
         repeat.setToolTip(chosen.isEmpty()?"Last sent job across all cutters":"Last sent job on "+chosen);
-        auto rows=db.query("SELECT id,title,state,profile,stamp,coalesce(due,0),coalesce(outcome,0),coalesce(started,0),priority "
+        dashboardDay=QDate::currentDate();
+        const auto today=dashboardDay.toString(Qt::ISODate);
+        auto rows=db.query("SELECT id,title,state,profile,stamp,coalesce(due,0),coalesce(outcome,0),coalesce(started,0),priority,usedWidth,usedLength "
                            "FROM transfers LEFT JOIN work ON job=id ORDER BY state<>0,CASE WHEN state=0 AND due>? THEN due ELSE 0 END,"
                            "CASE WHEN state=0 THEN priority ELSE 0 END DESC,CASE WHEN state=0 THEN id ELSE -id END",{now});
         QSignalBlocker guard(table),machines(machine);table.setRowCount(0);
-        int current=0,ready=0,held=0,sent=0,inspect=0;
+        int current=0,completed=0;
+        double area=0,scrap=0;
+        int totals[ViewCount]={};
+        const int view=filter.currentIndex();
         nextDue=0;
         while(rows.next()){
             auto profile=cutter::Profile::fromJson(QJsonDocument::fromJson(rows.value(3).toByteArray()).object());
@@ -177,12 +204,24 @@ struct Manager:QDialog {
             bool scheduled=state==Waiting&&due>now;
             bool paused=state==Waiting&&board.rows.value(name).paused;
             bool examine=!outcome&&(state==Failed||state==Interrupted||(state==Cancelled&&rows.value(7).toInt()));
-            if(scheduled){++held;if(!nextDue||due<nextDue)nextDue=due;}
-            else if(state==Waiting)++ready;
-            if(state==Sent)++sent;
-            if(examine)++inspect;
-            int mode=filter.currentIndex();
-            if((mode==1&&(state!=Waiting||scheduled||paused))||(mode==2&&!examine)||(mode==3&&state==Waiting)||(mode==4&&!scheduled))continue;
+            if(scheduled&&(!nextDue||due<nextDue))nextDue=due;
+            if(rows.value(4).toString().startsWith(today)&&(outcome==1||outcome==2)){
+                double used=rows.value(9).toDouble()*rows.value(10).toDouble()/1e6;
+                area+=used;
+                if(outcome==2)scrap+=used;else ++completed;
+            }
+            // Counts and filters share the same predicates. Scheduled work
+            // moves to Paused or Ready only when its release time arrives.
+            bool matches[ViewCount]={};
+            matches[All]=true;
+            matches[Ready]=state==Waiting&&!scheduled&&!paused;
+            matches[Check]=examine;
+            matches[History]=state!=Waiting;
+            matches[Scheduled]=scheduled;
+            matches[Paused]=paused&&!scheduled;
+            matches[Unverified]=state==Sent&&!outcome;
+            for(int i=0;i<ViewCount;++i)if(matches[i])++totals[i];
+            if(view<0||view>=ViewCount||!matches[view])continue;
             int row=table.rowCount();table.insertRow(row);
             if(rows.value(0).toInt()==focus)current=row;
             QString status=scheduled?"Scheduled":stateName(state);
@@ -197,15 +236,22 @@ struct Manager:QDialog {
                 table.setItem(row,col,cell);
             }
         }
-        stats.setText(QString("CUT SPOOLER     /     %1 waiting       %2 scheduled       %3 sent       %4 to inspect")
-            .arg(ready).arg(held).arg(sent).arg(inspect));
+        stats.setText(QString("CUTTER DASHBOARD     /     TODAY     •     %1 completed     •     %2 m² used     •     %3 m² scrap")
+                      .arg(completed).arg(area,0,'f',4).arg(scrap,0,'f',4));
+        const QStringList titles{"All jobs","Ready","Inspect","History","Scheduled","Paused","Verify usage"};
+        for(auto *card:counters){
+            int mode=card->property("mode").toInt();
+            card->setChecked(filter.currentIndex()==mode);
+            card->setText(titles[mode]+"   "+QString::number(totals[mode]));
+            card->setToolTip(filter.itemText(mode)+" • All dates for "+machine.currentText());
+        }
         if(table.rowCount())table.selectRow(current);
         showItem();
     }
     void showItem(){
         scene.clear();route.clear();selected=0;
         send.setText("Cutting controller...");schedule.setEnabled(false);measure.setEnabled(false);first.setEnabled(false);send.setEnabled(false);cancel.setEnabled(false);copy.setEnabled(false);route.setEnabled(false);
-        details.setText("Use Add to cutter queue from a cut preview to save prepared paths here.");
+        details.setText(filter.currentIndex()==All?"Use Add to cutter queue from a cut preview to save prepared paths here.":"No jobs match this filter. Choose All jobs to see the full queue.");
         note.setText("Sent means the host accepted the output. Check the cutter before loading another job.");
         if(table.selectedItems().isEmpty())return;
         selected=table.item(table.currentRow(),0)->text().toInt();
@@ -222,8 +268,11 @@ struct Manager:QDialog {
         fit();QTimer::singleShot(0,this,[this]{fit();});
         details.setText(QString("%1   /   %2 × %3 mm   /   Passes %4   /   %5 bytes\n%6")
             .arg(job.title).arg(job.width).arg(job.height).arg(job.passes).arg(job.profile.wire(job.data).size()).arg(job.profile.summary()));
+        if(state==Waiting)note.setText("Check the loaded width, feed clearance and origin before opening the controller.");
+        if(state==Sent&&!record.value(4).toInt())
+            note.setText("Sent to the host. Verify the cut at the machine, then choose Record usage.");
         if(source&&state==Waiting)note.setText(QString("Full re-cut of #%1. Inspect any partial cut and reset the origin on fresh media before sending.").arg(source));
-        else if(!record.value(1).toString().isEmpty())note.setText(record.value(1).toString());
+        else if(!record.value(1).toString().isEmpty())note.setText((state==Sent&&!record.value(4).toInt()?note.text()+"\n":QString())+record.value(1).toString());
         if(state==Waiting&&db.paused(station(job.profile)))
             note.setText("Queue paused. Select this cutter above and choose Resume queue to allow new sends.");
         if(held)send.setText("On hold");
@@ -232,14 +281,22 @@ struct Manager:QDialog {
         if(record.value(4).toInt())note.setText(stateName(state)+"   /   "+outcomes().value(record.value(4).toInt())+
             (record.value(4).toInt()==3?QString():"   /   "+record.value(5).toString()+"   "+record.value(6).toString()+" mm")+
             (record.value(1).toString().isEmpty()?QString():"\n"+record.value(1).toString()));
+        bool recovery=db.needsRecovery(selected);
+        if(recovery)
+            note.setText("Stop the cutter and inspect the stock before a full re-cut.\n"+note.text());
         auto label=[](const cutter::Profile &p){return p.name+"   /   "+(p.port.isEmpty()?"Choose port":p.port)+"   /   "+QString::number(p.baud);};
         route.addItem("Saved   /   "+label(job.profile),-1);
         for(int i=0;i<profiles.list.size();++i){
             const auto &p=profiles.list[i];
             if(p.options()==job.profile.options()&&p.json()!=job.profile.json())route.addItem(label(p),i);
         }
+        if(state==Waiting){
+            double reach=job.height-path.boundingRect().top();
+            note.setText(QString("Planned reach %1 mm   /   Full width %2 m²\n").arg(reach,0,'f',2)
+                         .arg(reach*job.width/1e6,0,'f',4)+note.text());
+        }
         route.setEnabled(state==Waiting);gate();copy.setEnabled(state!=Waiting&&state!=Sending);
-        copy.setText(db.needsRecovery(selected)?"Review re-cut...":"Queue re-cut");
+        copy.setText(recovery?"Review re-cut...":"Queue re-cut");
     }
     void fit(){
         if(scene.items().isEmpty())return;
