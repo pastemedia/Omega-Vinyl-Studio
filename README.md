@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.1
+# Omega Vinyl Studio 7.2
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter Driver Library in 7.2
+
+Open **Cutting → Plotter Driver Library** (Ctrl+Alt+K). Search by manufacturer or model, or choose **Custom machine** and type both names. The catalogue provides setup guidance. Entries are not hardware certifications or Windows USB drivers.
+
+1. Select a manual setup or a starting template. The serial examples use 9600 baud, 8N1, no flow control and 40 units/mm. The HP-GL small-buffer example uses 32-byte writes with 20 ms between commands. These are examples for comparison with the controller manual, including on Chinese serial cutters. Match the actual handshake, resolution and command mode before activating. GP-GL and proprietary modes are unsupported.
+2. Set **Usable X width** to the available travel from the origin after allowing for clamps and roller margins. The optional limit checks sheet X before axis mapping, including compensated paths and jog targets. A wider sheet is allowed if every move fits. Zero leaves the extra limit unset for older profiles. Prepared jobs retain their saved settings. Prepare them again after changing the limit.
+3. Verify the offline example and save under a unique name. Activation clears the material override. Use Connection wizard for serial setup, then plot a pen reference to verify scale and direction. Test on scrap before production. Record the inspection in **Driver Manager**, where you can also edit profiles and import or export one driver as JSON. Portable profiles exclude local port, adapter and tool-tap permission.
+
+![Plotter Driver Library](docs/library72.png)
 
 ## Plotter connectivity in 7.1
 
@@ -99,7 +109,7 @@ Open **Studio → Cutting Manager** (Ctrl+Alt+J), select a ready job and choose 
 
 ## Plotter Compatibility Centre in 6.3
 
-Open **Cutting → Plotter Compatibility Centre** (Ctrl+Alt+K). Choose the model or enter its name. Copy language, resolution, baud and flow from the machine or its manual. The list provides setup guidance for Graphtec, Roland, GCC and other families. A listing does not certify a model. Serial controls require an 8N1 serial or USB serial port with HP-GL or experimental DMPL mode 2. GP-GL, proprietary USB printer interfaces and other command modes are unsupported.
+Open **Cutting → Plotter Driver Library** (Ctrl+Alt+K). Choose the model or enter its name. Copy language, resolution, baud and flow from the machine or its manual. The list provides setup guidance for Graphtec, Roland, GCC and other families. A listing does not certify a model. Serial controls require an 8N1 serial or USB serial port with HP-GL or experimental DMPL mode 2. GP-GL, proprietary USB printer interfaces and other command modes are unsupported.
 
 1. Review the offline move and save a new profile. This activates it, clears the material preset and leaves the port unassigned. Optional speed, force and tool tap are off.
 2. Use **Connection wizard**. Refresh before and after connecting an idle USB adapter to identify new ports. Check port access sends no commands. Opening a port can toggle control lines.
@@ -540,7 +550,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

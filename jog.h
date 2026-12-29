@@ -11,7 +11,7 @@ struct Jog {
     Driver driver;
     Jog(double width,double length,Driver d={}):driver(d){
         auto units=[this](double mm){return mm>0&&mm<=1000000?int(std::floor(mm*driver.resolution+1e-7)):0;};
-        limit={units(width),units(length)};
+        limit={units(driver.usableWidth(width)),units(length)};
     }
     bool contains(QPoint p) const{
         return limit.x()>0&&limit.y()>0&&p.x()>=0&&p.y()>=0&&p.x()<=limit.x()&&p.y()<=limit.y();

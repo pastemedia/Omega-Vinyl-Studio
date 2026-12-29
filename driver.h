@@ -6,12 +6,19 @@ namespace cutter {
 struct Driver {
     int resolution=40,block=256;
     bool swapAxes=false,reverseX=false,reverseY=false;
+    // Usable sheet X measured from the operator origin, before axis mapping.
+    // Zero keeps existing profiles unrestricted by an additional machine limit.
+    double maxWidth=0;
+    double usableWidth(double sheetWidth) const{
+        return maxWidth>0?qMin(sheetWidth,maxWidth):sheetWidth;
+    }
     bool valid() const{
-        return resolution>=10&&resolution<=1000&&resolution%10==0&&block>=16&&block<=1024;
+        return maxWidth>=0&&maxWidth<=50000&&resolution>=10&&resolution<=1000&&resolution%10==0&&block>=16&&block<=1024;
     }
     QString description() const{
         return QString("%1 units/mm   /   X → %2%3   Y → %4%5").arg(resolution)
-            .arg(reverseX?"-":"+",swapAxes?"Y":"X",reverseY?"-":"+",swapAxes?"X":"Y");
+            .arg(reverseX?"-":"+",swapAxes?"Y":"X",reverseY?"-":"+",swapAxes?"X":"Y")
+            +(maxWidth>0?QString("   /   X limit %1 mm").arg(maxWidth):QString());
     }
     QPoint axes(QPoint p) const{
         if(reverseX)p.rx()=-p.x();
@@ -25,7 +32,8 @@ struct Driver {
     // Only convert internally generated absolute PU/PD commands. Never rescale stored jobs.
     QByteArray encode(const QByteArray &src,double width,double height) const{
         if(!valid()||!(width>0&&height>0&&width<=1000000&&height<=1000000))return {};
-        if(resolution==40&&!swapAxes&&!reverseX&&!reverseY)return src;
+        if(resolution==40&&!swapAxes&&!reverseX&&!reverseY&&!maxWidth)return src;
+        width=usableWidth(width);
         QByteArray out;out.reserve(src.size());
         QPoint start;
         bool cutting=false,moved=false;

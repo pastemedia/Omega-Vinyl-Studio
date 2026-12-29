@@ -41,7 +41,7 @@ struct Job {
             bool okX=false,okY=false;
             int x=op.mid(2,comma-2).toInt(&okX),y=op.mid(comma+1).toInt(&okY);
             auto mm=profile.driver.sheet(x,y);
-            if(!okX||!okY||mm.x()<0||mm.y()<0||mm.x()>width+1e-7||mm.y()>height+1e-7||
+            if(!okX||!okY||mm.x()<0||mm.y()<0||mm.x()>profile.driver.usableWidth(width)+1e-7||mm.y()>height+1e-7||
                op.mid(2)!=QByteArray::number(x)+","+QByteArray::number(y))throw invalid;
             QPointF pt(mm.x(),height-mm.y());
             if(!started&&op.startsWith("PU")){path.moveTo(pt);started=true;}

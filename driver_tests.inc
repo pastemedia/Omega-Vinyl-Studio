@@ -46,3 +46,28 @@
     editor.findChild<QTabWidget*>()->setCurrentIndex(1);
     if(app.arguments().contains("--capture"))editor.grab().save("driver49.png");
 }
+{
+    cutter::Profile p;
+    p.driver.maxWidth=20;
+    auto data=QByteArray("IN;PA;PU400,200;PD800,200;PU;");
+    if(p.driver.encode(data,100,100)!=data||!p.driver.encode("IN;PA;PU801,200;PU;",100,100).isEmpty())return 930;
+    for(bool swap:{false,true})for(bool reverse:{false,true}){
+        p.driver.swapAxes=swap;p.driver.reverseX=reverse;
+        auto mapped=p.driver.encode(data,100,100);
+        if(mapped.isEmpty())return 931;
+        cutter::Jog jog(100,100,p.driver);
+        if(!jog.stage({800,400})||jog.stage({801,400}))return 932;
+        auto narrower=p;narrower.driver.maxWidth=19.99;
+        if(!narrower.driver.encode(data,100,100).isEmpty())return 933;
+        spool::Job job{"Limit",mapped,narrower,100,100,1};
+        try{job.inspect();return 934;}catch(const QString &){}
+    }
+    auto file=scratch.filePath("limit72.json");cutter::Profiles library;
+    if(!cutter::exportDriver(p,file)||!cutter::importDriver(library,file)||library.current().driver.maxWidth!=20)return 935;
+    auto invalid=p.json();invalid["maxWidth"]=-1;
+    if(cutter::Profile::fromJson(invalid).valid())return 936;
+    invalid.remove("maxWidth");
+    if(cutter::Profile::fromJson(invalid).driver.maxWidth!=0)return 937;
+    cutter::Editor editor(library,nullptr);editor.capture();
+    if(editor.draft.current().driver.maxWidth!=20)return 938;
+}

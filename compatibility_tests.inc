@@ -12,23 +12,43 @@
         auto *create=d->findChild<QPushButton*>("compatCreate");
         auto *confirm=d->findChild<QCheckBox*>("compatConfirm");
         auto *sample=d->findChild<QLabel*>("compatSample");
+        auto *models=d->findChild<QListWidget*>("libraryModels");
+        auto *filter=d->findChild<QLineEdit*>("librarySearch");
+        auto *preset=d->findChild<QComboBox*>("libraryPreset");
+        auto *width=d->findChild<QDoubleSpinBox*>("libraryWidth");
+        filter->setText("redsail rs720");
+        int found=0;
+        for(int i=0;i<models->count();++i)if(!models->item(i)->isHidden()){models->setCurrentRow(i);++found;}
+        preset->setCurrentIndex(2);width->setValue(600);
+        bool library=found==1&&combo("Model")->currentText()=="RS720C"&&sample->text().contains("32 B blocks")&&
+            sample->text().contains("20 ms")&&!create->isEnabled();
+        confirm->setChecked(true);width->setValue(550);
+        library=library&&!create->isEnabled()&&!confirm->isChecked();
+        filter->clear();models->scrollToItem(models->currentItem(),QAbstractItemView::PositionAtCenter);
+        app.processEvents();
+        if(app.arguments().contains("--capture"))d->grab().save("library72.png");
+        combo("Model")->setEditText("Custom 720");
+        library=library&&models->currentRow()==-1&&!confirm->isChecked()&&!width->value();
+        combo("Maker")->setCurrentText("Mimaki");
+        library=library&&models->currentItem()&&models->currentItem()->text().startsWith("Mimaki");
+        library=library&&combo("Language")->currentIndex()==0&&!width->value()&&!preset->currentIndex();
         combo("Maker")->setCurrentText("Graphtec");
         combo("Language")->setCurrentIndex(3);combo("Units")->setCurrentIndex(4);
         combo("Baud")->setCurrentText("9600");combo("Flow")->setCurrentIndex(0);
-        checked=!create->isEnabled()&&!confirm->isEnabled()&&sample->text().contains("Unsupported");
+        checked=library&&!create->isEnabled()&&!confirm->isEnabled()&&sample->text().contains("Unsupported");
         combo("Language")->setCurrentIndex(2);
         checked=checked&&sample->text().contains("U400,200");
         confirm->setChecked(true);combo("Language")->setCurrentIndex(1);
         checked=checked&&!create->isEnabled()&&sample->text().contains("PU400,200;");
         app.processEvents();
         if(app.arguments().contains("--capture"))d->grab().save("compat63.png");
-        confirm->setChecked(true);create->click();
+        width->setValue(530.25);confirm->setChecked(true);create->click();
         checked=checked&&!create->isEnabled()&&sample->text().contains("saved and active");d->reject();
     });
     station.compatibilityCentre();
     cutter::Profiles saved;
     if(!checked||!saved.load(station.profileFile)||saved.list.size()!=2||saved.active!=1)return 729;
     auto p=saved.current();
-    if(p.maker!="Graphtec"||p.dmpl||p.speed||p.force||p.allowTap||!p.port.isEmpty()||
+    if(p.driver.maxWidth!=530.25||p.maker!="Graphtec"||p.dmpl||p.speed||p.force||p.allowTap||!p.port.isEmpty()||
        !station.calibrationLog({},true).isEmpty()||station.calibrationLog().isEmpty())return 730;
 }

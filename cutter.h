@@ -14,19 +14,31 @@ inline QStringList rates(){return {"1200","2400","4800","9600","19200","38400","
 // Labels and setup guidance only. A model name cannot establish the active dialect.
 inline QMap<QString,QStringList> machineCatalog(){
     return {
-        {"Graphtec",{"CE6000-60","CE7000-60","FC9000-75"}},
-        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24"}},
-        {"GCC",{"Expert II 24","Jaguar V"}},
+        {"Creation PCUT",{"CT630","CT1200","CS630"}},
+        {"Refine",{"MH721","MH1351"}},
+        {"Redsail",{"RS720C","RS1360C"}},
+        {"GCC",{"Expert II 24","Expert II 52","Jaguar V"}},
+        {"Mimaki",{"CG-60SRIII","CG-100SRIII","CG-130SRIII","CG-60AR","CG-100AR","CG-130AR"}},
+        {"Graphtec",{"CE6000-60","CE7000-60","CE7000-130","CE8000-60","FC9000-75","FC9000-140"}},
+        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24","CAMM-1 GS2-24","CAMM-1 GR2-540"}},
         {"Summa",{"S One D60","S One D120"}},
         {"USCutter",{"MH 721","SC2 28"}},
         {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
 }
 inline QString machineGuide(QString maker){
+    if(maker=="Mimaki")return "Check the command mode and step size. MGL-IIc and MGL-Ic are not native Omega protocols. Confirm the exact HP-GL subset before testing.";
+    if(maker=="Creation PCUT"||maker=="Refine"||maker=="Redsail"||maker=="USCutter")
+        return "Controller boards vary. Check the emulation, step size and handshake. For a small serial buffer try the slow preset on scrap after matching the panel.";
     if(maker=="Graphtec")return "Check COMMAND on the panel. Choose HP-GL only if available and selected. GP-GL is unsupported. Verify the step size for that mode.";
     if(maker=="Roland")return "Check the manual for HP-GL compatibility and a serial interface. CAMM-GL or a USB printer driver alone cannot establish compatibility.";
     if(maker=="GCC")return "Confirm the active emulation and serial handshake in the cutter menu. Match the resolution before checking pen travel.";
     if(maker=="Summa")return "Confirm the exact emulation on the panel. DMPL variants differ. Only mode 2 is available experimentally.";
     return "Check the controller manual for serial settings and command language. USB bridge names identify adapters only. Install the correct Windows serial driver.";
+}
+
+inline void widthField(QDoubleSpinBox &box){
+    box.setDecimals(2);box.setRange(0,50000);box.setSuffix(" mm");box.setSpecialValueText("Not set");
+    box.setToolTip("Usable sheet X from the origin to the travel limit. Exclude clamps and roller margins. Zero disables this additional limit.");
 }
 
 struct Profile {
@@ -54,7 +66,7 @@ struct Profile {
             speed>=0&&speed<=100&&force>=0&&force<=100;
     }
     QVariantMap options() const{
-        return {{"protocol",dmpl?"dmpl2":"hpgl"},{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
+        return {{"protocol",dmpl?"dmpl2":"hpgl"},{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"maxWidth",driver.maxWidth},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
     }
     QString summary(bool includeBlock=true) const{
         return language()+"   /   "+QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
@@ -82,6 +94,7 @@ struct Profile {
         int fields=0;
         for(auto key:{"resolution","block","swapAxes","reverseX","reverseY"})if(o.contains(key))++fields;
         if(fields!=0&&fields!=5){p.driver.resolution=0;return p;}
+        if(o.contains("maxWidth"))p.driver.maxWidth=o["maxWidth"].toDouble(-1);
         if(o.contains("resolution"))p.driver.resolution=o["resolution"].toInt(-1);
         if(o.contains("block"))p.driver.block=o["block"].toInt(-1);
         for(auto key:{"swapAxes","reverseX","reverseY"})
@@ -91,6 +104,7 @@ struct Profile {
     }
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
+        if(!driver.maxWidth)o.remove("maxWidth"); // Keep existing inspection keys stable.
         if(!station.isEmpty())o["station"]=station;
         o["maker"]=maker;o["adapter"]=adapter;
         o["allowTap"]=allowTap;o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
@@ -184,7 +198,7 @@ struct Editor:QDialog {
     QSpinBox delay;
     QCheckBox swapAxes{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
     QLabel mapping;
-    QDoubleSpinBox offset,overcut;
+    QDoubleSpinBox offset,overcut,maxWidth;
     QCheckBox allowTap{"Allow stationary PD / PU test (HP-GL, no delay)"};
     QCheckBox useSpeed{"Enable VS speed"},useForce{"Enable FS pressure"};
     QPushButton remove{"Delete"},copy{"Duplicate"};
@@ -201,7 +215,7 @@ struct Editor:QDialog {
         p.name=name.text().trimmed();p.port=port.currentData().toString();
         p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();p.timeout=timeout.value();
         p.offset=offset.value();p.overcut=overcut.value();
-        p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
+        p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked(),maxWidth.value()};
         p.maker=maker.currentText().trimmed();p.model=model.text().trimmed();p.dmpl=protocol.currentIndex()==1;p.delayMs=delay.value();
         p.allowTap=!p.dmpl&&!p.delayMs&&allowTap.isChecked();
         p.speed=!p.dmpl&&useSpeed.isChecked()?speed.value():0;p.force=!p.dmpl&&useForce.isChecked()?force.value():0;
@@ -216,7 +230,7 @@ struct Editor:QDialog {
         name.setText(p.name);ports(p.port);
         baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);timeout.setValue(p.timeout);
         offset.setValue(p.offset);overcut.setValue(p.overcut);
-        block.setValue(p.driver.block);resolution.setCurrentIndex(resolution.findData(p.driver.resolution));
+        maxWidth.setValue(p.driver.maxWidth);block.setValue(p.driver.block);resolution.setCurrentIndex(resolution.findData(p.driver.resolution));
         swapAxes.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
         allowTap.setChecked(p.allowTap&&!p.dmpl&&!p.delayMs);
         useSpeed.setChecked(p.speed>0);speed.setEnabled(p.speed>0);speed.setValue(qMax(1,p.speed));
@@ -251,6 +265,7 @@ struct Editor:QDialog {
         driverForm->addRow("Command delay",&delay);
         for(int n=10;n<=1000;n+=10)resolution.addItem(QString::number(n)+" units/mm",n);
         driverForm->addRow("Resolution",&resolution);
+        widthField(maxWidth);driverForm->addRow("Usable X width",&maxWidth);
         block.setToolTip("Maximum bytes per serial write. Keep flow control matched to the cutter.");block.setRange(16,1024);block.setSuffix(" bytes");block.setSingleStep(16);
         driverForm->addRow("Serial write block",&block);
         auto *axes=new QHBoxLayout;
@@ -268,7 +283,7 @@ struct Editor:QDialog {
         mapping.setStyleSheet("background:#e3f3f1;color:#085c58;padding:12px;font-weight:bold");
         driverForm->addRow(&mapping);
         auto showMap=[this]{
-            Driver d{resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked()};
+            Driver d{resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked(),maxWidth.value()};
             bool dm=protocol.currentIndex()==1;
             auto sample=d.encode("IN;PA;PU400,200;PU;",20,20);
             mapping.setText(d.description()+"\n10 × 5 mm from origin     "+QString::fromLatin1(dm?dmpl2(sample):sample));
@@ -281,6 +296,7 @@ struct Editor:QDialog {
             if(name.text()=="Generic HP-GL"||name.text()=="Generic DMPL 2")
                 name.setText(index?"Generic DMPL 2":"Generic HP-GL");
         });
+        connect(&maxWidth,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,showMap);
         connect(&resolution,QOverload<int>::of(&QComboBox::currentIndexChanged),this,showMap);
         auto *help=new QLabel("Model labels do not select settings. Verify the dialect in the manual. Reversed axes send negative coordinates.");
         help->setWordWrap(true);driverForm->addRow(help);
