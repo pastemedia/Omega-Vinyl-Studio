@@ -336,6 +336,26 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     if(speed)cmd.push("VS"+speed+";");
     if(force)cmd.push("FS"+force+";");
     var detail={smoothed:0,starts:0,pivots:0,limited:0,small:0},processed={};
+    // Audit after compensation on the final cutter grid. Keep the original
+    // commands intact because nominally different features may coincide here.
+    var deviceSeen={},deviceRepeats=0,deviceExamples=[];
+    function checkDevicePath(path){
+        var grid=[],resolution=options.resolution||units;
+        path.forEach(function(pt){
+            var x=Math.round(pt[0]*resolution/units),y=Math.round(pt[1]*resolution/units);
+            var last=grid[grid.length-1];
+            if(!last||last[0]!==x||last[1]!==y)grid.push([x,y]);
+        });
+        if(grid.length<2)return;
+        var closed=String(grid[0])===String(grid[grid.length-1]);
+        var verts=comparisonVertices(grid,closed);
+        var key=[contourKey(verts,closed),contourKey(verts.slice().reverse(),closed)].sort()[0];
+        var id=out.length+1;
+        if(deviceSeen[key]){
+            deviceRepeats++;
+            if(deviceExamples.length<6)deviceExamples.push("#"+id+" = #"+deviceSeen[key]);
+        }else deviceSeen[key]=id;
+    }
     function add(p,kind){
         if(sx!==1||sy!==1)p=p.map(function(pt){
             return [Math.round(pt[0]*sx),Math.round(pt[1]*sy)];
@@ -373,6 +393,8 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         for(var k=0;k<p.length;k++)
             if(p[k][0]<0||p[k][1]<0||p[k][0]>W||p[k][1]>H)
                 throw Error("Calibration or blade compensation exceeds the material. Increase the margin.");
+        if(kind==="Art"&&(offset||extra||sx!==1||sy!==1||options.resolution<units||n>1))
+            checkDevicePath(p);
         out.push(p);
         cmd.push("PU"+p[0]+";");
         for(var i=1;i<p.length;i++)cmd.push("PD"+p[i]+";");
@@ -429,7 +451,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         finish(layout.lines,"Line");finish(layout.boxes,"Box");
         if(studio.output==="weed"){open=0;duplicates=0;shared=0;examples=[];}
     }
-    return {paths:out,weeding:report,detail:detail,nominal:nominal,kinds:kinds,bounds:bounds,footprint:studio?report.outer:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
+    return {paths:out,deviceRepeats:deviceRepeats,deviceExamples:deviceExamples,weeding:report,detail:detail,nominal:nominal,kinds:kinds,bounds:bounds,footprint:studio?report.outer:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
 }
 
 // Outline foreground pixels with clockwise edges. Keep holes as independent contours.

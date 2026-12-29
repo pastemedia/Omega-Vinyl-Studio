@@ -203,3 +203,14 @@ true;
     });
 })();
 true;
+(function(){
+    var close=[[[1,1],[3,1]],[[3,1.025],[2,1.025],[1,1.025]],[[1,1.1],[3,1.1]]];
+    var low=prepare(close,5,5,1,0,false,false,40,null,{resolution:10});
+    check(low.deviceRepeats===1&&low.deviceExamples.length===1&&low.paths.length===3&&low.duplicates===0);
+    check(prepare(close,5,5,1,0,false,false,40,null,{resolution:40}).deviceRepeats===0);
+    var shape=[[1,1],[3,1],[3,3],[1,3],[1,1]];
+    var other=[[3.025,3],[3.025,1],[1,1],[1,3],[3.025,3]];
+    var pair=prepare([shape,other],5,5,1,0,false,false,40,null,{resolution:10});
+    check(pair.deviceRepeats===1&&pair.paths.length===2);
+})();
+true;

@@ -202,3 +202,57 @@
         }
     }catch(const QString &message){qWarning()<<message;return 921;}
 }
+{
+    // Long roll, nested details, multiple passes, calibrated blade and a final weed box.
+    auto job=js.evaluate("(function(){var a=[];for(var i=0;i<18;i++){var x=10+i%3*48,y=10+Math.floor(i/3)*160; a.push([[x,y],[x+32,y],[x+32,y+32],[x,y+32],[x,y]],[[x+6,y+22],[x+16,y+5],[x+26,y+22],[x+6,y+22]]);}return prepare(a,150,950,1,0,false,true,40,null,{fine:true,offset:.3,overcut:.2});})()");
+    if(job.isError())return 1011;
+    cutting::Plan plan(job,950);
+    auto original=plan.output(2);
+    cutting::RouteOptions choices(plan,{},160,2,80,280,130,15,0);
+    if(choices.rows.size()!=7||choices.groups!=18||choices.fastest<0||choices.leastFeed<0)return 1012;
+    if(choices.rows[5].reverse>choices.rows[4].reverse+1e-6)return 1021;
+    for(const auto &r:choices.rows){
+        auto sorted=r.order;std::sort(sorted.begin(),sorted.end());
+        if(sorted!=plan.order||r.order.last()!=36)return 1013;
+        auto copy=plan;copy.order=r.order;
+        cutting::Motion actual(copy,2);
+        if(qAbs(actual.travel-r.travel)>1e-6||qAbs(actual.reverse-r.reverse)>1e-6||
+           qAbs(actual.seconds(80,280,130,15)-r.seconds)>1e-6||
+           r.seconds<choices.rows[choices.fastest].seconds-1e-6||
+           r.reverse<choices.rows[choices.leastFeed].reverse-1e-6)return 1014;
+        for(int i=0;i<18;++i)for(int j=18;j<36;++j)if(plan.paths[j].box.contains(plan.paths[i].box)){
+            int gap=r.order.indexOf(j)-r.order.indexOf(i);
+            if(gap<=0||((r.name=="Grouped roll feed"||r.name=="Keep details together")&&gap!=1))return 1015;
+        }
+    }
+    if(plan.output(2)!=original||choices.rows.first().reverse<=choices.rows[choices.leastFeed].reverse)return 1016;
+    cutting::RouteOptions denied(plan,{},160,2,80,280,130,15,1);
+    if(denied.fastest!=-1||denied.leastFeed!=-1)return 1017;
+    cutting::Preview demo(plan,150,false,true);
+    demo.passes.setValue(2);demo.section.setValue(160);
+    demo.cutRate.setValue(80);demo.travelRate.setValue(280);demo.liftTime.setValue(130);
+    double limit=(choices.rows.first().reverse+choices.rows[choices.leastFeed].reverse)/2;
+    demo.rewindLimit.setValue(limit);
+    bool checked=false;
+    QTimer::singleShot(60,&demo,[&]{
+        auto *review=qobject_cast<QDialog*>(app.activeModalWidget());
+        if(!review)return;
+        auto *table=review->findChild<QTableWidget*>("routeTable");
+        auto *apply=review->findChild<QPushButton*>("applyRoute");
+        if(!table||!apply){review->reject();return;}
+        table->setCurrentCell(0,0);
+        if(apply->isEnabled()||table->item(0,4)->text()!="Blocked"){review->reject();return;}
+        table->setCurrentCell(choices.leastFeed,0);
+        checked=apply->isEnabled();
+        if(app.arguments().contains("--capture")){app.processEvents();review->grab().save("routes89.png");}
+        if(checked)apply->click();else review->reject();
+    });
+    demo.findChild<QPushButton*>("compareRoutes")->click();
+    if(!checked||demo.blocked||plan.order!=choices.rows[choices.leastFeed].order||plan.output(2)==original)return 1018;
+    cutting::Preview automatic(plan,150,false,true);
+    if(automatic.baseline.output(2)!=original||automatic.original.order!=plan.order)return 1019;
+    auto keep=plan.output(2);
+    QTimer::singleShot(60,&demo,[&]{if(auto *d=qobject_cast<QDialog*>(app.activeModalWidget()))d->reject();});
+    demo.findChild<QPushButton*>("compareRoutes")->click();
+    if(plan.output(2)!=keep)return 1020;
+}

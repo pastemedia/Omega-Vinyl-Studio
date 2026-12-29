@@ -215,10 +215,12 @@ private:
 };
 
 #include "smart_cut.inc"
+#include "route_compare.inc"
 
 struct Preview:QWidget {
     Plan &plan;
     const Plan original;
+    Plan baseline;
     SmartCut audit;
     QCheckBox trim{"Cut shared edges once"};
     QSpinBox cutRate,travelRate,liftTime,turnTime;
@@ -227,7 +229,7 @@ struct Preview:QWidget {
     bool blocked=false;
     QLabel savings,warning;
     void compare(){
-        Motion before(original,passes.value()),after(plan,passes.value());
+        Motion before(baseline,passes.value()),after(plan,passes.value());
         auto duration=[&](const Motion &m){return m.seconds(cutRate.value(),travelRate.value(),liftTime.value(),turnTime.value());};
         blocked=rewindLimit.value()>0&&after.reverse>rewindLimit.value()+1e-7;
         tracking.setStyleSheet(blocked?"background:#ffebed;color:#99233e;padding:6px;font-weight:bold;":
@@ -406,7 +408,8 @@ struct Preview:QWidget {
         compare();
         stats.setText(QString("%1 paths   /   %2 knife lifts").arg(plan.order.size()).arg(plan.order.size()*passes.value()));
     }
-    Preview(Plan &p,double width,bool fixed,bool protectedJob=false):plan(p),original(p),audit(p){
+    Preview(Plan &p,double width,bool fixed,bool protectedJob=false):plan(p),original(p),baseline(p),audit(p){
+        std::sort(baseline.order.begin(),baseline.order.end());
         setStyleSheet("QListWidget {background:#f4f8fb;border:1px solid #ccd9e5;}"
             "QListWidget::item {padding:5px 8px;} QListWidget::item:selected {background:#216b9f;color:white;}"
             "QPushButton {padding:4px 9px;} QLabel {color:#204566;}");
@@ -466,6 +469,23 @@ struct Preview:QWidget {
                     status.setText("Manual order. Check inner cuts before outer cuts.");
                 });
             }
+            auto *routes=new QPushButton("Compare routes...");
+            routes->setObjectName("compareRoutes");
+            routes->setEnabled(plan.paths.size()<=2000);
+            routes->setToolTip("Compare travel, reverse feed and estimated time for up to 2,000 paths.");
+            routes->setStyleSheet("QPushButton:enabled{background:#19334c;color:white;font-weight:bold;}");
+            side->addWidget(routes);
+            connect(routes,&QPushButton::clicked,this,[this]{
+                pause();
+                RouteOptions options(plan,bands,section.value(),passes.value(),cutRate.value(),travelRate.value(),
+                                     liftTime.value(),turnTime.value(),rewindLimit.value());
+                if(options.rows.isEmpty())return;
+                RouteDialog review(options,rewindLimit.value(),passes.value(),this);
+                if(review.exec()!=QDialog::Accepted||!review.apply.isEnabled())return;
+                const auto &row=options.rows[review.table.currentRow()];
+                plan.order=row.order;bands=row.bands;rebuild();
+                status.setText(row.name+" applied. Review the sequence before sending.");
+            });
             auto *opt=new QPushButton("Reduce travel");side->addWidget(opt);
             opt->setEnabled(p.paths.size()<=2000);
             opt->setToolTip("Up to 2,000 paths. Preserves overlapping contour order.");
@@ -500,9 +520,9 @@ struct Preview:QWidget {
             connect(reset,&QPushButton::clicked,this,[this]{
                 bands.clear();std::sort(plan.order.begin(),plan.order.end());rebuild();status.clear();
             });
-            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt,feed,group](bool on){
+            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt,feed,group,routes](bool on){
                 bands.clear();plan=on?audit.reduced:original;
-                opt->setEnabled(plan.paths.size()<=2000);feed->setEnabled(opt->isEnabled());group->setEnabled(opt->isEnabled());
+                opt->setEnabled(plan.paths.size()<=2000);feed->setEnabled(opt->isEnabled());group->setEnabled(opt->isEnabled());routes->setEnabled(opt->isEnabled());
                 status.clear();rebuild();
                 warning.setStyleSheet(on?"background:#e1f5f1;color:#08584e;padding:5px;":"background:#ffebed;color:#99233e;padding:5px;");
                 warning.setText(on?QString("Removed %1 mm per pass. Review open ends before cutting.").arg(audit.repeated,0,'f',2):
