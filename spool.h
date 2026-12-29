@@ -62,6 +62,7 @@ public:
         query("CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY,title TEXT,plot BLOB,profile BLOB,"
               "width REAL,height REAL,passes INTEGER,state INTEGER,stamp TEXT,detail TEXT,source INTEGER,priority INTEGER DEFAULT 0)");
         query("CREATE TABLE IF NOT EXISTS paused_queues(station TEXT PRIMARY KEY)");
+        query("CREATE TABLE IF NOT EXISTS roll_panels(job INTEGER PRIMARY KEY,run INTEGER,panel INTEGER,stockMm REAL)");
         // Keep existing transfer snapshots untouched when upgrading older databases.
         query("CREATE TABLE IF NOT EXISTS work(job INTEGER PRIMARY KEY,due INTEGER DEFAULT 0,"
               "outcome INTEGER DEFAULT 0,stock TEXT,usedWidth REAL,usedLength REAL,started INTEGER DEFAULT 0)");
@@ -80,16 +81,43 @@ public:
         auto p=cutter::Profile::fromJson(QJsonDocument::fromJson(row.value(2).toByteArray()).object());
         return {row.value(0).toString(),row.value(1).toByteArray(),p,row.value(3).toDouble(),row.value(4).toDouble(),row.value(5).toInt()};
     }
-    int addRun(const QVector<Job> &panels){
+    int addRun(const QVector<Job> &panels,double rollStock=-1){
+        // Negative means an unrelated batch. Zero records a roll without a measured limit.
+        if(rollStock>0){
+            double feed=0;
+            for(const auto &job:panels)feed+=job.height;
+            if(feed>rollStock+1e-7)throw QString("Selected panels exceed the available roll.");
+        }
         if(panels.isEmpty())throw QString("No panels to queue.");
         int first=0;
         atomic([&]{
             for(const auto &job:panels){
                 int id=add(job);
                 if(!first)first=id;
+                if(rollStock>=0)query("INSERT INTO roll_panels VALUES(?,?,?,?)",{id,first,id,rollStock});
             }
         });
         return first;
+    }
+    QString rollSummary(int run){
+        // Re-cuts consume stock independently but satisfy the same original panel.
+        auto row=one("SELECT count(DISTINCT panel),count(DISTINCT CASE WHEN outcome=1 THEN panel END),"
+                     "sum(CASE WHEN outcome IN (1,2) THEN usedLength ELSE 0 END),"
+                     "sum(CASE WHEN outcome=2 THEN usedLength ELSE 0 END),max(stockMm),"
+                     "sum(CASE WHEN state=? THEN height ELSE 0 END),"
+                     "sum(CASE WHEN coalesce(started,0)>0 AND coalesce(outcome,0)=0 THEN 1 ELSE 0 END) "
+                     "FROM roll_panels r JOIN transfers t ON t.id=r.job LEFT JOIN work w ON w.job=t.id WHERE r.run=?",
+                     {Waiting,run});
+        double used=row.value(2).toDouble(),stock=row.value(4).toDouble(),pending=row.value(5).toDouble();
+        QString summary=QString("ROLL #%1    /    %2 of %3 complete\nUsed %4 mm    /    Scrap %5 mm    /    Queued %6 mm")
+            .arg(run).arg(row.value(1).toInt()).arg(row.value(0).toInt()).arg(used,0,'f',2)
+            .arg(row.value(3).toDouble(),0,'f',2).arg(pending,0,'f',2);
+        if(int missing=row.value(6).toInt())return summary+QString("    /    Verify usage for %1").arg(missing);
+        if(stock>0){
+            double left=stock-used-pending;
+            summary+=(left<-1e-7?QString("    /    Short %1 mm"):QString("    /    Projected left %1 mm")).arg(qAbs(left),0,'f',2);
+        }
+        return summary;
     }
     bool paused(const QString &name){
         return one("SELECT count(*) FROM paused_queues WHERE station=?",{name}).value(0).toInt()!=0;
@@ -117,6 +145,7 @@ public:
             for(int i=1;i<=count;++i){
                 if(count>1)job.title=QString("%1    /    Copy %2 of %3").arg(name).arg(i).arg(count);
                 int id=add(job,source);
+                query("INSERT INTO roll_panels SELECT ?,run,panel,stockMm FROM roll_panels WHERE job=?",{id,source});
                 if(!first)first=id;
             }
         });

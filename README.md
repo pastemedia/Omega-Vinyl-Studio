@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.2
+# Omega Vinyl Studio 9.3
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,24 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Roll production and panel recovery in 9.3
+
+![Select panels to fit available vinyl](docs/roll93.png)
+
+1. Open **Cutting → Roll production**. For a long sign, select **Tile oversized art**, set **Max panel feed** and **Tile overlap**, then calculate the layout. Check the row and column labels at seams. For repeated decals, use **Group copies**.
+2. Measure available vinyl after reserving loading and roller clearance. Enter **Usable roll** in millimetres. **Unmeasured** leaves the length unrestricted. This entry applies to one planned run. Omega has no physical roll sensor.
+3. Highlight a row to preview it. **Only current** checks a single panel. **Fit roll** checks consecutive panels starting at the highlighted row, stopping at the first one that would exceed the limit. Tick individual boxes for a custom set. Recalculating the layout checks all panels again.
+4. Check **End mm**, feed, cost and the estimated area outside rectangular footprints. These figures cover the checked panels. Internal cutouts and extra loading waste are excluded. Queue and export require a nonempty selection within the entered limit. Export retains original panel numbers and recalculates the feed in roll.csv. Preview remains a separate single-panel action.
+5. Queue the selection once. For example, if panels 1 and 2 fit the first roll, select panel 3 before fitting the next roll. Each submission creates an independent run. Check media, origin and tracking before starting each panel.
+
+![Cutting Manager showing a saved run and a replacement panel](docs/run93.png)
+
+**Recover a roll** by selecting its roll number in Cutting Manager. The run retains the queued plots across restarts. The header covers every cutter and date in the run. Choose **All runs** to restore the global cutter board and queue hold controls. The daily report covers all runs. Use **Record usage** after inspecting each attempt. **Sent** alone does not count as completion.
+
+For a partial cut, stop the machine, lift the blade, clear pending commands and record the wasted feed. Select the interrupted job, review the re-cut checks and queue a full replacement panel on fresh vinyl. No partial path resumes automatically. A completed replacement counts once toward the original panel. Every recorded attempt consumes its own feed, including scrap.
+
+**Projected left** subtracts recorded feed and queued panel lengths from the starting measurement. Unverified started transfers hide that estimate. A shortage after scrap or extra copies requires checking stock before sending. This estimate assumes one roll per run and does not enforce a hardware interlock.
 
 ## Adaptive serial transfers in 9.2
 
@@ -500,7 +518,7 @@ Choose **Cutting → Roll production** or **Roll production** in the Cutting Con
 2. Set **Max panel feed** to the longest piece you want to track at once, up to the document length. **Group copies** keeps each design together. Allow rotation to compare upright, turned and mixed rows. Leave rotation off for directional material. **Tile oversized art** splits a design with the specified overlap. Review the row, column and source coordinates before assembly.
 3. Set **Edge to artwork** and **Copy gap**. A weed border of 1–50 mm surrounds the panel artwork. Zero disables it. Allow extra edge space for the border, blade offset and calibration. **Separate clear gaps** adds lines only through sufficiently wide empty bands. **Reduce tool-up travel** preserves overlapping contour order and keeps finishing cuts last. Panels above 2,000 paths retain their original order.
 4. Enter the material cost per square metre in your currency and the estimated cutting speed. **Calculate layout** updates the panel table. **End mm** is cumulative feed for this pass. The area includes the full roll width. The unused percentage measures space outside the rectangular design footprints, excluding internal cutouts. Motion time includes passes, travel at 300 mm/s and a 150 ms lift cycle. It excludes loading, acceleration and operator time. These rates do not change the machine speed.
-5. Select a row to inspect the panel. **Preview panel** opens simulation. Changes inside that preview apply only to the individual panel action. **Export PLT set** writes a new folder with one file per included panel and a roll.csv manifest. **Queue run** adds all panels together for individual review in Cutting Manager. Nothing is sent automatically. Set the origin and check tracking for every panel. Queue status measures transmission. Verify physical completion on the cutter.
+5. Select a row to inspect the panel. **Preview panel** opens simulation. Changes inside that preview apply only to the individual panel action. **Export PLT set** writes a new folder with one file per included panel and a roll.csv manifest. **Queue panels** adds the checked panels together for individual review in Cutting Manager. Nothing is sent automatically. Set the origin and check tracking for every panel. Queue status measures transmission. Verify physical completion on the cutter.
 
 
 ## Cutting Console in 5.0
@@ -784,7 +802,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

@@ -14,7 +14,7 @@ struct Manager:QDialog {
     QVector<QPushButton*> counters;
     QDate dashboardDay;
     enum View { All, Ready, Check, History, Scheduled, Paused, Unverified, ViewCount };
-    QComboBox filter,route,machine;
+    QComboBox filter,route,machine,roll;
     Board board;
     QPushButton hold{"Pause queue"};
     void gate(){
@@ -107,6 +107,14 @@ struct Manager:QDialog {
         auto *selectors=new QHBoxLayout;
         machine.addItem("All cutters",QString());
         for(const auto &p:profiles.list)if(machine.findData(p.name)<0)machine.addItem(p.name,p.name);
+        roll.addItem("All runs",0);
+        auto batches=db.query("SELECT run, count(DISTINCT panel) FROM roll_panels GROUP BY run ORDER BY run DESC");
+        while(batches.next())roll.addItem(QString("Roll #%1 • %2 panels").arg(batches.value(0).toInt()).arg(batches.value(1).toInt()),batches.value(0));
+        roll.setVisible(roll.count()>1);
+        roll.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        roll.setMinimumContentsLength(10);
+        selectors->addWidget(&roll,1);
+        connect(&roll,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{safe([&]{showAll(0);});});
         selectors->addWidget(&machine,1);selectors->addWidget(&filter,1);selectors->addWidget(&report);
         layout->addLayout(selectors,1,0);
         connect(&machine,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{safe([&]{refresh();});});
@@ -115,7 +123,7 @@ struct Manager:QDialog {
         connect(&report,&QPushButton::clicked,this,[this]{safe([&]{daily();});});
         connect(&releaseTimer,&QTimer::timeout,this,[this]{
             if(((nextDue&&Queue::clockNow()>=nextDue)||dashboardDay!=QDate::currentDate())&&
-               QApplication::activeModalWidget()==this&&!route.view()->isVisible()&&!filter.view()->isVisible()&&!machine.view()->isVisible())
+               QApplication::activeModalWidget()==this&&!route.view()->isVisible()&&!filter.view()->isVisible()&&!machine.view()->isVisible()&&!roll.view()->isVisible())
                 safe([&]{
                     auto savedRoute=route.currentData();
                     int focus=selected;refresh(focus);
@@ -189,9 +197,13 @@ struct Manager:QDialog {
         repeat.setToolTip(chosen.isEmpty()?"Last sent job across all cutters":"Last sent job on "+chosen);
         dashboardDay=QDate::currentDate();
         const auto today=dashboardDay.toString(Qt::ISODate);
+        int run=roll.currentData().toInt();
+        // The station board and hold action apply to every job on a cutter.
+        board.setVisible(!run);hold.setVisible(!run);repeat.setEnabled(!run);
         auto rows=db.query("SELECT id,title,state,profile,stamp,coalesce(due,0),coalesce(outcome,0),coalesce(started,0),priority,usedWidth,usedLength "
-                           "FROM transfers LEFT JOIN work ON job=id ORDER BY state<>0,CASE WHEN state=0 AND due>? THEN due ELSE 0 END,"
-                           "CASE WHEN state=0 THEN priority ELSE 0 END DESC,CASE WHEN state=0 THEN id ELSE -id END",{now});
+                           "FROM transfers LEFT JOIN work ON job=id WHERE (?=0 OR id IN (SELECT job FROM roll_panels WHERE run=?)) "
+                           "ORDER BY state<>0,CASE WHEN state=0 AND due>? THEN due ELSE 0 END,"
+                           "CASE WHEN state=0 THEN priority ELSE 0 END DESC,CASE WHEN state=0 THEN id ELSE -id END",{run,run,now});
         QSignalBlocker guard(table),machines(machine);table.setRowCount(0);
         int current=0,completed=0;
         double area=0,scrap=0;
@@ -242,6 +254,9 @@ struct Manager:QDialog {
         }
         stats.setText(QString("CUTTER DASHBOARD     /     TODAY     •     %1 completed     •     %2 m² used     •     %3 m² scrap")
                       .arg(completed).arg(area,0,'f',4).arg(scrap,0,'f',4));
+        stats.setToolTip(run?"All cutters and dates in this run. Projected balance assumes one roll and includes queued jobs. Record every attempt.":
+            "Usage is based on today’s transfer date and recorded measurements. Scrap includes partial cuts.");
+        if(run)stats.setText(db.rollSummary(run));
         const QStringList titles{"All jobs","Ready","Inspect","History","Scheduled","Paused","Verify usage"};
         for(auto *card:counters){
             int mode=card->property("mode").toInt();

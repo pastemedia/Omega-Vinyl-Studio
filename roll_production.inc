@@ -51,7 +51,17 @@ void rollProduction(cutter::Profile profile,QString selected){
     list.horizontalHeader()->setSectionResizeMode(4,QHeaderView::Stretch);
     list.verticalHeader()->setDefaultSectionSize(25);list.setFixedHeight(140);list.setAlternatingRowColors(true);
     list.setStyleSheet("QTableWidget{selection-background-color:#087870;selection-color:white;alternate-background-color:#edf4f7;}");
-    grid.addWidget(&list,2,0);
+    QDoubleSpinBox stock;stock.setDecimals(3);stock.setRange(0,1000000);stock.setSuffix(" mm");
+    stock.setSpecialValueText("Unmeasured");stock.setObjectName("rollStock");
+    stock.setToolTip("Usable feed after roller and loading allowances. Zero disables the stock limit.");
+    QPushButton all("All"),only("Only current"),fit("Fit roll");
+    fit.setObjectName("fitRoll");only.setObjectName("onlyPanel");
+    fit.setToolTip("Include consecutive panels from the current row until the next panel would exceed usable feed.");
+    auto *selection=new QHBoxLayout;
+    selection->addWidget(new QLabel("Usable roll"));selection->addWidget(&stock,1);
+    for(auto *button:{&all,&only,&fit}){selection->addWidget(button);button->setAutoDefault(false);}
+    auto *panels=new QVBoxLayout;panels->addLayout(selection);panels->addWidget(&list);
+    grid.addLayout(panels,2,0);
     QLabel totals;totals.setWordWrap(true);totals.setTextFormat(Qt::PlainText);grid.addWidget(&totals,3,0);
     auto *form=new QFormLayout;grid.addLayout(form,1,1,3,1);
     auto heading=[&](QString text){
@@ -102,12 +112,71 @@ void rollProduction(cutter::Profile profile,QString selected){
     QVector<RollPanel> rows;
     QVector<spool::Job> jobs;
     material::Plan plan;
+    QVector<RollPanel> included;
+    QVector<spool::Job> output;
+    QString fullSummary;
     const double width=widthMM.value();
     auto status=[&](QString message,bool good){
         totals.setStyleSheet(QString("background:%1;color:white;padding:10px;font-weight:bold;").arg(good?"#12625e":"#894820"));
         totals.setText(message);
     };
+    auto updateSelection=[&]{
+        QSignalBlocker guard(list);
+        output.clear();included.clear();
+        double feed=0,occupied=0,seconds=0;
+        for(int i=0;i<list.rowCount();++i){
+            bool use=list.item(i,0)->checkState()==Qt::Checked;
+            if(use){
+                feed+=jobs[i].height;seconds+=rows[i].seconds;
+                output<<jobs[i];included<<rows[i];included.last().end=feed;
+                for(const auto &box:plan.sheets[rows[i].index].boxes)occupied+=box.width()*box.height();
+            }
+            auto *end=list.item(i,2);
+            end->setText(use?QString::number(feed,'f',3):QString("—"));
+            end->setForeground(QColor(use&&stock.value()>0&&feed>stock.value()+1e-7?"#a12430":"#18334c"));
+        }
+        bool limited=stock.value()>0;
+        fit.setEnabled(limited&&list.rowCount()>0);
+        double balance=stock.value()-feed;
+        bool ok=!output.isEmpty()&&(!limited||balance>=-1e-7);
+        queue.setEnabled(ok);exportSet.setEnabled(ok);
+        queue.setText(output.size()==1?"Queue 1 panel...":QString("Queue %1 panels...").arg(output.size()));
+        if(output.isEmpty())return status("Check at least one panel that fits the available vinyl.",false);
+        QString summary=fullSummary;
+        if(output.size()!=jobs.size()){
+            summary=QString("%1 of %2 panels   /   %3 mm feed   /   %4 m²   /   %5% outside footprints")
+                .arg(output.size()).arg(jobs.size()).arg(feed,0,'f',2).arg(width*feed/1e6,0,'f',4)
+                .arg(qMax(0.,100*(1-occupied/(width*feed))),0,'f',1);
+            if(rate.value())summary+=QString("\nStock cost %1").arg(rate.value()*width*feed/1e6,0,'f',2);
+            summary+="   /   Motion "+QString::number(qCeil(seconds))+" s";
+        }
+        if(limited)summary+=(ok?QString("   /   %1 mm left"):QString("   /   Short %1 mm")).arg(qAbs(balance),0,'f',3);
+        status(summary,ok);
+    };
+    auto selectPanels=[&](bool currentOnly,bool fill){
+        if(!list.rowCount())return;
+        QSignalBlocker guard(list);
+        double left=stock.value();
+        bool full=false;
+        for(int i=0;i<list.rowCount();++i){
+            bool use=!currentOnly||i==list.currentRow();
+            if(fill){
+                if(i>=list.currentRow()&&jobs[i].height>left+1e-7)full=true;
+                use=i>=list.currentRow()&&!full;
+                if(use)left-=jobs[i].height;
+            }
+            list.item(i,0)->setCheckState(use?Qt::Checked:Qt::Unchecked);
+        }
+        updateSelection();
+    };
+    connect(&all,&QPushButton::clicked,&dialog,[&]{selectPanels(false,false);});
+    connect(&only,&QPushButton::clicked,&dialog,[&]{selectPanels(true,false);});
+    connect(&fit,&QPushButton::clicked,&dialog,[&]{selectPanels(false,true);});
+    connect(&list,&QTableWidget::itemChanged,&dialog,updateSelection);
+    connect(&stock,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,[&]{if(list.rowCount())updateSelection();});
     auto invalidate=[&]{
+        all.setEnabled(false);only.setEnabled(false);fit.setEnabled(false);
+        output.clear();included.clear();
         bool tiled=mode.currentIndex()==1;
         rotate.setEnabled(!tiled);space.setEnabled(!tiled);lap.setEnabled(tiled);
         split.setEnabled(border.value()>0);
@@ -183,22 +252,25 @@ void rollProduction(cutter::Profile profile,QString selected){
             invalidate();return status(QString("Panel %1 blocked   /   ").arg(currentPanel)+error,false);
         }
         if(jobs.isEmpty())return status("No panels contain this colour.",false);
+        QSignalBlocker guard(list);
         list.setRowCount(jobs.size());
         for(int i=0;i<jobs.size();++i){
             const auto &r=rows[i];
             QStringList values={QString::number(r.index+1),QString::number(jobs[i].height,'f',3),QString::number(r.end,'f',3),
                                 duration(r.seconds),r.label};
             for(int col=0;col<values.size();++col)list.setItem(i,col,new QTableWidgetItem(values[col]));
+            list.item(i,0)->setCheckState(Qt::Checked);
         }
         double area=width*feed/1e6;
         QString savings=plan.baseline>0?QString("%1 mm saved vs upright").arg(qMax(0.,plan.baseline-feed),0,'f',2):
             s.mode==material::Tiles?QString("Overlap %1 mm").arg(s.overlap):QString("Upright does not fit");
         QString cost=rate.value()>0?QString("Stock cost %1").arg(area*rate.value(),0,'f',2):QString("Stock unpriced");
-        status(QString("%1 panels   /   %2 mm feed   /   %3 m²   /   %4% outside footprints\n%5   /   %6 rotated   /   %7\nMotion %8   /   Travel saved %9 mm%10")
+        fullSummary=QString("%1 panels   /   %2 mm feed   /   %3 m²   /   %4% outside footprints\n%5   /   %6 rotated   /   %7\nMotion %8   /   Travel saved %9 mm%10")
             .arg(jobs.size()).arg(feed,0,'f',2).arg(area,0,'f',4).arg(qMax(0.,100*(1-occupied/(width*feed))),0,'f',1)
             .arg(cost).arg(plan.rotations).arg(savings,duration(seconds)).arg(savedTravel,0,'f',1)
-            .arg(skipped?QString("   /   %1 panels over route limit").arg(skipped):QString()),true);
-        list.selectRow(0);preview.setEnabled(true);queue.setEnabled(true);exportSet.setEnabled(true);
+            .arg(skipped?QString("   /   %1 panels over route limit").arg(skipped):QString());
+        list.selectRow(0);preview.setEnabled(true);all.setEnabled(true);only.setEnabled(true);
+        updateSelection();
         QTimer::singleShot(0,&dialog,show);
     };
     for(auto *box:{&limit,&edge,&space,&lap,&border,&rate})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,invalidate);
@@ -212,11 +284,11 @@ void rollProduction(cutter::Profile profile,QString selected){
         const auto &sheet=plan.sheets[rows[i].index];
         showJob(prepare(sheet),false,jobs[i].title,sheet.length,panelName(rows[i].index,colour.currentData().toString()),width,false,&profile,false,{},reduce.isChecked());
     });
-    connect(&queue,&QPushButton::clicked,&dialog,[&]{cuttingManager(&dialog,nullptr,false,false,&jobs);});
+    connect(&queue,&QPushButton::clicked,&dialog,[&]{cuttingManager(&dialog,nullptr,false,false,&output,false,{},stock.value());});
     connect(&exportSet,&QPushButton::clicked,&dialog,[&]{
         auto folder=QFileDialog::getExistingDirectory(&dialog,"Choose parent folder for the roll");
         if(folder.isEmpty())return;
-        auto path=saveRollSet(folder,jobs,rows,rate.value(),colour.currentData().toString());
+        auto path=saveRollSet(folder,output,included,rate.value(),colour.currentData().toString());
         if(path.isEmpty())return warn("Cannot save the roll set. Check the destination and available space.");
         QMessageBox::information(&dialog,"Roll exported",QDir::toNativeSeparators(path));
     });

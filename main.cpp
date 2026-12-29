@@ -612,16 +612,17 @@ struct Studio:QMainWindow {
         profileButton->setText(materialName.isEmpty()?"Cutter: "+p.name.left(22):materialName.left(18)+"  x"+QString::number(defaultPasses));
         profileButton->setToolTip(p.summary());
     }
-    void cuttingManager(QWidget *owner,const spool::Job *job=nullptr,bool immediate=false,bool repeat=false,const QVector<spool::Job> *batch=nullptr,bool inspectOnly=false,QString stationFilter={}){
+    void cuttingManager(QWidget *owner,const spool::Job *job=nullptr,bool immediate=false,bool repeat=false,const QVector<spool::Job> *batch=nullptr,bool inspectOnly=false,QString stationFilter={},double rollStock=-1){
         try{
             spool::Queue queue(desktop::folder()+"/transfers.sqlite");
             int id=repeat?queue.repeatLast():job?queue.add(*job):0;
-            if(batch)id=queue.addRun(*batch);
+            if(batch)id=queue.addRun(*batch,rollStock);
             if(immediate&&job){
                 transmit(job->data,job->profile,false,job->passes,&queue,id,true);
                 return;
             }
             spool::Manager manager(queue,profiles,owner);
+            if(batch&&rollStock>=0)manager.roll.setCurrentIndex(manager.roll.findData(id));
             if(!stationFilter.isEmpty()){
                 int index=manager.machine.findData(stationFilter);
                 if(index<1)throw QString("Cutter queue unavailable. Check the active profile.");
@@ -1227,7 +1228,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 9.2.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 9.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1350,7 +1351,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   9.2");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   9.3");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

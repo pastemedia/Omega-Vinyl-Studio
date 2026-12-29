@@ -37,7 +37,32 @@
            !plt.open(QIODevice::ReadOnly)||plt.readAll()!=b.data)return 674;
         int key=db.addRun({a,b});
         if(db.read(key+1).title!="Panel 2")return 670;
-    }catch(const QString &){return 671;}
+        try{db.addRun({a,b},359);return 1041;}catch(const QString &){}
+        if(db.one("SELECT count(*) FROM transfers").value(0).toInt()!=2)return 1042;
+        a.profile.port="COM3";b.profile=a.profile;
+        b.data="IN;PA;PU400,400;PD11600,400;PD11600,6600;PD400,6600;PD400,400;PU;"
+               "PU1400,2000;PD2900,5000;PD4400,2000;PD1400,2000;PU;"
+               "PU4500,2000;PD6000,5000;PD7500,2000;PD4500,2000;PU;"
+               "PU7600,2000;PD9100,5000;PD10600,2000;PD7600,2000;PU;";
+        int run=db.addRun({a,b},420);
+        db.start(run,a.profile);db.finish(run,spool::Failed,"Inspect panel 1");
+        if(!db.rollSummary(run).contains("Verify usage"))return 1043;
+        db.recordUsage(run,2,"Teal",310,45);
+        try{db.repeatCopies(run,1);return 1044;}catch(const QString &){}
+        int replacement=db.repeatCopies(run,1,true);
+        db.start(replacement,a.profile);db.finish(replacement,spool::Sent);
+        db.recordUsage(replacement,1,"Teal",310,180);
+        if(!db.rollSummary(run).contains("1 of 2 complete")||!db.rollSummary(run).contains("left 15.00"))return 1045;
+    }catch(const QString &e){qWarning()<<e;return 671;}
+    {
+        spool::Queue db(scratch.filePath("roll.sqlite"));
+        spool::Manager manager(db,{},nullptr);
+        manager.roll.setCurrentIndex(manager.roll.findData(3));manager.show();app.processEvents();
+        if(!manager.board.isHidden()||manager.table.rowCount()!=3||manager.repeat.isEnabled()||!manager.stats.text().contains("Scrap 45.00"))return 1046;
+        if(app.arguments().contains("--capture"))manager.grab().save("run93.png");
+        manager.roll.setCurrentIndex(0);
+        if(manager.board.isHidden()||manager.table.rowCount()!=5||!manager.repeat.isEnabled())return 1047;
+    }
     Studio shop;shop.widthMM.setValue(310);shop.heightMM.setValue(200);
     shop.gap.setValue(5);shop.weed.setChecked(false);
     QPainterPath design=outer;design.addRoundedRect(3,3,99,54,4,4);
@@ -60,6 +85,18 @@
         ok=stale&&queue->isEnabled()&&table->rowCount()==4&&table->item(3,2)->text()=="460.000"&&
            table->item(3,4)->text()=="Copies 13–15";
         if(app.arguments().contains("--capture"))d->grab().save("roll51.png");
+        auto *stock=d->findChild<QDoubleSpinBox*>("rollStock");
+        double pair=table->item(1,2)->text().toDouble();
+        stock->setValue(pair);
+        ok=ok&&!queue->isEnabled();
+        d->findChild<QPushButton*>("fitRoll")->click();app.processEvents();
+        ok=ok&&queue->isEnabled()&&table->item(1,0)->checkState()==Qt::Checked&&
+           table->item(2,0)->checkState()==Qt::Unchecked;
+        if(app.arguments().contains("--capture"))d->grab().save("roll93.png");
+        table->selectRow(3);d->findChild<QPushButton*>("onlyPanel")->click();
+        ok=ok&&queue->isEnabled()&&table->item(3,2)->text()==table->item(3,1)->text();
+        table->item(3,0)->setCheckState(Qt::Unchecked);
+        ok=ok&&!queue->isEnabled();
         d->reject();
     });
     shop.rollProduction(shop.jobProfile(),{});
