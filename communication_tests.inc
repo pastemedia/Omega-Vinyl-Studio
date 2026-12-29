@@ -8,6 +8,12 @@
         cutter::Reply bad;bad.append(data,Inquiry::Status);
         if(bad.error.isEmpty())return 749;
     }
+    cutter::Reply pos;pos.append("-40, 8",Inquiry::Position);pos.append("0,1\r\n",Inquiry::Position);
+    if(!pos.complete||!pos.error.isEmpty()||pos.position!=QPoint(-40,80)||!pos.toolDown)return 901;
+    for(QByteArray data:QList<QByteArray>{"OA;\r","1,2\r","1,2,3\r","1.5,2,0\r","2147483648,2,0\r","1,2,0\r1,2,1\r"}){
+        cutter::Reply bad;bad.append(data,Inquiry::Position);
+        if(bad.error.isEmpty())return 902;
+    }
     cutter::Profile p;p.dmpl=true;
     cutter::Terminal dm(p,nullptr);
     if(dm.permit.isEnabled()||dm.mode.isEnabled()||dm.once.isEnabled()||dm.watch.isEnabled())return 750;

@@ -104,6 +104,7 @@ int main(int argc,char **argv){
     port.close();
     {
         auto simulated=profile;simulated.name="Virtual cutter    /    Test session";
+        simulated.driver={100,16,true,false,true};
         cutter::Terminal terminal(simulated,nullptr);
         terminal.show();app.processEvents();
         terminal.ports.clear();terminal.ports.addItem(name);terminal.ports.setCurrentIndex(0);
@@ -122,6 +123,19 @@ int main(int argc,char **argv){
         if(!terminal.pending||write(master,"6\r\n",3)!=3)return 53;
         spin(40);
         if(terminal.pending||!terminal.status.text().contains("0x10"))return 54;
+        terminal.mode.setCurrentIndex(3);
+        if(terminal.permit.isChecked()||terminal.watch.isEnabled())return 71;
+        terminal.permit.setChecked(true);terminal.interval.setValue(500);terminal.watch.click();spin(60);
+        if(receive(3)!="OA;"||write(master,"-2500,",6)!=6)return 72;
+        spin(50);
+        if(!terminal.pending||write(master,"12345,0\r",8)!=8)return 73;
+        spin(100);
+        if(!terminal.position.text().contains("123.450")||!terminal.position.text().contains("25.000")||!terminal.monitoring)return 74;
+        if(app.arguments().contains("--capture"))terminal.grab().save("/tmp/position75.png");
+        spin(550);
+        if(receive(3)!="OA;"||write(master,"-2500,12345,1\r",14)!=14)return 75;
+        spin(80);
+        if(terminal.monitoring||terminal.permit.isChecked()||terminal.next.isActive()||!terminal.position.text().contains("DOWN"))return 76;
         terminal.mode.setCurrentIndex(2);
         if(terminal.permit.isChecked()||terminal.once.isEnabled())return 55;
         terminal.permit.setChecked(true);terminal.interval.setValue(500);terminal.watch.click();spin(50);
@@ -229,9 +243,21 @@ int main(int argc,char **argv){
         if(!panel.jog.waiting||panel.send.isEnabled()||!panel.log.toPlainText().contains("4f 4b"))return 42;
         panel.ack.click();
         if(panel.jog.confirmed!=QPoint(1000,2000)||panel.ready.isChecked())return 43;
-        panel.action.setCurrentIndex(cutter::JogPanel::Trace);
+        panel.action.setCurrentIndex(cutter::JogPanel::Tracking);
+        panel.ready.setChecked(true);panel.feed.setValue(150);
+        if(panel.send.isEnabled()||panel.ready.isChecked())return 77;
         panel.ready.setChecked(true);
+        QTimer::singleShot(30,&panel,[]{
+            auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if(prompt)prompt->button(QMessageBox::Yes)->click();
+        });
+        panel.send.click();
+        QByteArray track="PU;PA;PU-17000,1000;PU-2000,1000;PU;";
+        if(receive(track.size())!=track||!panel.jog.waiting||panel.feed.isEnabled())return 78;
         panel.link.click();
+        if(!panel.recovery||panel.link.isEnabled())return 79;
+        panel.inspected.click();
+        if(!panel.link.isEnabled())return 80;
         if(panel.action.currentIndex()!=cutter::JogPanel::Travel||panel.link.text()!="Reconnect"||
            panel.send.isEnabled()||read(master,&probe,1)>0)return 44;
         if(panel.marked||panel.recall.isEnabled()||!panel.zero.isNull())return 37;

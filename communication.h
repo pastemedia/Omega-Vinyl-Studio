@@ -12,7 +12,7 @@ struct Terminal:QDialog {
     QCheckBox permit{"I verified this command in the cutter manual and removed the tool"};
     QPushButton scan{"Rescan"},link{"Open port"},once{"Query once"},watch{"Start monitor"},
         save{"Save connection"},inspect{"Inspect interrupted jobs..."},clear{"Clear"},copy{"Copy log"},closeButton{"Close"};
-    QLabel state,adapter,identity,status,buffer,help;
+    QLabel state,adapter,identity,status,buffer,help,position;
     QPlainTextEdit log;
     bool opening=false,monitoring=false,pending=false,review=false,access=false;
     Reply reply;
@@ -32,6 +32,8 @@ struct Terminal:QDialog {
         record(text);
     }
     void resetReadings(){
+        position.setStyleSheet("background:#e2eef6;color:#163952;padding:10px;font-weight:bold;");
+        position.setText("REPORTED POSITION    /    No OA reading");
         identity.setText("IDENTITY\n—");status.setText("STATUS BYTE\n—");buffer.setText("FREE BUFFER\n—");
     }
     void updateControls(){
@@ -54,11 +56,13 @@ struct Terminal:QDialog {
             card->setStyleSheet(QString("background:%1;color:#163952;padding:9px;font-weight:bold;border-bottom:3px solid %2;")
                 .arg(live?"#c5f1e7":"#e2eef6",live?"#087870":"#c7d8e4"));
         }
+        position.setVisible(kind()==Inquiry::Position);
         save.setEnabled(access&&matched&&idle);
         inspect.setEnabled(!pending&&!monitoring);
         help.setText(original.dmpl?"DMPL 2   /   Port checks and transmission settings only. HP-GL queries disabled.":
             kind()==Inquiry::Identity?"OI;    /    Reports identification text. Verify it against the machine label.":
             kind()==Inquiry::Status?"OS;    /    Raw decimal status byte. Interpret flags using the cutter manual.":
+            kind()==Inquiry::Position?"OA;    /    Actual position in plotter units, converted using the active profile. Verify origin and axes. Display only.":
             "ESC . B    /    Free input buffer in bytes on supporting serial interfaces. Zero means no space reported.");
     }
     void endSession(QString reason,bool fault){
@@ -123,6 +127,21 @@ struct Terminal:QDialog {
         QString stamp="\n"+QTime::currentTime().toString("HH:mm:ss");
         if(kind()==Inquiry::Identity)identity.setText("IDENTITY\n"+value.left(36)+stamp);
         else if(kind()==Inquiry::Status)status.setText(QString("STATUS BYTE\n%1    /    0x%2").arg(reply.number).arg(reply.number,2,16,QChar('0'))+stamp);
+        else if(kind()==Inquiry::Position){
+            const auto &d=original.driver;
+            const auto pt=d.sheet(reply.position.x(),reply.position.y());
+            const bool outside=pt.x()<0||pt.y()<0||(d.maxWidth>0&&pt.x()>d.maxWidth);
+            position.setText(QString("LAST OA    /    X  %1 mm     Y  %2 mm     /     TOOL %3     /     %4\n%5")
+                .arg(pt.x(),0,'f',3).arg(pt.y(),0,'f',3).arg(reply.toolDown?"DOWN":"UP",stamp.trimmed(),
+                    outside?"Check origin, axis mapping and X travel limit":d.description()));
+            position.setStyleSheet(QString("background:%1;color:white;padding:10px;font-weight:bold;")
+                .arg(outside||reply.toolDown?"#933d19":"#07655e"));
+            if(reply.toolDown||outside){
+                monitoring=false;next.stop();permit.setChecked(false);
+                message("Monitoring stopped. Check the tool and position at the cutter. OA response "+value,true);
+                updateControls();return;
+            }
+        }
         else buffer.setText(QString("FREE BUFFER\n%1 bytes").arg(reply.number)+stamp);
         message(QString("%1    /    %2    /    %3 ms").arg(mode.currentText(),value.left(48)).arg(latency.elapsed()));
         if(monitoring)next.start(qMax(interval.value(),settings().delayMs));
@@ -156,9 +175,10 @@ struct Terminal:QDialog {
             l->setTextFormat(Qt::PlainText);l->setWordWrap(true);l->setMinimumHeight(83);
             cards->addWidget(l,1);
         }
+        position.setTextFormat(Qt::PlainText);position.setWordWrap(true);body->addWidget(&position);
         resetReadings();
         auto *commands=new QHBoxLayout;body->addLayout(commands);
-        mode.addItems({"Identity","Status","Free buffer"});interval.setRange(500,30000);interval.setSingleStep(500);
+        mode.addItems({"Identity","Status","Free buffer","Position (OA)"});interval.setRange(500,30000);interval.setSingleStep(500);
         interval.setValue(2000);interval.setSuffix(" ms");
         commands->addWidget(&mode,1);commands->addWidget(&interval);commands->addWidget(&once);commands->addWidget(&watch);
         help.setWordWrap(true);body->addWidget(&help);body->addWidget(&permit);

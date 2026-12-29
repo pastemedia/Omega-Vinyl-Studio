@@ -45,6 +45,16 @@ struct Jog {
         }
         return bytes+"PU;";
     }
+    QByteArray track(QPoint end) const{
+        if(waiting||!driver.valid()||!contains(confirmed)||!contains(end)||
+           end.x()!=confirmed.x()||end.y()<=confirmed.y())return {};
+        QByteArray bytes="PU;PA;";
+        for(auto pt:{end,confirmed}){
+            auto mapped=driver.axes(pt);
+            bytes+="PU"+QByteArray::number(mapped.x())+","+QByteArray::number(mapped.y())+";";
+        }
+        return bytes+"PU;";
+    }
     void acknowledge(){
         if(waiting){confirmed=target;waiting=false;}
     }
@@ -55,7 +65,7 @@ struct JogPanel:QDialog {
     Jog jog;
     QSerialPort device;
     QWidget pad; // Parent must outlive the value-member controls it contains.
-    enum Action {Travel,Lift,Tap,Settings,Trace};
+    enum Action {Travel,Lift,Tap,Settings,Trace,Tracking};
     QComboBox step,action;
     QSpinBox speed,force;
     TravelMap map;
@@ -63,7 +73,11 @@ struct JogPanel:QDialog {
     QLabel relative,traffic,bounds,routeInfo,hint;
     QString boundarySource="Visible artwork";
     QPlainTextEdit log;
-    bool reconnect=false;
+    bool reconnect=false,recovery=false;
+    QCheckBox inspected{"Stopped, buffers clear, tool up and origin reset to X0 Y0"};
+    QPoint feedEnd() const{
+        return jog.confirmed+QPoint(0,qRound(feed.value()*profile.driver.resolution));
+    }
     void record(QString event){
         log.appendPlainText(QTime::currentTime().toString("HH:mm:ss")+"   "+event);
     }
@@ -102,6 +116,7 @@ struct JogPanel:QDialog {
         if(jog.waiting||profile.dmpl||!profile.valid())return {};
         switch(action.currentIndex()){
         case Travel:return jog.command();
+        case Tracking:return jog.track(feedEnd());
         case Trace:return jog.outline(map.boundary);
         case Lift:return "PU;";
         case Tap:
@@ -163,7 +178,7 @@ struct JogPanel:QDialog {
         lift.setEnabled(!busy&&!jog.waiting&&!profile.dmpl);
         for(auto *button:{&advance,&rewind,&mark})button->setEnabled(active);
         recall.setEnabled(active&&marked);
-        feed.setEnabled(active);
+        feed.setEnabled(active||(!busy&&!jog.waiting&&action.currentIndex()==Tracking));
         recall.setToolTip(marked?xy(park):"Mark a verified position first");
         auto difference=jog.target-jog.confirmed;
         delta.setText(action.currentIndex()==Travel?"Move by    "+xy(difference):action.currentText());
@@ -185,34 +200,55 @@ struct JogPanel:QDialog {
         bool idle=!jog.waiting&&!busy;
         bool travel=action.currentIndex()==Travel;
         map.tracing=action.currentIndex()==Trace;
-        pad.setVisible(!map.tracing);routeInfo.setVisible(map.tracing);
-        relative.setVisible(!map.tracing);
+        const bool tracking=action.currentIndex()==Tracking;
+        map.tracking=tracking&&!jog.track(feedEnd()).isEmpty();
+        map.turn=feedEnd();
+        pad.setVisible(!map.tracing&&!tracking);routeInfo.setVisible(map.tracing||tracking);
+        if(tracking){
+            const double u=profile.driver.resolution;
+            routeInfo.setText(QString("ROLL TRACKING    /    TOOL UP\n\n"
+                "1    Mark the vinyl edge at the roller.\n"
+                "2    Feed to    %1\n"
+                "3    Return to    %2\n\n"
+                "Round trip    %3 mm     /     Y remaining    %4 mm\n"
+                "Check edge drift and return accuracy before cutting.")
+                .arg(xy(feedEnd()),xy(jog.confirmed)).arg(2.*(feedEnd().y()-jog.confirmed.y())/u,0,'f',2)
+                .arg((jog.limit.y()-feedEnd().y())/u,0,'f',2));
+        }
+        relative.setVisible(!map.tracing&&!tracking);
         if(map.tracing)describeRoute();
-        hint.setText(map.tracing?"Dashed line shows approach and return. Check roller clearance before tracing.":
+        hint.setText(tracking?"Set Roll from reference below the map. Check roller grip and unwind enough vinyl for the full feed.":map.tracing?"Dashed line shows approach and return. Check roller clearance before tracing.":
             "Alt + arrows stage jogs. Alt + 1–4 select steps. Roll buttons replace the target from the verified reference. Work zero is local.");
-        pad.setEnabled(idle&&travel);map.setEnabled(idle&&(travel||map.tracing));map.setCursor(travel?Qt::CrossCursor:Qt::ArrowCursor);
+        pad.setEnabled(idle&&travel);map.setEnabled(idle&&(travel||map.tracing||tracking));map.setCursor(travel?Qt::CrossCursor:Qt::ArrowCursor);
         action.setEnabled(idle);
         speed.setEnabled(idle&&profile.speed&&action.currentIndex()==Settings);
         force.setEnabled(idle&&profile.force&&action.currentIndex()==Settings);
         map.current=jog.confirmed;map.target=jog.target;map.zero=zero;map.update();
         relative.setText("Target from work zero    "+xy(jog.target-zero));
         counters();operatorState();
-        send.setText(map.tracing?"Trace boundary...":travel?"Send one move...":"Send command...");
+        send.setText(tracking?"Test feed and return...":map.tracing?"Trace boundary...":travel?"Send one move...":"Send command...");
         ready.setText(action.currentIndex()==Tap?"Scrap loaded, tool clear, holder idle, hands away":"Tool removed, machine idle, origin and travel clear");
         if(!travel&&!jog.waiting&&bytes.isEmpty())code.setText(action.currentIndex()==Tap?
             "Requires PD / PU permission and zero delay in profile.":"Enable VS or FS in the cutter profile first.");
-        if(map.tracing&&!jog.waiting){
+        if(tracking){
+            code.setText(bytes.isEmpty()&&!jog.waiting?"Feed exceeds the available sheet length.":jog.waiting?
+                "Inspect edge drift and return position before continuing.":"Tool up   /   Feed once and return along the same axis");
+            ack.setText("I verified tracking, return position and idle state");
+        }else if(map.tracing&&!jog.waiting){
             code.setText(bytes.isEmpty()?"No valid cut boundary.": "Tool up   /   Four edges and return to reference");
             ack.setText("I verified the return position and machine is idle");
         }else if(!map.tracing)ack.setText("I verified the target and machine is idle");
         code.setToolTip(QString::fromLatin1(bytes));
         ack.setVisible(jog.waiting&&!busy);
         link.setText(device.isOpen()?"Disconnect":reconnect?"Reconnect":"Open port");
-        link.setEnabled(!profile.dmpl&&!busy&&!profile.port.isEmpty());
+        inspected.setVisible(recovery);
+        link.setEnabled(!profile.dmpl&&!busy&&!profile.port.isEmpty()&&(!recovery||inspected.isChecked()));
         ready.setEnabled(!busy&&!jog.waiting&&device.isOpen()&&!bytes.isEmpty());
         send.setEnabled(!busy&&device.isOpen()&&ready.isChecked()&&!bytes.isEmpty());
     }
-    void resetLink(QString reason){
+    void resetLink(QString reason,bool interrupted=false){
+        recovery=recovery||interrupted||jog.waiting;
+        inspected.setChecked(false);
         if(action.currentIndex()==Tap)
             reason+=" Tool may be down. Stop the machine and verify lift before moving.";
         if(device.isOpen()){QSignalBlocker block(device);device.close();}
@@ -226,11 +262,13 @@ struct JogPanel:QDialog {
     }
     void toggle(){
         if(device.isOpen()){resetLink("Disconnected.");return;}
+        if(recovery&&!inspected.isChecked())return;
         bool listed=false;
         for(auto p:QSerialPortInfo::availablePorts())if(p.portName()==profile.port)listed=true;
         if(!listed){resetLink("Port offline. Check the cable and profile.");return;}
         busy=true;auto error=openPort(device,profile.port,profile,true);busy=false;
         if(!error.isEmpty()){resetLink(error);return;}
+        recovery=false;inspected.setChecked(false);
         record("Opened "+profile.port+"   /   Verify machine zero");
         tx=rx=0;marked=false;park=zero=jog.target={};ready.setChecked(false);action.setCurrentIndex(Travel);
         status.setText("Port open. Verify the holder is at X0 Y0. No position feedback.");
@@ -241,7 +279,10 @@ struct JogPanel:QDialog {
         if(!send.isEnabled()||bytes.isEmpty())return;
         auto message=QString("Move on %1 to %2?\nFrom %3. Tool up, absolute HP-GL. %4 Verify the tool is removed and the path is clear. Use the machine stop to halt motion.")
             .arg(profile.port,xy(jog.target),xy(jog.confirmed),profile.driver.description());
-        if(action.currentIndex()==Trace){
+        if(action.currentIndex()==Tracking){
+            message=QString("Feed and rewind on %1?\n%2\n%3\nRemove the tool and clear the full travel. Use the physical stop for buffered motion.")
+                .arg(profile.port,routeInfo.text(),profile.driver.description());
+        }else if(action.currentIndex()==Trace){
             message=QString("Trace the cut boundary on %1?\n%2\nReturn to %3.\n%4\nRemove the tool. Verify the origin, roller clearance and full travel. Use the physical stop for buffered motion.")
                 .arg(profile.port,bounds.text(),xy(jog.confirmed),profile.driver.description());
         }else if(action.currentIndex()!=Travel){
@@ -257,7 +298,7 @@ struct JogPanel:QDialog {
         record("Request   "+QString::fromLatin1(bytes));busy=true;refresh();
         auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block,profile.delayMs);
         busy=false;
-        if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry.");return;}
+        if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry. Stop and inspect the cutter.",true);return;}
         record("Sent   "+QString::number(bytes.size())+" B   /   Awaiting operator");
         jog.waiting=true;ready.setChecked(false);
         status.setText(action.currentIndex()==Tap?
@@ -294,6 +335,7 @@ struct JogPanel:QDialog {
         for(auto *b:{&mark,&recall,&advance,&rewind,&lift})b->setAutoDefault(false);
         connect(&feed,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
             if(canStage())propose(jog.confirmed);
+            else if(action.currentIndex()==Tracking){ready.setChecked(false);refresh();}
         });
         connect(&advance,&QPushButton::clicked,this,[this]{roll(1);});
         connect(&rewind,&QPushButton::clicked,this,[this]{roll(-1);});
@@ -325,11 +367,13 @@ struct JogPanel:QDialog {
         status.setWordWrap(true);status.setTextFormat(Qt::PlainText);
         status.setText(p.port.isEmpty()?"Offline preview. Save a port in Connection wizard first.":"Offline preview. Opening the port may toggle control lines.");
         row->addWidget(&status,1);row->addWidget(&link);
+        body->addWidget(&inspected);
+        connect(&inspected,&QCheckBox::toggled,this,[this]{refresh();});
         auto *reference=new QHBoxLayout;body->addLayout(reference);
         reference->addWidget(&position,1);reference->addWidget(&lift);
         position.setWordWrap(true);
         auto *modes=new QHBoxLayout;body->addLayout(modes);
-        action.addItems({"Jog / feed","Lift tool","Down + up test","Speed / force","Trace boundary"});
+        action.addItems({"Jog / feed","Lift tool","Down + up test","Speed / force","Trace boundary","Roll tracking"});
         modes->addWidget(&action,1);
         speed.setPrefix("VS  ");force.setPrefix("FS  ");
         for(auto *box:{&speed,&force}){

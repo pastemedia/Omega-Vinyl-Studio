@@ -63,6 +63,17 @@
     app.processEvents();
     if(panel.pad.isVisible()||!panel.routeInfo.isVisible()||!panel.routeInfo.text().contains("Right 75.00"))return 715;
     if(app.arguments().contains("--capture"))panel.grab().save("dashboard61.png");
+    panel.jog.confirmed=panel.jog.target={4800,800};
+    panel.action.setCurrentIndex(cutter::JogPanel::Tracking);
+    panel.feed.setValue(175);app.processEvents();
+    if(panel.command()!="PU;PA;PU4800,7800;PU4800,800;PU;"||!panel.map.tracking||panel.pad.isVisible()||
+       panel.advance.isEnabled()||panel.send.isEnabled()||panel.jog.target!=panel.jog.confirmed)return 903;
+    if(app.arguments().contains("--capture"))panel.grab().save("tracking75.png");
+    panel.feed.setValue(210);
+    if(panel.command().isEmpty())return 904;
+    panel.feed.setValue(210.1);
+    if(!panel.command().isEmpty()||panel.map.tracking)return 905;
+    panel.action.setCurrentIndex(cutter::JogPanel::Trace);
     for(auto box:{QRectF(),QRectF(-1,0,20,20),QRectF(0,0,421,1),QRectF(0,0,1,231)}){
         panel.setBoundary(box,230);
         if(!panel.command().isEmpty())return 713;

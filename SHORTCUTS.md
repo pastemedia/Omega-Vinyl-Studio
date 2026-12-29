@@ -1,4 +1,5 @@
 # Keyboard shortcuts
+Ctrl+Alt+H opens the Plotter Control Panel for jogging, boundary tracing and roll tracking. Ctrl+Alt+T opens the Communication terminal for supported position queries.
 Ctrl+Alt+R opens Print & Cut Registration Studio from the Cutting menu.
 F11 toggles full screen in the Plotter Control Panel, cutting setup and serial transfer windows.
 

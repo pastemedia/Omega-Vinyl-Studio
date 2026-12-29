@@ -1,11 +1,12 @@
 #pragma once
 #include <QtCore>
 namespace cutter {
-enum class Inquiry { Identity, Status, Buffer };
+enum class Inquiry { Identity, Status, Buffer, Position };
 inline QByteArray queryBytes(Inquiry kind){
     switch(kind){
     case Inquiry::Identity:return "OI;";
     case Inquiry::Status:return "OS;";
+    case Inquiry::Position:return "OA;";
     case Inquiry::Buffer:return QByteArray("\x1b.B",3);
     }
     return {};
@@ -17,6 +18,8 @@ struct Reply {
     QString error;
     bool complete=false;
     int number=-1;
+    QPoint position;
+    bool toolDown=false;
     void append(QByteArray bytes,Inquiry kind){
         if(!error.isEmpty())return;
         for(char c:bytes){
@@ -28,7 +31,16 @@ struct Reply {
                 if(text==queryBytes(kind)||text=="OI"||text=="OS"){
                     error="Query echoed. Check local echo and TX/RX wiring.";return;
                 }
-                if(kind!=Inquiry::Identity){
+                if(kind==Inquiry::Position){
+                    const auto parts=text.split(',');
+                    bool validX=false,validY=false;
+                    const int x=parts.value(0).toInt(&validX),y=parts.value(1).toInt(&validY);
+                    const auto pen=parts.value(2).trimmed();
+                    if(parts.size()!=3||!validX||!validY||(pen!="0"&&pen!="1")){
+                        error="Expected OA coordinates and tool state. Verify HP-GL support and output format.";return;
+                    }
+                    position={x,y};toolDown=pen=="1";
+                }else if(kind!=Inquiry::Identity){
                     bool ok=false;number=text.toInt(&ok);
                     if(!ok||number<0||(kind==Inquiry::Status&&number>255)){
                         error="Unexpected number. Check command support and serial settings.";return;
