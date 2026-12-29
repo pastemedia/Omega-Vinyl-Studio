@@ -1,4 +1,18 @@
 {
+    {
+        cutter::Profile p;
+        for(int u:{10,40,100})for(int swapped:{0,1}){
+          p.driver.resolution=u;p.driver.reverseY=true;p.driver.swapAxes=swapped;
+          double seconds=0;
+          for(int n=1;n<=8;n++){
+            const auto data="IN;PA;"+QByteArray("PU400,400;PD2800,400;PD2800,1600;PD400,1600;PD400,400;PU;").repeated(n);
+            spool::Job job{"Material check",p.driver.encode(data,100,60),p,100,60,n};
+            auto path=job.inspect();auto bounds=path.boundingRect();cutter::RunInfo motion(path,100,60);
+            if(60-bounds.top()!=40||motion.cut!=180*n||motion.lifts!=n||motion.seconds()<=seconds)return 958;
+            seconds=motion.seconds();
+          }
+        }
+    }
     cutter::Profile p;p.port="COM64";
     spool::Job sample64{"Shop lettering", "IN;PA;PU400,400;PD2800,400;PD2800,1600;PD400,1600;PD400,400;PU;",p,100,60,1};
     consoleui::RunSetup setup(sample64,1,nullptr);
@@ -46,6 +60,8 @@
     cutter::RunInfo info(design,400,230);
     info.feed=design.currentPosition().y()-12;
     cutter::TransferPanel panel(nullptr,"COM6","HP-GL",16000,"#24    /    Window graphics\nStudio cutter    /    9600 baud",&info);
+    if(cutter::transferEta(100,0,300,false)!="Sampling"||cutter::transferEta(100,100,600,false)!="Complete"||
+       cutter::transferEta(100,10,400,true)!="Paused"||!cutter::transferEta(100,50,10000,false).startsWith("00:00:10"))return 957;
     panel.report(9600,10000,false);
     if(!panel.remaining.text().contains("00:00:07")||panel.bar.value()!=9600)return 736;
     panel.report(9600,10000,true);

@@ -71,16 +71,39 @@
                     auto *place=dialog->findChild<QCheckBox*>("placeAtTarget");
                     auto *margin=dialog->findChild<QDoubleSpinBox*>("clearance");
                     if(!view||!place||!margin){button=false;dialog->reject();return;}
+                    auto *reach=dialog->findChild<QLabel*>("dashReach");
+                    auto *duration=dialog->findChild<QLabel*>("dashTime");
+                    auto *rate=dialog->findChild<QSpinBox*>("estimateRate");
+                    if(!reach||!duration||!rate||reach->text().contains("—")){dialog->reject();return;}
+                    QString area=reach->text(),time=duration->text();
+                    rate->setValue(25);
+                    if(area!=reach->text()||time==duration->text())button=false;
+                    rate->setValue(100);
+                    auto press=[&](QString text){
+                        for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()==text){b->click();return true;}
+                        return false;
+                    };
+                    auto *position=dialog->findChild<QPushButton*>("positionTool");
+                    auto &driver=window.profiles.list[window.profiles.active].driver;
+                    const double limit=driver.maxWidth;
+                    driver.maxWidth=100;view->stage({101,10});
+                    if(!position||position->isEnabled())button=false;
+                    driver.maxWidth=limit;view->stage({});
+                    if(!position||!position->isEnabled())button=false;
+                    if(!press("+X")||!press("+Y")||view->target!=QPointF(10,10))button=false;
+                    if(!press("Origin")||!press("−X")||!view->target.isNull())button=false;
                     QMouseEvent click(QEvent::MouseButtonPress,view->mapFromScene(QPointF(32,195)),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
                     QApplication::sendEvent(view->viewport(),&click);
                     if(QLineF(view->target,QPointF(32,35)).length()>1)button=false;
                     view->stage({32,35});place->setChecked(true);margin->setValue(10);
                     app.processEvents();
                     if(app.arguments().contains("--capture"))dialog->grab().save("console50.png");
+                    if(app.arguments().contains("--capture"))dialog->grab().save("dashboard79.png");
                     auto *fine=dialog->findChild<QCheckBox*>("fineDetail");
                     if(!fine){button=false;dialog->reject();return;}
                     fine->setChecked(true);
                     margin->setValue(45);
+                    if(!reach->text().contains("—")||!duration->text().contains("—"))button=false;
                     for(auto *b:dialog->findChildren<QPushButton*>())
                         if(b->text()=="Simulate and review..."&&b->isEnabled())button=false;
                     margin->setValue(10);

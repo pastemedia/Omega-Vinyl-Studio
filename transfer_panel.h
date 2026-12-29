@@ -28,6 +28,14 @@ struct RunInfo {
     double seconds()const{return cut/rate+(travel+feed)/300.+.15*lifts;}
 };
 
+inline QString transferEta(qint64 total,qint64 sent,qint64 ms,bool paused){
+    if(sent>=total)return "Complete";
+    if(paused)return "Paused";
+    if(ms<250||sent<=0)return "Sampling";
+    double seconds=(total-sent)*double(ms)/(1000.*sent);
+    if(seconds>=86400)return "Over 24 hours";
+    return durationText(seconds)+"   /   "+QTime::currentTime().addSecs(qCeil(seconds)).toString("HH:mm:ss");
+}
 struct RunMap:QWidget {
     const RunInfo &run;
     explicit RunMap(const RunInfo &info):run(info){setMinimumSize(290,165);}
@@ -114,7 +122,7 @@ struct TransferPanel:QDialog {
         bool known=activeMs>=250&&written>0;
         double bps=written*1000./qMax<qint64>(1,activeMs);
         rate.setText("MEAN RATE\n"+(known?QString::number(bps,'f',0)+" B/s":QString("Sampling")));
-        remaining.setText("TRANSFER ETA\n"+(held?QString("Paused"):written==total?durationText(0):known?durationText((total-written)/bps):QString("Sampling")));
+        remaining.setText("TRANSFER ETA\n"+transferEta(total,written,activeMs,held));
     }
 };
 }

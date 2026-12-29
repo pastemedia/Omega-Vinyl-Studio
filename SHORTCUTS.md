@@ -1,4 +1,5 @@
 # Keyboard shortcuts
+Ctrl+Alt+C opens the Cut & Plot Production Dashboard. F11 toggles the dashboard full screen.
 Ctrl+Alt+U opens Guided cutter setup for serial and USB serial machines.
 Ctrl+Alt+F opens Machine Calibration Studio for blade and material trials.
 Ctrl+Alt+H opens the Plotter Control Panel for jogging, boundary tracing and roll tracking. Ctrl+Alt+T opens the Communication terminal for supported position queries.

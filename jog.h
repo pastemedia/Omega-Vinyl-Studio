@@ -270,7 +270,8 @@ struct JogPanel:QDialog {
         if(!error.isEmpty()){resetLink(error);return;}
         recovery=false;inspected.setChecked(false);
         record("Opened "+profile.port+"   /   Verify machine zero");
-        tx=rx=0;marked=false;park=zero=jog.target={};ready.setChecked(false);action.setCurrentIndex(Travel);
+        tx=rx=0;marked=false;park=zero=jog.target={};ready.setChecked(false);
+        if(action.currentIndex()!=Tracking)action.setCurrentIndex(Travel);
         status.setText("Port open. Verify the holder is at X0 Y0. No position feedback.");
         refresh();
     }

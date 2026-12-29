@@ -1,4 +1,5 @@
 #include "plot_output.h"
+#include "transfer_panel.h"
 #include <functional>
 #include <QtNetwork/QTcpSocket>
 #include <QtNetwork/QNetworkProxy>
@@ -108,7 +109,14 @@ Result run(QWidget *owner,Destination to,QByteArray data,int seconds,std::functi
     QLabel message(to.label()+"\nUse the machine stop for buffered motion.");
     message.setTextFormat(Qt::PlainText);layout->addWidget(&message);
     QProgressBar bar;bar.setRange(0,data.size());layout->addWidget(&bar);
+    QLabel eta;
+    if(!data.isEmpty()){
+        layout->addWidget(&eta);eta.setText("Host transfer ETA    /    Sampling");
+        eta.setStyleSheet("background:#e6eef5;color:#183850;padding:8px;font-weight:bold;");
+    }
+    QElapsedTimer elapsed;elapsed.start();
     QPushButton stop("Stop sending   F12");
+    stop.setStyleSheet("background:#ae2938;color:white;padding:10px;font-weight:bold;");
     stop.setAutoDefault(false);stop.setShortcut(QKeySequence(Qt::Key_F12));layout->addWidget(&stop);
     if(monitor)layout->addWidget(monitor(&progress));
     QFutureWatcher<QString> task;
@@ -116,10 +124,15 @@ Result run(QWidget *owner,Destination to,QByteArray data,int seconds,std::functi
     progress.requestStop=[&]{
         state.stop=true;
         message.setText("Stop requested. Waiting for the current system call.\nInspect the cutter and any queued commands.");
-        stop.setEnabled(false);
+        stop.setEnabled(false);eta.clear();
     };
     QObject::connect(&stop,&QPushButton::clicked,&loop,progress.requestStop);
-    QObject::connect(&tick,&QTimer::timeout,&loop,[&]{if(!data.isEmpty())bar.setValue(state.bytes);});
+    QObject::connect(&tick,&QTimer::timeout,&loop,[&]{
+        if(data.isEmpty()||state.stop)return;
+        auto sent=state.bytes.load();
+        bar.setValue(sent);
+        eta.setText("Host transfer ETA    /    "+cutter::transferEta(data.size(),sent,elapsed.elapsed(),false));
+    });
     QObject::connect(&task,&QFutureWatcher<QString>::finished,&loop,&QEventLoop::quit);
     progress.show();tick.start(100);
     task.setFuture(QtConcurrent::run([&]{return transfer(to,data,seconds,state);}));
