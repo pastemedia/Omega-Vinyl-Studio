@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.9
+# Omega Vinyl Studio 10.0
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,30 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Precision motion controls in 10.0
+
+Open **Cutting → Plotter Control Panel** with **Ctrl+Alt+H** for serial HP-GL. Choose **Jog / feed**. Remove the tool, check the origin and verify travel clearance. The map and controls are available offline. Opening the port clears preview targets. Every movement requires separate confirmation.
+
+![Offline preview of relative jogging with simulated reference positions](docs/motion100.png)
+
+### Choose a coordinate reference
+
+- **Sheet X/Y** uses the cutter origin, with +X right and +Y feed.
+- **Work X/Y** uses the local point saved with **Set work zero** at the verified position. It leaves the device origin unchanged.
+- **Move by** uses signed distances from the last verified position. For example, at X 80 and Y 60, entering X −5 and Y 10 stages sheet X 75 and Y 70. The arrow keys with Alt accumulate steps at the staged target. Roll +Y and Roll −Y replace that target with a feed or rewind from the verified point.
+
+Changing the reference keeps the same destination. Review the move distance, remaining positive X and Y travel from the target, and the mapped absolute tool-up command. Remaining travel uses sheet and driver limits. Verify actual clamp and roller clearance separately. After each move, check physical position and idle state before acknowledging. The panel counts verified commands and sums their planned travel, including return legs, for the current connection. TX and RX measure serial bytes. Neither counter measures actual carriage travel.
+
+### Set a machine preset
+
+![Motion preset showing the device step and rounded feed length](docs/preset100.png)
+
+**Motion preset** accepts a positive jog increment in device steps, up to 500 mm, and a feed distance up to 5,000 mm. At 40 units/mm, seven steps move 0.175 mm. Check the rounded distance before applying. Choose **Save for this machine** to replace the local preset. **Load saved values** recalls it for review when the machine identity, serial binding, axes, resolution and profile speed and force match. Apply clears the target. To transmit supported speed or force settings, separately select **Speed / force** and review the command. Presets cannot enable unsupported commands.
+
+### Stop and recover
+
+**Use the physical cutter stop for motion.** F12 in the serial transfer window stops further host output. Buffered commands may still run. In the motion panel, **Lock panel** or **F12** closes the link, clears staged positions and requires inspection before reconnection. Confirm the machine is stopped, buffers are clear, the tool is up and X0 Y0 has been restored. Reconnect manually. There is no automatic retry.
 
 ## Plotter maintenance and accuracy in 9.9
 
@@ -903,7 +927,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 10.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

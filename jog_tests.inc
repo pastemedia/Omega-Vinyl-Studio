@@ -95,3 +95,65 @@
     if(!panel.command().isEmpty())return 826;
     panel.reject();
 }
+{
+    QTemporaryDir prefs;
+    if(!prefs.isValid())return 1420;
+    auto p=window.profiles.current();p.name="Studio 01";p.port="COM32";p.speed=15;p.force=32;
+    p.driver.swapAxes=true;p.driver.reverseX=true;
+    cutter::JogPanel panel(p,420,230,&window);
+    panel.presetFile=prefs.filePath("motion.ini");
+    panel.show();app.processEvents();
+    panel.jog.confirmed={4000,3200};panel.zero={2000,1200};
+    panel.propose({4800,3600});panel.basis.setCurrentIndex(1);
+    if(panel.x.value()!=70||panel.y.value()!=60||panel.command()!="PU;PA;PU3600,-4800;PU;")return 1421;
+    panel.x.setValue(-10);panel.y.setValue(-5);
+    if(panel.jog.target!=QPoint(1600,1000))return 1422;
+    panel.basis.setCurrentIndex(2);
+    if(panel.x.value()!=-60||panel.y.value()!=-55||panel.x.minimum()!=-100)return 1423;
+    panel.x.setValue(3);panel.y.setValue(-4);
+    if(!panel.code.text().contains("+X 317.000   +Y 154.000")||!panel.code.text().contains("5.000 mm"))return 1433;
+    if(panel.motionMm()!=5||panel.command()!="PU;PA;PU3040,-4120;PU;")return 1424;
+    panel.jog.waiting=true;panel.refresh();panel.ack.click();
+    if(panel.verified!=1||panel.verifiedMm!=5||panel.x.value()!=0||panel.y.value()!=0)return 1425;
+    auto configure=[&](bool load){
+        bool applied=false;
+        QTimer::singleShot(75,&panel,[&]{
+            auto *d=qobject_cast<QDialog*>(app.activeModalWidget());
+            if(!d)return;
+            auto *inc=d->findChild<QSpinBox*>("jogSteps");
+            auto *roll=d->findChild<QDoubleSpinBox*>("rollDistance");
+            auto *save=d->findChild<QCheckBox*>();
+            if(!inc||!roll||!save){d->reject();return;}
+            if(load){
+                for(auto *b:d->findChildren<QPushButton*>())if(b->text()=="Load saved values")b->click();
+            }else{
+                inc->setValue(7);roll->setValue(50.01);save->setChecked(true);
+                if(app.arguments().contains("--capture"))d->grab().save("preset100.png");
+            }
+            applied=inc->value()==7;d->accept();
+        });
+        panel.setup.click();
+        return applied;
+    };
+    if(!configure(false)||panel.step.currentData().toInt()!=7||panel.feed.value()!=50||!panel.command().isEmpty())return 1426;
+    panel.step.setCurrentIndex(2);panel.feed.setValue(10);
+    if(!configure(true)||panel.feed.value()!=50||panel.step.currentData().toInt()!=7)return 1427;
+    auto key=panel.presetKey();panel.profile.port="COM31";
+    if(key==panel.presetKey())return 1428;
+    panel.profile.port=p.port;
+    panel.rewind.click();
+    if(panel.jog.target!=QPoint(4120,1040)||panel.send.isEnabled())return 1429;
+    panel.setBoundary(QRectF(25,35,320,145),230);
+    panel.propose(panel.jog.limit);
+    if(!panel.code.text().contains("+X 0.000   +Y 0.000"))return 1434;
+    panel.propose({9600,4800});app.processEvents();
+    if(app.arguments().contains("--capture"))panel.grab().save("motion100.png");
+    panel.action.setCurrentIndex(cutter::JogPanel::Tracking);
+    if(panel.motionMm()!=100)return 1430;
+    panel.jog.waiting=true;panel.refresh();panel.lockPanel.click();
+    if(!panel.recovery||panel.link.isEnabled()||panel.jog.waiting||panel.basis.currentIndex()||
+       !panel.zero.isNull()||!panel.jog.confirmed.isNull()||panel.send.isEnabled())return 1431;
+    panel.inspected.setChecked(true);
+    if(!panel.link.isEnabled()||panel.device.isOpen()||panel.send.isEnabled())return 1432;
+    panel.reject();
+}

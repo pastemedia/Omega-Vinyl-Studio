@@ -250,6 +250,7 @@ struct JogPanel:QDialog {
     QLabel phase,delta;
     QPoint park;
     bool marked=false;
+    #include "jog_setup.inc"
     bool canStage() const{
         return !busy&&!jog.waiting&&!profile.dmpl&&action.currentIndex()==Travel;
     }
@@ -279,6 +280,9 @@ struct JogPanel:QDialog {
     }
     void operatorState(){
         bool active=canStage();
+        setup.setEnabled(active);
+        lockPanel.setEnabled(!busy||querying);
+        session.setText(QString("Commands verified   %1   /   %2 mm travel").arg(verified).arg(verifiedMm,0,'f',3));
         lift.setEnabled(!busy&&!jog.waiting&&!profile.dmpl);
         for(auto *button:{&advance,&rewind,&mark})button->setEnabled(active);
         recall.setEnabled(active&&marked);
@@ -293,18 +297,17 @@ struct JogPanel:QDialog {
             rewind.setToolTip(rewind.isEnabled()?"Stage rewind from the verified reference":"Outside sheet limits. Reduce rewind.");
         }
         delta.setText((action.currentIndex()==Travel||checking())?"Move by    "+xy(difference):action.currentText());
-        QString state=querying?"READING OA":busy?"SENDING":jog.waiting?"VERIFY AT CUTTER":!device.isOpen()?"OFFLINE PREVIEW":
+        QString state=recovery?"LOCKED":querying?"READING OA":busy?"SENDING":jog.waiting?"VERIFY AT CUTTER":!device.isOpen()?"OFFLINE PREVIEW":
             ready.isChecked()?"CONFIRM TO SEND":command().isEmpty()?"PORT OPEN":"STAGED";
         phase.setText(state);
-        QString bg=busy||jog.waiting?"#9a460e":device.isOpen()?"#087870":"#415d74";
+        QString bg=recovery?"#99283a":busy||jog.waiting?"#9a460e":device.isOpen()?"#087870":"#415d74";
         phase.setStyleSheet("background:"+bg+";color:white;font-weight:bold;padding:8px;");
     }
     void refresh(){
-        QSignalBlocker bx(x),by(y);
         if(map.target!=jog.target){
             QSignalBlocker lock(ready);ready.setChecked(false);
         }
-        x.setValue(jog.target.x()/double(profile.driver.resolution));y.setValue(jog.target.y()/double(profile.driver.resolution));
+        editTarget();
         position.setText("Operator reference     "+xy(jog.confirmed));
         auto bytes=command();
         code.setText(jog.waiting?"Check the physical position before continuing":bytes.isEmpty()?"Select a target within the sheet":QString::fromLatin1(bytes));
@@ -337,7 +340,7 @@ struct JogPanel:QDialog {
         speed.setEnabled(idle&&profile.speed&&action.currentIndex()==Settings);
         force.setEnabled(idle&&profile.force&&action.currentIndex()==Settings);
         map.current=jog.confirmed;map.target=jog.target;map.zero=zero;map.update();
-        relative.setText("Target from work zero    "+xy(jog.target-zero));
+        relative.setText("Sheet target    "+xy(jog.target)+"     /     Work    "+xy(jog.target-zero));
         counters();operatorState();
         send.setText(tracking?"Test feed and return...":map.tracing?"Trace boundary...":travel?"Send one move...":"Send command...");
         ready.setText(action.currentIndex()==Tap?"Scrap loaded, tool clear, holder idle, hands away":"Tool removed, machine idle, origin and travel clear");
@@ -356,6 +359,13 @@ struct JogPanel:QDialog {
             ack.setText("I verified clearance, position and idle state");
             code.setText(stops.isEmpty()?"No valid cut boundary.":leg==stops.size()?"All stops verified. No cut sent.":
                 QString("Stop %1    /    %2\n%3").arg(leg+1).arg(stopNames[leg],xy(stops[leg])));
+        }
+        if(travel&&!bytes.isEmpty()){
+            auto room=jog.limit-jog.target;
+            double u=profile.driver.resolution;
+            code.setText(QString("Move   %1 mm    /    Remaining   +X %2   +Y %3 mm\n%4")
+                .arg(motionMm(),0,'f',3).arg(room.x()/u,0,'f',3).arg(room.y()/u,0,'f',3)
+                .arg(QString::fromLatin1(bytes)));
         }
         code.setToolTip(QString::fromLatin1(bytes));
         checkedMode.setEnabled(device.isOpen()&&!busy&&!jog.waiting&&!profile.dmpl);
@@ -395,7 +405,7 @@ struct JogPanel:QDialog {
         if(!error.isEmpty()){resetLink(error);return;}
         recovery=false;inspected.setChecked(false);
         record("Opened "+profile.port+"   /   Verify machine zero");
-        tx=rx=0;matches=0;peakMs=0;marked=false;park=zero=jog.target={};ready.setChecked(false);
+        verified=0;verifiedMm=0;tx=rx=0;matches=0;peakMs=0;marked=false;park=zero=jog.target={};ready.setChecked(false);
         if(checking())beginChecks();else if(action.currentIndex()!=Tracking)action.setCurrentIndex(Travel);
         status.setText("Verify X0 Y0. Position checks are off until you enable OA.");
         refresh();
@@ -428,7 +438,10 @@ struct JogPanel:QDialog {
         record("Request   "+QString::fromLatin1(bytes));busy=true;refresh();
         auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block,profile.delayMs);
         busy=false;
-        if(!device.isOpen())return;
+        if(!device.isOpen()){
+            if(!recovery)resetLink("Link closed during transfer. Stop and inspect the machine.",true);
+            return;
+        }
         if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry. Stop and inspect the cutter.",true);return;}
         record("Sent   "+QString::number(bytes.size())+" B   /   Awaiting operator");
         matched=false;
@@ -441,7 +454,7 @@ struct JogPanel:QDialog {
     }
     ~JogPanel() override{device.disconnect(this);if(device.isOpen())device.close();}
     JogPanel(Profile p,double width,double length,QWidget *parent,QPointF suggested={}):QDialog(parent),profile(p),jog(width,length,p.driver){
-        setWindowTitle("Plotter Control Panel   /   HP-GL");resize(1110,720);
+        setWindowTitle("Plotter Control Panel   /   Precision motion");resize(1190,745);
         auto *columns=new QHBoxLayout(this);
         auto *left=new QVBoxLayout;
         columns->addLayout(left,1);
@@ -449,14 +462,21 @@ struct JogPanel:QDialog {
         auto *title=new QLabel("TRAVEL MAP    /    +Y feed, +X right");
         title->setStyleSheet("background:#18364d;color:white;font-weight:bold;padding:10px");
         auto *head=new QHBoxLayout;left->addLayout(head);
-        head->addWidget(title,1);head->addWidget(&expand);fullScreenButton(this,&expand);
+        head->addWidget(title,1);head->addWidget(&setup);head->addWidget(&expand);
+        setup.setAutoDefault(false);
+        connect(&setup,&QPushButton::clicked,this,[this]{motionSetup();});
+        fullScreenButton(this,&expand);
         map.limit=jog.limit;map.setMinimumSize(340,200);map.setCursor(Qt::CrossCursor);
         map.stage=[this](QPoint pt){if(!busy&&action.currentIndex()==Travel&&jog.stage(pt))refresh();};
         left->addWidget(&map,1);
         bounds.setWordWrap(true);bounds.setTextFormat(Qt::PlainText);
         bounds.setStyleSheet("background:#d8efed;color:#105753;padding:7px;font-weight:bold;");
         bounds.setText("No cut boundary supplied.");left->addWidget(&bounds);
-        left->addWidget(new QLabel("●  Reference     □  Work zero     ⊕  Target"));
+        auto *legend=new QHBoxLayout;left->addLayout(legend);
+        legend->addWidget(new QLabel("● Reference   □ Work zero   ⊕ Target"));legend->addStretch();
+        session.setToolTip("Operator-verified commands and planned path lengths since opening the port. No encoder feedback.");
+        legend->addWidget(&session);
+        relative.setWordWrap(true);
         left->addWidget(&relative);
         auto *rollBar=new QHBoxLayout;left->addLayout(rollBar);
         feed.setDecimals(3);feed.setRange(1./p.driver.resolution,5000);feed.setSingleStep(1./p.driver.resolution);feed.setValue(100);feed.setSuffix(" mm");
@@ -595,6 +615,11 @@ struct JogPanel:QDialog {
             y.setSingleStep(x.singleStep());
             ready.setChecked(false);refresh();
         });
+        basis.addItems({"Sheet X/Y","Work X/Y","Move by"});
+        basis.setToolTip("Enter sheet coordinates, offsets from work zero, or a displacement from the operator reference.");
+        connect(&basis,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{
+            ready.setChecked(false);refresh();
+        });
         x.setDecimals(3);y.setDecimals(3);
         x.setKeyboardTracking(false);y.setKeyboardTracking(false);
         x.setMaximum(jog.limit.x()/double(profile.driver.resolution));y.setMaximum(jog.limit.y()/double(profile.driver.resolution));
@@ -602,23 +627,29 @@ struct JogPanel:QDialog {
         for(auto *box:{&x,&y}){
             box->setSuffix(" mm");
             connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
-                jog.stage({qRound(x.value()*profile.driver.resolution),qRound(y.value()*profile.driver.resolution)});refresh();
+                propose(basePoint()+QPoint(qRound(x.value()*profile.driver.resolution),qRound(y.value()*profile.driver.resolution)));
             });
         }
-        grid->addWidget(new QLabel("Target"),4,0);grid->addWidget(&x,4,1);grid->addWidget(&y,4,2);
+        grid->addWidget(&basis,4,0);grid->addWidget(&x,4,1);grid->addWidget(&y,4,2);
         button("Set work zero",5,0,[this]{zero=jog.confirmed;propose(zero);});
         button("Go to zero",5,1,[this]{propose(zero);});
         button("Reset zero",5,2,[this]{zero={};propose(jog.confirmed);});
         code.setWordWrap(true);
         send.setStyleSheet("QPushButton{background:#087870;color:white;font-weight:bold;padding:9px}QPushButton:disabled{background:#637d8e}");
         code.setStyleSheet("background:#e3f3f1;color:#085c58;padding:9px;font-weight:bold");body->addWidget(&code);
-        note("Sheet limits   "+xy(jog.limit)+"\nVerify feed direction and physical limits. Start at the lower-left origin. Disconnecting cannot stop buffered motion.",
+        note("Sheet limits   "+xy(jog.limit)+"\nVerify feed direction and physical limits. Start at the lower-left origin. Use the physical stop to halt motion. F12 stops sending during transfer or locks this panel when idle.",
              "background:#fff0da;color:#783b12;padding:9px");
         body->addWidget(&ready);body->addWidget(&ack);
         auto *bar=new QHBoxLayout;body->addLayout(bar);
         auto *close=new QPushButton("Close");
         for(auto *b:{&link,&send,&ack,close})b->setAutoDefault(false);
-        bar->addWidget(&send,1);bar->addWidget(close);
+        lockPanel.setAutoDefault(false);
+        lockPanel.setStyleSheet("background:#972b38;color:white;padding:9px;font-weight:bold");
+        lockPanel.setToolTip("Close the serial link and require inspection. Use the cutter stop for buffered motion.");
+        auto *lockKey=new QShortcut(QKeySequence(Qt::Key_F12),this);lockKey->setAutoRepeat(false);
+        connect(lockKey,&QShortcut::activated,&lockPanel,&QPushButton::click);
+        connect(&lockPanel,&QPushButton::clicked,this,[this]{lockMotion();});
+        bar->addWidget(&send,1);bar->addWidget(&lockPanel);bar->addWidget(close);
         connect(close,&QPushButton::clicked,this,&QDialog::reject);
         connect(&link,&QPushButton::clicked,this,[this]{toggle();});
         connect(&ready,&QCheckBox::toggled,this,[this]{refresh();});
@@ -626,7 +657,10 @@ struct JogPanel:QDialog {
         connect(&ack,&QPushButton::clicked,this,[this]{
             if(!permitted()){expirePosition();return;}
             if(!jog.waiting||busy)return;
-            record("Operator verified   "+xy(jog.target));jog.acknowledge();
+            double mm=motionMm();
+            verifiedMm+=mm;++verified;
+            record("Operator verified   "+xy(jog.target)+QString("   /   %1 mm travel").arg(mm,0,'f',3));
+            jog.acknowledge();
             if(checking()){
                 ++leg;
                 if(leg<stops.size())jog.stage(stops[leg]);
