@@ -41,6 +41,7 @@ static QString script(const QString &name){
 #include "project_library.h"
 #include "sign_dialog.h"
 #include "vinyl_dialog.h"
+#include "production_roll.h"
 struct Shape:QGraphicsPathItem {
     using QGraphicsPathItem::QGraphicsPathItem;
     lettering::Object type;
@@ -582,6 +583,7 @@ struct Studio:QMainWindow {
     #include "plotter.inc"
     #include "console.inc"
     #include "roll_production.inc"
+    #include "production_workspace.inc"
     #include "cutting_centre.inc"
     #include "vinyl_tools.inc"
     void editProfiles(){
@@ -1079,7 +1081,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 5.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 6.0.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1201,7 +1203,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   5.9");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   6.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1815,6 +1817,7 @@ int main(int argc,char **argv){
         #include "project_tests.inc"
         #include "centre_tests.inc"
         #include "roll_tests.inc"
+        #include "production_workspace_tests.inc"
         #include "protocol_tests.inc"
         #include "driver_manager_tests.inc"
         #include "weeding_tests.inc"

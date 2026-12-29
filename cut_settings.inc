@@ -140,6 +140,7 @@ void manualPlotter(){
 }
 void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
+    menu->addAction("Production workspace...",this,[this]{productionWorkspace();},QKeySequence("Ctrl+Alt+W"));
     menu->addAction("Cutting Console...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
     menu->addAction("Weeding Studio...",this,[this]{weedingStudio();});
     menu->addAction("Roll production...",this,[this]{rollProduction(jobProfile(),{});});

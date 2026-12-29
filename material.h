@@ -111,7 +111,7 @@ inline Plan tiles(const Art &art,const Settings &s){
             auto path=clip(part.path,tile);
             if(path.isEmpty())continue;
             path.translate(QPointF(s.margin,s.margin)-tile.topLeft());
-            sheet.art.append(Part{path,part.colour});
+            sheet.art.append(Part{path,part.colour,part.stroke});
         }
         if(sheet.art.isEmpty())continue;
         sheet.boxes<<QRectF(QPointF(s.margin,s.margin),tile.size());

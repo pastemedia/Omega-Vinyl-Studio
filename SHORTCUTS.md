@@ -9,6 +9,7 @@ Factory bindings are shown below. Change them under View → Customise shortcuts
 | Ctrl+Alt+1 | Design workspace |
 | Ctrl+Alt+2 | Trace workspace |
 | Ctrl+Alt+3 | Cut workspace |
+| Ctrl+Alt+W | Production workspace |
 | Ctrl+Shift+F | Draw a freehand path |
 | Ctrl+Shift+J | Join nearest endpoints |
 | Ctrl+Alt+J | Open Cutting Manager |
