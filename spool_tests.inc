@@ -22,12 +22,19 @@
         auto second=job;second.title="Door numbers";
         auto two=db.add(second);db.start(two,other);db.finish(two,Failed,"Serial error. Inspect the cut before retrying.");
         second.title="Frosted panels";pending=db.add(second);db.start(pending,job.profile);
+        auto live=Board::snapshot(file,routes);
+        if(live.sending.isEmpty()||live.inspect||db.one("SELECT state FROM transfers WHERE id=?",{pending}).value(0).toInt()!=Sending)return 1021;
+        auto alternate=routes;alternate.active=1;
+        auto failed=Board::snapshot(file,alternate);
+        if(!failed.sending.isEmpty()||failed.inspect!=1)return 1022;
     }
     {
         Queue db(file);
         if(db.one("SELECT state FROM transfers WHERE id=?",{pending}).value(0).toInt()!=Interrupted)return 231;
         int key=db.add(job);
         auto next=job;next.title="Shop sign";db.add(next);
+        auto view=Board::snapshot(file,routes);
+        if(view.ready!=2||view.inspect!=1||!view.next.contains(job.title)||!view.sending.isEmpty())return 1023;
         Manager manager(db,routes,nullptr);
         manager.show();app.processEvents();
         if(!manager.send.isEnabled()||manager.route.count()!=2||manager.selected!=key)return 232;

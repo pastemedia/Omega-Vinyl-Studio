@@ -324,6 +324,60 @@ int main(int argc,char **argv){
         if(panel.marked||panel.recall.isEnabled()||!panel.zero.isNull())return 37;
         if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
     }
+    {
+        cutter::JogPanel panel(profile,420,230,nullptr);
+        auto spin=[](int ms=55){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+        auto respond=[&](QByteArray data){
+            if(write(master,data.constData(),data.size())!=data.size())return false;
+            spin();return true;
+        };
+        auto connectChecked=[&]{
+            if(!cutter::openPort(panel.device,name,profile,true).isEmpty())return false;
+            panel.refresh();panel.checkedMode.click();
+            if(!panel.readHead.isEnabled()||panel.ready.isEnabled()||read(master,&probe,1)>0)return false;
+            panel.readHead.click();spin();
+            return receive(3)=="OA;"&&panel.querying&&!panel.send.isEnabled();
+        };
+        panel.show();spin();
+        if(!connectChecked()||!respond("0,0,")||!panel.querying||!respond("0\r")||!panel.matched)return 131;
+        auto move=[&]{
+            panel.ready.setChecked(true);
+            QTimer::singleShot(25,&panel,[]{
+                auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if(prompt)prompt->button(QMessageBox::Yes)->click();
+            });
+            panel.send.click();
+        };
+        panel.x.setValue(12);panel.y.setValue(25);
+        panel.ready.setChecked(true);
+        if(!panel.send.isEnabled())return 141;
+        panel.expiry.start(1);spin();
+        if(panel.matched||panel.ready.isChecked()||panel.send.isEnabled()||read(master,&probe,1)>0)return 142;
+        panel.readHead.click();spin();
+        if(receive(3)!="OA;"||!respond("0,0,0\r"))return 143;
+        move();
+        QByteArray travel="PU;PA;PU-2500,1200;PU;";
+        if(receive(travel.size())!=travel||panel.ack.isEnabled()||!panel.jog.waiting||panel.checkedMode.isEnabled())return 132;
+        panel.readHead.click();spin();
+        if(receive(3)!="OA;"||!respond("-2500,1200,0\r\n")||!panel.ack.isEnabled()||!panel.jog.confirmed.isNull())return 133;
+        panel.expiry.start(1);spin();
+        if(!panel.jog.waiting||panel.ack.isEnabled()||!panel.jog.confirmed.isNull())return 144;
+        panel.readHead.click();spin();
+        if(receive(3)!="OA;"||!respond("-2500,1200,0\r"))return 145;
+        panel.ack.click();panel.feed.setValue(20);panel.advance.click();
+        if(panel.jog.confirmed!=QPoint(1200,2500)||panel.jog.target!=QPoint(1200,4500))return 134;
+        if(app.arguments().contains("--capture"))panel.grab().save("/tmp/verified90.png");
+        move();
+        if(receive(travel.size())!="PU;PA;PU-4500,1200;PU;"||!panel.jog.waiting)return 135;
+        panel.readHead.click();spin();
+        if(receive(3)!="OA;"||!respond("-4499,1200,0\r")||panel.device.isOpen()||
+            !panel.recovery||panel.ack.isEnabled()||panel.checkedMode.isChecked())return 136;
+        if(!connectChecked()||!respond("0,0,1\r")||panel.device.isOpen()||!panel.status.text().contains("Tool down"))return 137;
+        if(!connectChecked()||!respond("bad\r")||panel.device.isOpen()||panel.querying)return 138;
+        if(!connectChecked())return 139;
+        panel.deadline.start(1);spin();
+        if(panel.device.isOpen()||!panel.recovery||!panel.status.text().contains("timed out"))return 140;
+    }
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
     {
         // A tool-up check must not inherit the job's blade or setup commands.

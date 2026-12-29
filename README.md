@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 8.9
+# Omega Vinyl Studio 9.0
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,25 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter Control Centre in 9.0
+
+![Plotter Control Centre](docs/centre90.png)
+
+Open **Cutting → Plotter Control Centre** (Ctrl+Alt+C). The **Machine** tab stages targets on the roll map and previews test cuts. **Setup** holds the connection, cutter and material controls. **Status & queue** summarises the active cutter’s waiting, scheduled and inspection counts. While this tab is active it reads the local queue every two seconds without opening a serial port. Port listing and profile settings alone cannot establish command support. Verify the cutter manual, command language, step size, axes and physical limits.
+
+**Manage jobs** opens the active cutter’s queue. **Inspect transfers** filters it to jobs needing attention. Check the cutter, stock and origin before deciding whether to re-cut. Recovery creates a separate job from the beginning. Transfer progress reports bytes sent by the computer. F12 stops further sending during a transfer. Use the physical stop for motion already buffered by the cutter.
+
+### Optional position checks
+
+![Simulated HP-GL position check](docs/verified90.png)
+
+1. Remove the tool. With an idle serial HP-GL cutter, verify bottom-left zero and clear the travel area. Use **Jog and verify** or **Feed and return**, then open the saved port. Opening a port may toggle control lines.
+2. Only enable **Verify position with OA** if your controller supports OA returning absolute X, Y and tool state in device steps. Choose **Check position**. The reference must match exactly and the tool must report up. The panel uses the profile’s axis mapping and resolution. Each match expires after 30 seconds. Recheck after any external movement, even within that interval.
+3. Stage a target, feed or rewind. Inspect the command and confirm at the cutter. After the motion stops, request a fresh position check, then verify the physical result and idle state. A matching return position cannot prove the roll tracked straight. Inspect the vinyl edge too.
+4. A mismatch, tool-down reading, invalid response or timeout disconnects the panel. Stop the cutter, clear its buffer and re-establish zero before reconnecting. The panel never retries a move automatically.
+
+OA is off on each connection. Use operator verification on machines without OA. **Monitor serial status** opens the separate terminal for supported queries. Close it before using motion controls. Experimental DMPL mode keeps HP-GL motion and queries disabled.
 
 ## Compare cutting routes in 8.9
 
@@ -124,7 +143,7 @@ Use **Toolbars** to show Production controls or Machine in a saved layout, or **
 
 ## Cut & Plot Production Dashboard in 7.9
 
-Open **Cutting → Cutting Console / Production Dashboard** with **Ctrl+Alt+C**. Press **F11** for full screen. Choose the output colour and tool, then check the roll map. **Cutter and material** contains profile, pressure, speed, connection and calibration controls.
+Open **Cutting → Plotter Control Centre** with **Ctrl+Alt+C**. Press **F11** for full screen. Choose the output colour and tool, then check the roll map. **Cutter and material** contains profile, pressure, speed, connection and calibration controls.
 
 - The direction pad changes an absolute sheet target in millimetres. **Origin** stages X0 Y0. With **Place artwork at target** enabled, each step also repositions the job. To move a supported HP-GL cutter, open **Position tool**, verify machine zero and stage the console target in the jog panel. Check the displayed move and confirm separately. **Roll tracking** opens the tool-up feed and return test.
 - The serial badge refreshes every two seconds. A listed port does not establish machine readiness. **Live status** opens the idle HP-GL monitor. Verify query support in the manual, remove the tool and explicitly start a query. Close the monitor before jogging or sending.
@@ -375,7 +394,7 @@ Open **Cutting → Plotter Driver Manager**. This manages Omega’s serial plott
 
 ![Cut preview with reverse feed estimates](docs/engine56.png)
 
-1. For small lettering, open **Cutting → Cutting Console** and enable **Fine detail** for the current vinyl job. It removes alternating, nearly straight vertices on closed contours within 0.025 mm of a chord up to 2 mm long, preserving turns above 12°. Eligible loops up to 25 mm across start near the midpoint of a straight segment at least 1 mm long, on the working grid. See 8.2 for the small polygon exception. With blade offset enabled, larger swivels can use finer arc steps. Inspect a scrap cut before production. This setting leaves source artwork, pen plots, test patterns and separate batch exports unchanged.
+1. For small lettering, open **Cutting → Plotter Control Centre** and enable **Fine detail** for the current vinyl job. It removes alternating, nearly straight vertices on closed contours within 0.025 mm of a chord up to 2 mm long, preserving turns above 12°. Eligible loops up to 25 mm across start near the midpoint of a straight segment at least 1 mm long, on the working grid. See 8.2 for the small polygon exception. With blade offset enabled, larger swivels can use finer arc steps. Inspect a scrap cut before production. This setting leaves source artwork, pen plots, test patterns and separate batch exports unchanged.
 2. Choose **Simulate and review**. Smaller closed contours precede enclosing outlines. Adjacent manual moves are limited to disjoint artwork bounds. Review repeated edges in red. Whole duplicates are suppressed automatically. **Cut shared edges once** remains optional for uncompensated paths.
 3. For long rolls try **Reduce reverse feed**. It reorders up to 2,000 paths, keeping overlapping artwork in sequence and weed cuts at the end. A reduction in reverse feed can add sideways travel. Compare distance and time before choosing. **Reset order** restores the generated order.
 4. **Reverse limit** is off by default. A positive value blocks output from this preview above the cumulative backward sheet-Y distance, including cutting, lifted travel and repeat passes. This calculation assumes Y is the feed axis. It uses planned coordinates before final device rounding. It cannot detect actual slip or restrict independent exports, queued jobs or the cutter panel. Use the pen tracking test and split long work into panels as needed.
@@ -449,7 +468,7 @@ Choose **Cutting → Roll production** or **Roll production** in the Cutting Con
 
 ## Cutting Console in 5.0
 
-Choose **Cutting → Cutting Console** (Ctrl+Alt+C). The roll map uses the document width and length. The orange marker is a proposed position measured from the lower-left origin. It does not track the physical carriage.
+Choose **Cutting → Plotter Control Centre** (Ctrl+Alt+C). The roll map uses the document width and length. The orange marker is a proposed position measured from the lower-left origin. It does not track the physical carriage.
 
 ![Cutting Console with a staged position and sheet margins](docs/console50.png)
 
@@ -492,7 +511,7 @@ Choose **Cutting → Plotter Control Panel** or open it from the Cutting Console
 
 ## Plotter control in 4.7
 
-Use **Cutting → Cutting Console** (Ctrl+Alt+C) with an HP-GL plotter configured to match the active driver profile. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
+Use **Cutting → Plotter Control Centre** (Ctrl+Alt+C) with an HP-GL plotter configured to match the active driver profile. Choose the profile and colour, then select **Vinyl blade** or **Pen plot**. The centre starts in blade mode each time.
 
 - **Vinyl blade** uses the active cutter and material settings. Review blade depth and make a test cut on scrap.
 - **Pen plot** keeps travel calibration, colour selection, copies and mirroring. It omits blade offset, overcut, weed lines, weed boxes and VS/FS commands. Set pen speed and pressure on the machine. The preview starts at one pass. Use direct send or export a PLT. Pen plots bypass the vinyl job queue.
@@ -728,7 +747,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 8.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
@@ -857,7 +876,7 @@ Projects containing editable signs require version 2.1 or later. They store both
 
 ## Cutting Console in 2.0
 
-Open **Cutting → Cutting Console** with **Ctrl+Alt+C**. Select a vinyl colour or all visible colours. You can check artwork, simulate motion and export HP-GL with the cutter disconnected.
+Open **Cutting → Plotter Control Centre** with **Ctrl+Alt+C**. Select a vinyl colour or all visible colours. You can check artwork, simulate motion and export HP-GL with the cutter disconnected.
 
 ![Cutting Console and artwork preflight](docs/cutting-centre.png)
 

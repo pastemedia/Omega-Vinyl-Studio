@@ -99,6 +99,13 @@
                     app.processEvents();
                     if(app.arguments().contains("--capture"))dialog->grab().save("console50.png");
                     if(app.arguments().contains("--capture"))dialog->grab().save("dashboard79.png");
+                    auto *tabs=dialog->findChild<QTabWidget*>("controlTabs");
+                    if(!tabs){dialog->reject();return;}
+                    tabs->setCurrentIndex(1);app.processEvents();
+                    if(!dialog->findChild<QLabel*>("controlCapabilities")->text().contains("OA / OS")||
+                        dialog->findChild<QLabel*>("controlQueue")->text().isEmpty())button=false;
+                    if(app.arguments().contains("--capture"))dialog->grab().save("centre90.png");
+                    tabs->setCurrentIndex(0);
                     auto *fine=dialog->findChild<QCheckBox*>("fineDetail");
                     if(!fine){button=false;dialog->reject();return;}
                     fine->setChecked(true);

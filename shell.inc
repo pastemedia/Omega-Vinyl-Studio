@@ -184,7 +184,7 @@ void saveWorkspaces(){
 }
 void installModes(QToolBar *bar){
     setDockOptions(AllowNestedDocks|AllowTabbedDocks|AnimatedDocks);
-    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   8.9");home->setToolTip("Welcome and recent projects");
+    auto *home=new QToolButton;home->setObjectName("home");home->setText("OMEGA   /   9.0");home->setToolTip("Welcome and recent projects");
     bar->addWidget(home);connect(home,&QToolButton::clicked,this,[this]{welcome();});
     for(auto title:{"Design","Trace","Cut"}){
         int index=modes.size();auto *b=new QToolButton;

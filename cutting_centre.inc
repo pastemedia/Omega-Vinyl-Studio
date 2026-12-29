@@ -94,7 +94,7 @@ cutter::Profile penProfile() const{
 }
 void cuttingCentre(){
     QDialog dialog(this);
-    dialog.setWindowTitle("Cutting Console   /   Production Dashboard");
+    dialog.setWindowTitle("Plotter Control Centre");
     dialog.resize(1190,740);
     QGridLayout layout(&dialog);layout.setColumnStretch(0,1);layout.setRowStretch(3,1);
     auto *header=new QHBoxLayout;layout.addLayout(header,0,0,1,2);
@@ -114,13 +114,61 @@ void cuttingCentre(){
     auto *right=new QVBoxLayout;layout.addLayout(right,2,1,3,1);
     auto *tabs=new QTabWidget;right->addWidget(tabs,1);
     auto *operation=new QWidget,*setup=new QWidget;
-    tabs->addTab(operation,"Machine");tabs->addTab(setup,"Cutter and material");
+    tabs->setObjectName("controlTabs");
+    auto *control=new QWidget;
+    tabs->addTab(operation,"Machine");tabs->addTab(control,"Status && queue");tabs->addTab(setup,"Setup");
     auto *controls=new QVBoxLayout(operation),*options=new QVBoxLayout(setup);
     auto heading=[](QString text){
         auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);
         label->setStyleSheet("background:#19334c;color:white;padding:8px;font-weight:bold;");
         return label;
     };
+    auto *overview=new QVBoxLayout(control);
+    overview->addWidget(heading("ACTIVE CUTTER QUEUE"));
+    auto card=[&](QString id){
+        auto *label=new QLabel;label->setObjectName(id);
+        label->setFixedWidth(320);label->setWordWrap(true);label->setTextFormat(Qt::PlainText);
+        label->setStyleSheet("background:#e3edf4;color:#193850;padding:8px;");
+        overview->addWidget(label);return label;
+    };
+    auto *queueInfo=card("controlQueue");
+    auto *queueActions=new QHBoxLayout;overview->addLayout(queueActions);
+    auto *jobs=new QPushButton("Manage jobs...");
+    auto *inspect=new QPushButton("Inspect transfers...");
+    inspect->setObjectName("inspectTransfers");
+    queueActions->addWidget(jobs);queueActions->addWidget(inspect);
+    overview->addWidget(heading("COMMANDS    /    PROFILE SETTINGS"));
+    auto *capabilities=card("controlCapabilities");
+    auto *tools=new QHBoxLayout;overview->addLayout(tools);
+    auto *positionCheck=new QPushButton("Jog and verify...");
+    auto *trackingCheck=new QPushButton("Feed and return...");
+    tools->addWidget(positionCheck);tools->addWidget(trackingCheck);
+    auto *readStatus=new QPushButton("Monitor serial status...");
+    overview->addWidget(readStatus);
+    auto *guide=card("controlGuide");
+    guide->setText("Check support in the machine manual. Transfer progress measures host bytes. Inspect partial cuts before restarting from the beginning.");
+    overview->addStretch();
+    auto refreshQueue=[&]{
+        if(tabs->currentWidget()!=control)return;
+        try{
+            const auto row=spool::Board::snapshot(desktop::folder()+"/transfers.sqlite",profiles);
+            auto state=!row.sending.isEmpty()?row.sending+" · verify at cutter":row.paused?QString("Paused"):row.ready?QString("Waiting"):row.inspect?QString("Inspect"):row.scheduled?QString("Scheduled"):QString("Idle");
+            queueInfo->setText(QString("%1    /    %2\n%3 waiting     %4 scheduled     %5 to inspect\n%6")
+                .arg(state,QTime::currentTime().toString("HH:mm:ss")).arg(row.ready).arg(row.scheduled).arg(row.inspect)
+                .arg(row.next.isEmpty()?QString("No waiting job"):"Next    "+row.next.left(45)));
+            inspect->setStyleSheet(row.inspect?"background:#903b21;color:white;font-weight:bold;":"");
+        }catch(const QString &){
+            inspect->setStyleSheet("");
+            queueInfo->setText("Queue unavailable. Open Manage jobs to check the database.");
+        }
+    };
+    auto openQueue=[&](bool review){
+        cuttingManager(&dialog,nullptr,false,false,nullptr,review,spool::station(profiles.current()));
+        refreshQueue();
+    };
+    connect(jobs,&QPushButton::clicked,&dialog,[&]{openQueue(false);});
+    connect(inspect,&QPushButton::clicked,&dialog,[&]{openQueue(true);});
+    connect(tabs,&QTabWidget::currentChanged,&dialog,refreshQueue);
     auto *device=new QLabel,*settings=new QLabel;
     for(auto *label:{device,settings}){
         label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setFixedWidth(321);
@@ -236,6 +284,9 @@ void cuttingCentre(){
     };
     for(auto *button:{manual,stage})connect(button,&QPushButton::clicked,&dialog,[&]{openControls(false);});
     connect(feed,&QPushButton::clicked,&dialog,[&]{openControls(true);});
+    connect(positionCheck,&QPushButton::clicked,&dialog,[&]{openControls(false);});
+    connect(trackingCheck,&QPushButton::clicked,&dialog,[&]{openControls(true);});
+    connect(readStatus,&QPushButton::clicked,monitor,&QPushButton::click);
     auto direction=[&](QString label,int row,int col,QPoint axis){
         auto *button=new QPushButton(label);
         button->setAutoDefault(false);button->setMinimumHeight(47);
@@ -287,7 +338,7 @@ void cuttingCentre(){
     };
     link->setToolTip("Serial port availability only. Use Live status on an idle cutter for supported HP-GL queries.");
     QTimer ports;ports.setInterval(2000);
-    connect(&ports,&QTimer::timeout,&dialog,[&]{if(QApplication::activeModalWidget()==&dialog)portState();});
+    connect(&ports,&QTimer::timeout,&dialog,[&]{if(QApplication::activeModalWidget()==&dialog){portState();refreshQueue();}});
     ports.start();portState();
     cutter::RunInfo planned;
     auto timing=[&]{
@@ -315,8 +366,15 @@ void cuttingCentre(){
         fine.setEnabled(!pen);roll->setEnabled(!pen);patterns.setEnabled(!pen);
         for(auto *b:{presets,blade,trial})b->setEnabled(!pen);
         run->setText(pen?"Review pen plot...":"Simulate and review...");
-        title->setText("PRODUCTION DASHBOARD    /    "+p.name+"    /    "+p.language());
+        title->setText("PLOTTER CONTROL    /    "+p.name+"    /    "+p.language());
         feed->setEnabled(!p.dmpl);monitor->setEnabled(!p.dmpl);
+        for(auto *button:{positionCheck,trackingCheck,readStatus})button->setEnabled(!p.dmpl);
+        const auto machine=profiles.current();
+        capabilities->setText(p.dmpl?"DMPL mode 2    /    Experimental\nManual motion and HP-GL queries disabled. Speed and force use device settings.":
+            QString("HP-GL    /    %1 units per mm\nPU / PA    Jog, feed and return\nOA / OS    Manual opt-in queries\nTool tap    %2    /    VS %3    FS %4")
+                .arg(machine.driver.resolution).arg(machine.allowTap&&!machine.delayMs?"Allowed":"Locked",
+                    machine.speed?QString::number(machine.speed):"off",machine.force?QString::number(machine.force):"off"));
+        refreshQueue();
         device->setText(profiles.current().name+"   /   "+p.language()+
             QString("\n%1 baud   /   8N1   /   Flow %2").arg(p.baud).arg(cutter::flows().at(p.flow))+"\n"+p.driver.description());
         settings->setText((materialName.isEmpty()?"Cutter defaults":materialName)+
@@ -405,7 +463,7 @@ void cuttingCentre(){
     connect(monitor,&QPushButton::clicked,&dialog,[&]{
         cutter::Terminal terminal(profiles.current(),&dialog);
         terminal.mode.setCurrentIndex(int(cutter::Inquiry::Status));
-        terminal.save.hide();terminal.inspect.hide();
+        terminal.save.hide();terminal.inspect.hide();terminal.diagnostics.hide();terminal.calibrate.hide();
         terminal.exec();
     });
     connect(diagnose,&QPushButton::clicked,&dialog,[&]{diagnostics();portState();refresh();});

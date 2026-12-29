@@ -50,9 +50,8 @@ struct Board:QTableWidget {
             item(i,1)->setToolTip("Saved serial connection only. Port presence cannot confirm cutter readiness or RAW queue state.");
         }
     }
-    void reload(QString focus={}){
-        QSignalBlocker guard(this);
-        if(focus.isEmpty()&&currentRow()>=0)focus=item(currentRow(),0)->text();
+    // Read-only snapshots must not acquire the manager lock or recover in-flight jobs.
+    static void readRows(localdb::Connection &db,const cutter::Profiles &profiles,QMap<QString,Row> &rows,qint64 &due){
         rows.clear();due=0;
         for(const auto &p:profiles.list)rows[station(p)].profile=p;
         auto held=db.query("SELECT station FROM paused_queues");
@@ -78,6 +77,19 @@ struct Board:QTableWidget {
                 if(r.next.isEmpty())r.next="#"+jobs.value(0).toString()+"   "+jobs.value(1).toString();
             }
         }
+    }
+    static Row snapshot(QString file,const cutter::Profiles &profiles){
+        if(!QFileInfo::exists(file))return {};
+        localdb::Connection reader;reader.connectFile(file,true);
+        QMap<QString,Row> summary;
+        qint64 due=0;
+        readRows(reader,profiles,summary,due);
+        return summary.value(station(profiles.current()));
+    }
+    void reload(QString focus={}){
+        QSignalBlocker guard(this);
+        if(focus.isEmpty()&&currentRow()>=0)focus=item(currentRow(),0)->text();
+        readRows(db,profiles,rows,due);
         setRowCount(0);setRowCount(rows.size());
         int i=0;
         for(auto it=rows.cbegin();it!=rows.cend();++it,++i){

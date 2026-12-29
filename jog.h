@@ -74,6 +74,61 @@ struct JogPanel:QDialog {
     QString boundarySource="Visible artwork";
     QPlainTextEdit log;
     bool reconnect=false,recovery=false;
+    QCheckBox checkedMode{"Verify position with OA (confirmed in cutter manual)"};
+    QPushButton readHead{"Check position"};
+    QLabel feedback;
+    QTimer deadline,expiry;
+    QElapsedTimer lastMatch;
+    Reply reply;
+    bool querying=false,matched=false;
+    static constexpr int matchWindow=30000;
+    bool permitted()const{
+        return !checkedMode.isChecked()||(matched&&lastMatch.isValid()&&lastMatch.elapsed()<matchWindow);
+    }
+    void expirePosition(){
+        expiry.stop();
+        if(!matched)return;
+        matched=false;ready.setChecked(false);
+        feedback.setText("OA expired    /    Check the position again.");
+        status.setText("Position check expired. Verify the machine is idle.");
+        refresh();
+    }
+    void checkPosition(){
+        if(!readHead.isEnabled()||!device.isOpen()||busy||!checkedMode.isChecked())return;
+        if(device.bytesAvailable()||device.bytesToWrite()||!matchesAdapter(profile,connectedAdapter(profile.port))){
+            resetLink("Unexpected traffic or adapter change. Inspect the cutter.",true);return;
+        }
+        expiry.stop();ready.setChecked(false);matched=false;reply=Reply{};
+        querying=busy=true;
+        feedback.setText("OA    /    Awaiting tool-up position");
+        refresh();
+        deadline.start(profile.timeout*1000);
+        auto query=queryBytes(Inquiry::Position);
+        record("TX   OA;   /   Position check");
+        if(device.write(query)!=query.size())resetLink("OA write failed.",true);
+    }
+    void verifyReply(QByteArray data){
+        if(!checkedMode.isChecked())return;
+        if(!querying){
+            if(data!="\n"&&data!="\r\n")resetLink("Unrequested serial data. Check the device.",true);
+            return;
+        }
+        reply.append(data,Inquiry::Position);
+        if(!reply.error.isEmpty()){resetLink(reply.error,true);return;}
+        if(!reply.complete)return;
+        deadline.stop();querying=busy=false;
+        auto expected=jog.waiting?jog.target:jog.confirmed;
+        auto actual=profile.driver.sheet(reply.position.x(),reply.position.y());
+        QString text=QString("Last OA    /    X %1    Y %2 mm").arg(actual.x(),0,'f',3).arg(actual.y(),0,'f',3);
+        if(reply.toolDown||!jog.contains(expected)||reply.position!=profile.driver.axes(expected)){
+            resetLink(text+(reply.toolDown?"   Tool down.":"   Expected "+xy(expected)+".")+" Stop and inspect the cutter.",true);return;
+        }
+        matched=true;lastMatch.start();expiry.start(matchWindow);
+        feedback.setText(text+"    /    Tool up    /    Match (30 s)");
+        record(feedback.text());
+        status.setText(jog.waiting?"Position matches. Check physical alignment and idle state before confirming.":"Reference matches. Stage a command and verify clearance.");
+        refresh();
+    }
     QCheckBox inspected{"Stopped, buffers clear, tool up and origin reset to X0 Y0"};
     QPoint feedEnd() const{
         return jog.confirmed+QPoint(0,qRound(feed.value()*profile.driver.resolution));
@@ -182,7 +237,7 @@ struct JogPanel:QDialog {
         recall.setToolTip(marked?xy(park):"Mark a verified position first");
         auto difference=jog.target-jog.confirmed;
         delta.setText(action.currentIndex()==Travel?"Move by    "+xy(difference):action.currentText());
-        QString state=busy?"SENDING":jog.waiting?"VERIFY AT CUTTER":!device.isOpen()?"OFFLINE PREVIEW":
+        QString state=querying?"READING OA":busy?"SENDING":jog.waiting?"VERIFY AT CUTTER":!device.isOpen()?"OFFLINE PREVIEW":
             ready.isChecked()?"CONFIRM TO SEND":command().isEmpty()?"PORT OPEN":"STAGED";
         phase.setText(state);
         QString bg=busy||jog.waiting?"#9a460e":device.isOpen()?"#087870":"#415d74";
@@ -239,15 +294,21 @@ struct JogPanel:QDialog {
             ack.setText("I verified the return position and machine is idle");
         }else if(!map.tracing)ack.setText("I verified the target and machine is idle");
         code.setToolTip(QString::fromLatin1(bytes));
+        checkedMode.setEnabled(device.isOpen()&&!busy&&!jog.waiting&&!profile.dmpl);
+        readHead.setEnabled(device.isOpen()&&!busy&&checkedMode.isChecked()&&!profile.dmpl);
+        ack.setEnabled(permitted()&&!busy&&jog.waiting);
         ack.setVisible(jog.waiting&&!busy);
         link.setText(device.isOpen()?"Disconnect":reconnect?"Reconnect":"Open port");
         inspected.setVisible(recovery);
         link.setEnabled(!profile.dmpl&&!busy&&!profile.port.isEmpty()&&(!recovery||inspected.isChecked()));
-        ready.setEnabled(!busy&&!jog.waiting&&device.isOpen()&&!bytes.isEmpty());
-        send.setEnabled(!busy&&device.isOpen()&&ready.isChecked()&&!bytes.isEmpty());
+        ready.setEnabled(permitted()&&!busy&&!jog.waiting&&device.isOpen()&&!bytes.isEmpty());
+        send.setEnabled(permitted()&&!busy&&device.isOpen()&&ready.isChecked()&&!bytes.isEmpty());
     }
     void resetLink(QString reason,bool interrupted=false){
-        recovery=recovery||interrupted||jog.waiting;
+        recovery=recovery||interrupted||jog.waiting||querying;
+        expiry.stop();deadline.stop();querying=busy=matched=false;
+        {QSignalBlocker lock(checkedMode);checkedMode.setChecked(false);}
+        feedback.setText("OA off    /    Operator verification required");
         inspected.setChecked(false);
         if(action.currentIndex()==Tap)
             reason+=" Tool may be down. Stop the machine and verify lift before moving.";
@@ -272,7 +333,7 @@ struct JogPanel:QDialog {
         record("Opened "+profile.port+"   /   Verify machine zero");
         tx=rx=0;marked=false;park=zero=jog.target={};ready.setChecked(false);
         if(action.currentIndex()!=Tracking)action.setCurrentIndex(Travel);
-        status.setText("Port open. Verify the holder is at X0 Y0. No position feedback.");
+        status.setText("Verify X0 Y0. Position checks are off until you enable OA.");
         refresh();
     }
     void moveOnce(){
@@ -292,15 +353,20 @@ struct JogPanel:QDialog {
                 "Verify command support and units. Device settings may persist after disconnect.");
         }
         if(QMessageBox::warning(this,"Confirm plotter command",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-        if(!device.isOpen()||!ready.isChecked()||command()!=bytes)return;
+        if(!permitted()){expirePosition();return;}
+        if(!device.isOpen()||!send.isEnabled()||!ready.isChecked()||command()!=bytes)return;
         if(!profile.adapter.isEmpty()&&!matchesAdapter(profile,connectedAdapter(profile.port))){
             resetLink("USB adapter changed or unavailable. Command blocked.");return;
         }
+        expiry.stop();matched=false;
         record("Request   "+QString::fromLatin1(bytes));busy=true;refresh();
         auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block,profile.delayMs);
         busy=false;
+        if(!device.isOpen())return;
         if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry. Stop and inspect the cutter.",true);return;}
         record("Sent   "+QString::number(bytes.size())+" B   /   Awaiting operator");
+        matched=false;
+        if(checkedMode.isChecked())feedback.setText("Wait for motion to stop, then check position.");
         jog.waiting=true;ready.setChecked(false);
         status.setText(action.currentIndex()==Tap?
             "Check that the tool lifted. Use the machine stop if it stayed down.":
@@ -352,10 +418,27 @@ struct JogPanel:QDialog {
         stateBar->addWidget(&phase);stateBar->addWidget(&traffic,1);
         log.setReadOnly(true);log.setMaximumBlockCount(120);log.setFixedHeight(72);
         log.setStyleSheet("background:#f4f8fa;color:#21435b;border:1px solid #cad9e2;");
+        auto *verify=new QHBoxLayout;
+        verify->addWidget(&checkedMode,1);verify->addWidget(&readHead);left->addLayout(verify);
+        readHead.setAutoDefault(false);
+        checkedMode.setToolTip("Only for serial HP-GL cutters supporting OA in absolute device steps. Check the reference and every completed command. Matches expire after 30 seconds. Keep the tool removed.");
+        feedback.setText("OA off    /    Operator verification required");
+        feedback.setStyleSheet("background:#e3f1fa;color:#17344f;font-weight:bold;padding:7px;");
+        feedback.setWordWrap(true);left->addWidget(&feedback);
+        connect(&checkedMode,&QCheckBox::toggled,this,[this](bool on){
+            expiry.stop();matched=false;ready.setChecked(false);
+            feedback.setText(on?"Tool removed and machine idle? Check the reference before sending.":"OA off    /    Operator verification required");
+            refresh();
+        });
+        expiry.setSingleShot(true);expiry.setTimerType(Qt::PreciseTimer);
+        connect(&expiry,&QTimer::timeout,this,[this]{expirePosition();});
+        deadline.setSingleShot(true);
+        connect(&deadline,&QTimer::timeout,this,[this]{if(querying)resetLink("Position check timed out. Inspect the machine.",true);});
+        connect(&readHead,&QPushButton::clicked,this,[this]{checkPosition();});
         left->addWidget(&log);record("Offline preview   /   No commands sent");
         connect(&device,&QSerialPort::bytesWritten,this,[this](qint64 n){tx+=n;counters();});
         connect(&device,&QSerialPort::readyRead,this,[this]{auto data=device.readAll();rx+=data.size();counters();
-            record("RX   "+QString::fromLatin1(data.left(32).toHex(' '))+(data.size()>32?" ...":""));});
+            record("RX   "+QString::fromLatin1(data.left(32).toHex(' '))+(data.size()>32?" ...":""));verifyReply(data);});
         auto note=[&](QString text,QString style){
             auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);
             label->setWordWrap(true);label->setFixedWidth(485);label->setStyleSheet(style);
@@ -470,10 +553,12 @@ struct JogPanel:QDialog {
         connect(&ready,&QCheckBox::toggled,this,[this]{refresh();});
         connect(&send,&QPushButton::clicked,this,[this]{moveOnce();});
         connect(&ack,&QPushButton::clicked,this,[this]{
+            if(!permitted()){expirePosition();return;}
+            if(!jog.waiting||busy)return;
             record("Operator verified   "+xy(jog.target));jog.acknowledge();action.setCurrentIndex(Travel);status.setText("Operator verified. Stage the next target.");refresh();
         });
         connect(&device,&QSerialPort::errorOccurred,this,[this](QSerialPort::SerialPortError error){
-            if(error!=QSerialPort::NoError&&!busy&&device.isOpen())resetLink(device.errorString());
+            if(error!=QSerialPort::NoError&&(!busy||querying)&&device.isOpen())resetLink(device.errorString(),querying);
         });
         refresh();
     }

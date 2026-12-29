@@ -28,9 +28,9 @@ public:
         try{f();if(!db.commit())throw db.lastError().text();}
         catch(...){db.rollback();throw;}
     }
-    void connectFile(QString file){
+    void connectFile(QString file,bool readOnly=false){
         db=QSqlDatabase::addDatabase("QSQLITE",connection);
-        db.setDatabaseName(file);db.setConnectOptions("QSQLITE_BUSY_TIMEOUT=3000");
+        db.setDatabaseName(file);db.setConnectOptions(readOnly?"QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=100":"QSQLITE_BUSY_TIMEOUT=3000");
         if(!db.open())throw db.lastError().text();
     }
 };
