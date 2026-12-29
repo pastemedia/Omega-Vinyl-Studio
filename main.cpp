@@ -781,16 +781,19 @@ struct Studio:QMainWindow {
     }
     void printCut(const sticker::Source *label=nullptr){
         sticker::Dialog dialog(js,visibleArt(),QSizeF(widthMM.value(),heightMM.value()),this,label);
-        dialog.output=[&](const QPainterPath &contours,QSizeF paper){
+        auto review=[&](const QPainterPath &contours,QSizeF paper,bool pen){
             if(paper.width()>widthMM.value()||paper.height()>heightMM.value()){
                 QMessageBox::warning(&dialog,"Sheet exceeds material","Choose a smaller sheet or increase the usable material dimensions in Production.");
                 return;
             }
-            auto result=prepareArt({{contours,Qt::black}},QString(),paper.height(),true,paper.width());
+            auto result=prepareArt({{contours,Qt::black}},QString(),paper.height(),true,paper.width(),false,0,pen);
+            auto proof=penProfile();
             const int number=dialog.sheet.pageIndex+1;
             showJob(result,false,QString("Sticker contours / Sheet %1 of %2").arg(number).arg(dialog.sheet.pages),
-                    paper.height(),QString("contours-sheet-%1.plt").arg(number),paper.width());
+                    paper.height(),QString(pen?"proof-sheet-%1.plt":"contours-sheet-%1.plt").arg(number),paper.width(),false,pen?&proof:nullptr,pen);
         };
+        dialog.output=[&](const QPainterPath &path,QSizeF paper){review(path,paper,false);};
+        dialog.proofOutput=[&](const QPainterPath &path,QSizeF paper){review(path,paper,true);};
         dialog.exec();
     }
     static QString panelName(int index,QString colour){
@@ -1189,7 +1192,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 8.5.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 8.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1312,7 +1315,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   8.5");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   8.6");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1671,15 +1674,17 @@ int main(int argc,char **argv){
             if(!alignment.error.isEmpty())return 82;
             auto corrected=alignment.transform.map(sheet.contour);
             window.weed.setChecked(true);window.mirror.setChecked(true);window.copies.setValue(5);
-            auto result=window.prepareArt({{corrected,Qt::black}},QString(),297,true,210);
-            if(result.isError()||result.property("open").toInt()!=0||
-               result.property("paths").property("length").toInt()!=3)return 83;
-            auto plot=artwork::plot(result.property("hpgl").toString().toLatin1());
-            if(!plot.error.isEmpty()||plot.paths.size()!=3)return 84;
-            QRectF actual;
-            for(const auto &p:plot.paths)actual|=QTransform(1./40,0,0,-1./40,0,297).map(p).boundingRect();
-            if(QLineF(actual.topLeft(),corrected.boundingRect().topLeft()).length()>.05||
-               QLineF(actual.bottomRight(),corrected.boundingRect().bottomRight()).length()>.05)return 85;
+            for(bool pen:{false,true}){
+                auto result=window.prepareArt({{corrected,Qt::black}},QString(),297,true,210,false,0,pen);
+                if(result.isError()||result.property("open").toInt()!=0||
+                   result.property("paths").property("length").toInt()!=3)return 83;
+                auto plot=artwork::plot(result.property("hpgl").toString().toLatin1());
+                if(!plot.error.isEmpty()||plot.paths.size()!=3)return 84;
+                QRectF actual;
+                for(const auto &p:plot.paths)actual|=QTransform(1./40,0,0,-1./40,0,297).map(p).boundingRect();
+                if(QLineF(actual.topLeft(),corrected.boundingRect().topLeft()).length()>.05||
+                   QLineF(actual.bottomRight(),corrected.boundingRect().bottomRight()).length()>.05)return 85;
+            }
             window.weed.setChecked(false);window.mirror.setChecked(false);window.copies.setValue(1);
         }
         window.show();

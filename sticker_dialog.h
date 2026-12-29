@@ -71,9 +71,9 @@ struct PaperView:QGraphicsView {
         p->save();p->resetTransform();
         for(int i=0;i<handles.size();++i){
             auto at=mapFromScene(handles[i]);
-            QColor ink(i==4?"#ba5800":"#006b76");
+            QColor ink(i>=4?"#ba5800":"#006b76");
             p->setPen(QPen(ink,2));p->setBrush(Qt::NoBrush);p->drawEllipse(at,9,9);
-            p->drawText(at+QPoint(i==1||i==3?-25:14,5),QString("ABCDE").mid(i,1));
+            p->drawText(at+QPoint(i==1||i==3||i==7?-25:14,5),QString("ABCDEFGH").mid(i,1));
         }
         p->restore();
     }
@@ -90,14 +90,18 @@ struct Dialog:QDialog {
     QCheckBox verified{"I verified this loaded sheet"},compare{"Blue dashed nominal outline"};
     QDoubleSpinBox arm,stroke;
     QCheckBox four{"Four corners + check cross E"};
-    QDoubleSpinBox width,gap,offset,inset,bleed,tolerance,coords[10];
-    QWidget *extra[2];
+    QCheckBox perimeter{"Add bottom and side checks F, G, H"};
+    QDoubleSpinBox width,gap,offset,inset,bleed,tolerance,coords[16];
+    QWidget *extra[5];
+    QLabel edge[4];
+    const QStringList labels{"A  Top left","B  Top right","C  Bottom left","D  Bottom right","E  Top centre","F  Bottom centre","G  Left centre","H  Right centre"};
+    QPushButton pen{"Preview pen proof"};
     QSpinBox copies,batchPage;
     QPushButton save{"Export print PDF"},preview{"Preview contour cut"},reset{"Reset marks"};
     QLabel status,summary;
     PaperView view;
     QTimer timer;
-    std::function<void(const QPainterPath&,QSizeF)> output;
+    std::function<void(const QPainterPath&,QSizeF)> output,proofOutput;
     bool resetting=false;
 
     Dialog(QJSEngine &engine,const material::Art &art,QSizeF media,QWidget *parent,const Source *label=nullptr)
@@ -166,14 +170,15 @@ struct Dialog:QDialog {
                 "2. Set zero at the sheet’s bottom left. Use manual positioning with the tool up. "
                 "If the sight or laser provides XY readings, follow the cutter manual to convert them to tool coordinates. Apply the sight offset once.\n\n"
                 "3. Disable onboard registration correction when using Omega’s correction. Omega does not poll sensors or generate proprietary ARMS or OPOS patterns.\n\n"
-                "4. Measure each centre independently, including E on five-mark sheets. Check the result with a pen before cutting.");
+                "4. Measure each centre independently, including all independent edge crosses. Check the result with a pen before cutting.");
         });
         section("03    MANUAL REGISTRATION");
         auto *help=new QLabel("Print at 100%. Zero at bottom left. A is beside the dot. Enter centres in mm, X right and Y up.");
         help->setWordWrap(true);form->addRow(help);
-        form->addRow(&four);
+        form->addRow(&four);form->addRow(&perimeter);
+        perimeter.setToolTip("Choose before exporting the PDF. Measure each edge independently after printing.");
         tolerance.setRange(.05,2);tolerance.setValue(.5);tolerance.setSingleStep(.05);tolerance.setSuffix(" mm");
-        form->addRow("E tolerance",&tolerance);
+        form->addRow("Check tolerance",&tolerance);
         auto *actions=new QHBoxLayout;
         actions->addWidget(&manual);actions->addWidget(&reset);form->addRow(actions);
         view.setToolTip("Drag rings for rough placement. Enter precise machine readings before verification.");
@@ -183,8 +188,7 @@ struct Dialog:QDialog {
             coords[2*i+1].setValue(qBound(0.,sheet.settings.paper.height()-pt.y(),sheet.settings.paper.height()));
             resetting=false;updateAlignment();
         };
-        QStringList labels{"A  Top left","B  Top right","C  Bottom left","D  Bottom right","E  Top centre"};
-        for(int i=0;i<5;i++){
+        for(int i=0;i<labels.size();i++){
             auto *pair=new QHBoxLayout;
             for(int j=0;j<2;j++){
                 auto *box=&coords[2*i+j];
@@ -202,7 +206,10 @@ struct Dialog:QDialog {
         status.setWordWrap(true);
         status.setStyleSheet("background:#19334c;color:white;padding:8px;");
 
-        status.setMaximumWidth(650);grid->addWidget(&status,3,0);
+        auto *review=new QVBoxLayout;
+        auto *checks=new QHBoxLayout;review->addLayout(checks);
+        for(auto &label:edge){label.setAlignment(Qt::AlignCenter);checks->addWidget(&label,1);}
+        review->addWidget(&status);grid->addLayout(review,3,0);
         grid->addWidget(scroll,0,1,4,1);
         auto *bottom=new QHBoxLayout;
         auto *close=new QPushButton("Close");bottom->addWidget(close);bottom->addStretch();
@@ -210,7 +217,9 @@ struct Dialog:QDialog {
         preview.setAutoDefault(false);
         connect(&verified,&QCheckBox::toggled,this,[this]{updateGate();});
         connect(&compare,&QCheckBox::toggled,this,[this]{updateProof();});
-        bottom->addWidget(&save);bottom->addWidget(&preview);
+        pen.setAutoDefault(false);
+        pen.setToolTip("Remove the blade and fit a pen. Proof contours on a test print without blade compensation.");
+        bottom->addWidget(&save);bottom->addWidget(&pen);bottom->addWidget(&preview);
         preview.setStyleSheet("QPushButton{background:#087870;color:white;font-weight:bold;padding:9px;} QPushButton:disabled{background:#657786;color:white;}");
         grid->addLayout(bottom,4,0,1,2);
         overlay.setChecked(true);
@@ -240,7 +249,11 @@ struct Dialog:QDialog {
         });
         connect(&fill,&QCheckBox::toggled,this,[this](bool on){copies.setEnabled(!on);schedule();});
         connect(&holes,&QCheckBox::toggled,this,[this]{schedule();});
-        connect(&four,&QCheckBox::toggled,this,[this]{refresh();});
+        connect(&four,&QCheckBox::toggled,this,[this](bool on){
+            if(!on){QSignalBlocker guard(perimeter);perimeter.setChecked(false);}
+            refresh();
+        });
+        connect(&perimeter,&QCheckBox::toggled,this,[this]{refresh();});
         connect(&tolerance,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this]{
             sheet.settings.tolerance=tolerance.value();updateAlignment();
         });
@@ -258,6 +271,11 @@ struct Dialog:QDialog {
             if(!name.endsWith(".pdf",Qt::CaseInsensitive))name+=".pdf";
             if(!pdf(name,source,sheet))QMessageBox::warning(this,"Export","Could not save the print PDF.");
             else QMessageBox::information(this,"Print PDF saved","Print at actual size (100%). Keep this layout unchanged while measuring each sheet separately.");
+        });
+        connect(&pen,&QPushButton::clicked,this,[this]{
+            if(!proofOutput||!pen.isEnabled())return;
+            verified.setChecked(false);
+            proofOutput(correction.transform.map(sheet.contour),sheet.settings.paper);
         });
         connect(&preview,&QPushButton::clicked,this,[this]{
             if(!output||!preview.isEnabled())return;
@@ -291,14 +309,14 @@ struct Dialog:QDialog {
         auto *second=new QWizardPage;
         second->setTitle("Enter measured positions in mm");
         auto *form=new QFormLayout(second);
-        QDoubleSpinBox pos[10];
+        QDoubleSpinBox pos[16];
         for(int i=0;i<sheet.marks.size();i++){
             auto *row=new QHBoxLayout;
             for(int j=2*i;j<2*i+2;j++){
                 pos[j].setRange(coords[j].minimum(),3000);pos[j].setSpecialValueText(coords[j].specialValueText());pos[j].setValue(coords[j].value());
                 pos[j].setPrefix(j%2?"Y  ":"X  ");row->addWidget(&pos[j]);
             }
-            form->addRow(QStringList{"A   Top left (dot)","B   Top right","C   Bottom left","D   Bottom right","E   Top centre"}.at(i),row);
+            form->addRow(labels.at(i),row);
         }
         wizard.addPage(second);
         auto *review=new QWidget;
@@ -328,7 +346,7 @@ struct Dialog:QDialog {
     }
     void schedule(){timer.start(150);save.setEnabled(false);verified.setChecked(false);updateGate();}
     QString verification(const Alignment &a)const{
-        return four.isChecked()?QString("  E error %1 mm / limit %2 mm.").arg(a.residual,0,'f',3).arg(tolerance.value()):QString();
+        return four.isChecked()?QString("  %1 error %2 mm / limit %3 mm.").arg(a.checkName()).arg(a.residual,0,'f',3).arg(tolerance.value()):QString();
     }
     void refresh(bool switching=false){
         if(!switching||timer.isActive())readings.clear();
@@ -339,10 +357,10 @@ struct Dialog:QDialog {
         o.offset=offset.value();o.inset=inset.value();o.copies=fill.isChecked()?0:copies.value();
         o.rectangle=shape.currentIndex()==1;o.holes=holes.isChecked();
         holes.setEnabled(!o.rectangle);white.setEnabled(!photo.isNull()&&!o.rectangle);
-        o.four=four.isChecked();o.tolerance=tolerance.value();
+        o.four=four.isChecked();perimeter.setEnabled(o.four);o.perimeter=o.four&&perimeter.isChecked();o.tolerance=tolerance.value();
         bleed.setEnabled(photo.isNull());o.bleed=photo.isNull()?bleed.value():0;
         tolerance.setEnabled(o.four);
-        for(auto *line:extra)line->setVisible(o.four);
+        for(int i=0;i<5;++i)extra[i]->setVisible(i<2?o.four:o.perimeter);
         sheet=recordPage(source,o,batchPage.value()-1);
         {
             QSignalBlocker lock(batchPage);
@@ -380,7 +398,8 @@ struct Dialog:QDialog {
         const bool valid=!timer.isActive()&&sheet.error.isEmpty()&&correction.error.isEmpty();
         verified.setVisible(manual.isChecked());
         verified.setEnabled(valid&&manual.isChecked());
-        preview.setEnabled(valid&&(manual.isChecked()?verified.isChecked():!four.isChecked()));
+        bool ready=valid&&(manual.isChecked()?verified.isChecked():!four.isChecked());
+        preview.setEnabled(ready);pen.setEnabled(ready);
     }
     void updateAlignment(){
         verified.setChecked(false);
@@ -395,6 +414,17 @@ struct Dialog:QDialog {
                 view.handles[i]={marks[i].x(),sheet.settings.paper.height()-marks[i].y()};
         }
         correction=sheet.error.isEmpty()?align(sheet,marks):Alignment{};
+        for(int i=0;i<4;++i){
+            auto &label=edge[i];
+            label.setVisible(sheet.settings.perimeter&&manual.isChecked()&&sheet.error.isEmpty());
+            bool known=i<correction.errors.size();
+            double mm=correction.errors.value(i);
+            bool failed=known&&mm>tolerance.value()+1e-8;
+            auto colour=!known?"#415b73":failed?"#993717":"#07655e";
+            label.setStyleSheet(QString("background:%1;color:white;font-weight:bold;padding:5px;").arg(colour));
+            label.setText(QString("%1   %2\n%3%4").arg(QChar(69+i)).arg(QStringList{"Top","Bottom","Left","Right"}[i],
+                known?QString::number(mm,'f',3)+" mm":QString("—"),failed?"  Recheck":""));
+        }
         view.alignment=correction.error.isEmpty()?correction.transform:QTransform();
         updateProof();updateGate();
         status.setStyleSheet(QString("background:%1;color:white;padding:8px;").arg(
@@ -411,8 +441,11 @@ struct Dialog:QDialog {
         QString result=QString("Sheet %1 / %2    •    X %3%    Y %4%    •    Rotation %5° CW    Skew %6°\nCentre shift    X %7    Y %8 mm")
             .arg(sheet.pageIndex+1).arg(sheet.pages).arg(100*a.sx,0,'f',2).arg(100*a.sy,0,'f',2)
             .arg(a.angle,0,'f',2).arg(a.skew,0,'f',2).arg(shift.x(),0,'f',2).arg(-shift.y(),0,'f',2);
-        result+=four.isChecked()?QString("\nE within tolerance    X %1    Y %2 mm   /").arg(a.checkDelta.x(),0,'f',3)
-            .arg(a.checkDelta.y(),0,'f',3)+verification(a):"\nThree marks fitted. No independent accuracy check.";
+        result+=four.isChecked()?QString("\n%1 %2    %3 mm / %4 mm limit    X %5    Y %6 mm")
+            .arg(perimeter.isChecked()?"Largest error at":"Check",a.checkName())
+            .arg(a.residual,0,'f',3).arg(tolerance.value(),0,'f',2)
+            .arg(a.checkDelta.x(),0,'f',3).arg(a.checkDelta.y(),0,'f',3)
+            :"\nThree marks fitted. No independent accuracy check.";
         status.setText(result);
     }
 };

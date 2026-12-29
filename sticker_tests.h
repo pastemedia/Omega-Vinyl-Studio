@@ -140,7 +140,61 @@ inline int checkStickers(QJSEngine &js,QString folder,bool capture){
     dialog.arm.setValue(4);
     dialog.batchPage.setValue(1);
     if(dialog.coords[0].value()>=0||dialog.verified.isEnabled())return 821;
-    points[3]=points[0];
-    if(sticker::align(dialog.sheet,points).error.isEmpty())return 809;
+    auto collapsed=points;collapsed[3]=collapsed[0];
+    if(sticker::align(dialog.sheet,collapsed).error.isEmpty())return 809;
+    dialog.tolerance.setValue(.5);dialog.perimeter.setChecked(true);
+    if(dialog.sheet.marks.size()!=8||dialog.verified.isEnabled()||dialog.pen.isEnabled())return 991;
+    const auto before=dialog.sheet.contour;
+    for(int i=0;i<4;i++)dialog.view.moved(i,{points[i].x(),297-points[i].y()});
+    for(int i=4;i<8;i++){
+        if(dialog.verified.isEnabled())return 992;
+        auto position=fit.transform.map(dialog.sheet.marks[i]);
+        dialog.view.moved(i,position+QPointF(.04*(i-3),.03*(i-3)));
+    }
+    if(!dialog.verified.isEnabled()||dialog.correction.errors.size()!=4||
+        dialog.correction.worst!=7||qAbs(dialog.correction.residual-.2)>.01||
+        dialog.correction.transform!=fit.transform)return 993;
+    for(int i=4;i<8;i++){
+        auto &box=dialog.coords[2*i];
+        double reading=box.value();box.setValue(reading+1.);
+        if(dialog.verified.isEnabled()||dialog.pen.isEnabled()||dialog.preview.isEnabled()||
+            !dialog.edge[i-4].text().contains("Recheck")||dialog.correction.worst!=i||dialog.correction.transform!=fit.transform)return 994;
+        box.setValue(reading);
+    }
+    dialog.verified.click();
+    if(capture){
+        QApplication::processEvents();
+        auto *scroll=dialog.findChild<QScrollArea*>();
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();dialog.grab().save("registration86.png");
+    }
+    QPainterPath proof86,cut86;
+    dialog.proofOutput=[&](const QPainterPath &path,QSizeF){proof86=path;};
+    dialog.output=[&](const QPainterPath &path,QSizeF){cut86=path;};
+    dialog.pen.click();
+    if(proof86.isEmpty()||proof86!=fit.transform.map(before)||dialog.preview.isEnabled()||dialog.pen.isEnabled())return 995;
+    dialog.verified.click();dialog.preview.click();
+    if(cut86!=proof86||dialog.sheet.contour!=before)return 996;
+    if(!pdf(folder+"/eight.pdf",src,dialog.sheet))return 997;
+    if(!artwork::renderer().isEmpty()){
+        auto printed=artwork::render(artwork::renderer(),folder+"/eight.pdf",false,2,nullptr);
+        const auto &image=printed.image;
+        if(!printed.error.isEmpty()||image.isNull())return 1001;
+        for(auto mark:dialog.sheet.marks){
+            int dark=0;
+            for(int i=-4;i<=4;++i)for(int j=-4;j<=4;++j){
+                int x=int((mark.x()+i*.25)*image.width()/210);
+                int y=int((mark.y()+j*.25)*image.height()/297);
+                if(image.pixelColor(x,y).red()<160)++dark;
+            }
+            if(!dark)return 1002;
+        }
+    }
+    dialog.batchPage.setValue(2);
+    if(dialog.verified.isEnabled()||dialog.coords[15].value()>=0)return 998;
+    dialog.batchPage.setValue(1);
+    if(!dialog.verified.isEnabled()||dialog.preview.isEnabled()||dialog.correction.worst!=7)return 999;
+    dialog.four.setChecked(false);
+    if(dialog.sheet.marks.size()!=3||dialog.perimeter.isChecked()||dialog.verified.isEnabled())return 1000;
     return 0;
 }

@@ -75,6 +75,7 @@ struct Options {
     int copies=1; // zero fills the sheet
     bool rectangle=false,holes=false,four=false;
     double tolerance=.5,bleed=0,arm=3,stroke=.35;
+    bool perimeter=false;
 };
 using Marks=QVector<QPointF>;
 struct Sheet {
@@ -111,6 +112,12 @@ inline Sheet arrange(const Source &src,const Options &o){
     }
     s.marks={QPointF(m,m),QPointF(w-m,m),QPointF(m,h-m)};
     if(o.four)s.marks<<QPointF(w-m,h-m)<<QPointF(w/2,m);
+    if(o.perimeter){
+        if(!o.four||w-2*m<60||h-2*m<24){
+            s.error="Edge checks need four corners and at least 60 × 24 mm between corner centres.";return s;
+        }
+        s.marks<<QPointF(w/2,h-m)<<QPointF(m,h/2)<<QPointF(w-m,h/2);
+    }
     if(o.bleed<0||(o.bleed>0&&(src.art.isEmpty()||!src.image.isNull()||!src.records.isEmpty()))){
         s.error="Use vector artwork for edge bleed.";return s;
     }
@@ -212,8 +219,12 @@ inline void printLayer(QPainter &p,const Source &source,const Sheet &sheet){
     p.setPen(QPen(Qt::black,sheet.settings.stroke));p.setBrush(Qt::NoBrush);p.drawPath(crosses(sheet));
     if(sheet.pages>1){
         QFont font=p.font();font.setPixelSize(3);p.setFont(font);
-        p.drawText(QPointF(sheet.settings.paper.width()/2-6,sheet.marks[2].y()),
-                   QString("%1 / %2").arg(sheet.pageIndex+1).arg(sheet.pages));
+        auto page=QString("%1 / %2").arg(sheet.pageIndex+1).arg(sheet.pages);
+        if(sheet.settings.perimeter){
+            // Keep the page number in the clear lane between C and F.
+            auto c=sheet.marks[2];
+            p.drawText(QRectF(c.x()+5,c.y()-3,sheet.marks[5].x()-c.x()-10,6),Qt::AlignCenter,page);
+        }else p.drawText(QPointF(sheet.settings.paper.width()/2-6,sheet.marks[2].y()),page);
     }
     p.restore();
 }
@@ -252,15 +263,18 @@ struct Alignment {
     QString error;
     double sx=1,sy=1,angle=0,residual=0,skew=0;
     QPointF checkDelta;
+    QVector<double> errors;
+    int worst=4;
+    QString checkName()const{return QString(QChar('A'+worst));}
 };
 inline Alignment align(const Sheet &s,Marks measured){
     Alignment a;
     auto paper=s.settings.paper;
-    if(!s.error.isEmpty()||measured.size()!=s.marks.size()||measured.size()!=(s.settings.four?5:3)){
+    if(!s.error.isEmpty()||measured.size()!=s.marks.size()||measured.size()!=(s.settings.four?(s.settings.perimeter?8:5):3)){
         a.error="Incomplete registration.";return a;
     }
     for(int i=0;i<measured.size();i++)if(measured[i].x()<0||measured[i].y()<0){
-        a.error=i==4?"Measure check cross E independently to verify alignment.":
+        a.error=i>=4?QString("Measure check cross %1 independently to verify alignment.").arg(QChar(65+i)):
                 QString("Enter both coordinates for corner %1 on this sheet.").arg(QString("ABCD").mid(i,1));
         return a;
     }
@@ -282,7 +296,7 @@ inline Alignment align(const Sheet &s,Marks measured){
     auto origin=measured[0]-s.marks[0].x()*x-s.marks[0].y()*y;
     a.transform=QTransform(x.x(),x.y(),y.x(),y.y(),origin.x(),origin.y());
     if(s.settings.four){
-        // Fit A, B, D, C in perimeter order. E is never used in the fit.
+        // Fit A, B, D, C in perimeter order. Check marks never participate in the fit.
         auto oppositeX=(measured[3]-measured[2])/(s.marks[1].x()-s.marks[0].x());
         auto oppositeY=(measured[3]-measured[1])/(s.marks[2].y()-s.marks[0].y());
         if(QLineF(x,oppositeX).length()>.05||QLineF(y,oppositeY).length()>.05||
@@ -294,12 +308,19 @@ inline Alignment align(const Sheet &s,Marks measured){
         if(!QTransform::quadToQuad(quad(s.marks),quad(measured),a.transform)){
             a.error="Cannot fit the measured corners.";return a;
         }
-        a.checkDelta=measured[4]-a.transform.map(s.marks[4]);
-        a.checkDelta.setY(-a.checkDelta.y());
-        a.residual=std::hypot(a.checkDelta.x(),a.checkDelta.y());
-        if(!std::isfinite(a.residual)||!(a.residual<=s.settings.tolerance+1e-8)){
-            a.error=QString("E error %1 mm exceeds %2 mm. Recheck all five marks.")
-                .arg(a.residual,0,'f',3).arg(s.settings.tolerance);return a;
+        for(int i=4;i<measured.size();++i){
+            auto delta=measured[i]-a.transform.map(s.marks[i]);
+            delta.setY(-delta.y());
+            double error=std::hypot(delta.x(),delta.y());
+            if(!std::isfinite(error)){a.error="Invalid projected check position.";return a;}
+            a.errors<<error;
+            if(error>a.residual){
+                a.worst=i;a.residual=error;a.checkDelta=delta;
+            }
+        }
+        if(!(a.residual<=s.settings.tolerance+1e-8)){
+            a.error=QString("%1 error %2 mm exceeds %3 mm. Recheck the corners and edge marks.")
+                .arg(a.checkName()).arg(a.residual,0,'f',3).arg(s.settings.tolerance);return a;
         }
     }
     if(!QRectF(QPointF(),paper).contains(a.transform.map(s.contour).boundingRect()))
