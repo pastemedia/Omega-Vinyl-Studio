@@ -27,3 +27,28 @@
     panel.inspect.click();
     if(!panel.review||panel.device.isOpen()||panel.result()!=QDialog::Rejected)return 753;
 }
+{
+    cutter::Profile bound;bound.port="COM3";bound.adapter="0403:6001:A";
+    cutter::Terminal monitor(bound,nullptr);
+    cutter::Terminal::Inventory ports;
+    ports.insert("COM3",qMakePair(QString("OTHER"),QString("Bridge")));
+    monitor.refreshPorts(ports,false);
+    if(monitor.link.isEnabled())return 811;
+    ports.insert("COM8",qMakePair(bound.adapter,QString("Bridge")));
+    monitor.refreshPorts(ports,true);
+    if(monitor.ports.currentText()!="COM8"||!monitor.link.isEnabled()||monitor.device.isOpen()||monitor.save.isEnabled())return 812;
+    auto log=monitor.log.toPlainText();
+    monitor.refreshPorts(ports,true);
+    if(monitor.log.toPlainText()!=log)return 813;
+    ports.insert("COM9",ports.value("COM8"));monitor.refreshPorts(ports,true);
+    monitor.ports.setCurrentIndex(monitor.ports.findText("COM8"));
+    if(!monitor.ambiguous||monitor.link.isEnabled())return 814;
+    ports.clear();monitor.refreshPorts(ports,true);
+    if(monitor.link.isEnabled()||!monitor.log.toPlainText().contains("Removed    COM8"))return 815;
+    monitor.showStatus(255,12);monitor.showStatus(255,7);
+    if(!monitor.changes.text().contains("Unchanged")||monitor.peakMs!=12)return 816;
+    monitor.resetReadings();
+    if(monitor.samples||monitor.peakMs||monitor.lastStatus!=-1)return 817;
+    monitor.calibrate.click();
+    if(monitor.destination!=cutter::Terminal::Calibration)return 818;
+}

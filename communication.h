@@ -5,7 +5,15 @@ namespace cutter {
 struct Terminal:QDialog {
     Profile original;
     QSerialPort device;
-    QTimer deadline,next;
+    QTimer deadline,next,discovery;
+    using Inventory=QMap<QString,QPair<QString,QString>>;
+    Inventory listed;
+    bool ambiguous=false;
+    QLabel changes;
+    int lastStatus=-1,samples=0;
+    qint64 peakMs=0;
+    QPushButton diagnostics{"Diagnostics..."},calibrate{"Calibration..."};
+    enum Destination { Stay, Diagnostics, Calibration } destination=Stay;
     QElapsedTimer latency;
     QComboBox ports,baud,flow,mode;
     QSpinBox block,delay,interval;
@@ -31,7 +39,22 @@ struct Terminal:QDialog {
         state.setText(text);state.setStyleSheet(QString("color:white;background:%1;padding:10px;font-weight:bold;").arg(fault?"#944426":"#146461"));
         record(text);
     }
+    void showStatus(int value,qint64 ms){
+        QStringList bits;
+        if(lastStatus>=0)for(int i=7;i>=0;--i){
+            int mask=1<<i;
+            if((value^lastStatus)&mask)
+                bits<<QString("%1%2").arg(value&mask?"+":"-").arg(i);
+        }
+        auto delta=lastStatus<0?QString("Baseline"):bits.isEmpty()?QString("Unchanged"):"Changed bits   "+bits.join(" ");
+        if(lastStatus!=value)record("OS    "+QString::number(value)+"    "+delta);
+        lastStatus=value;++samples;peakMs=qMax(peakMs,ms);
+        changes.setText(QString("BITS 7–0    %1     /     %2\n%3 replies     ·     Last %4 ms     ·     Peak %5 ms")
+            .arg(value,8,2,QChar('0')).arg(delta).arg(samples).arg(ms).arg(peakMs));
+    }
     void resetReadings(){
+        lastStatus=-1;samples=0;peakMs=0;
+        changes.setText("BITS 7–0    /    Awaiting status\n+ means set and − means cleared. Check the cutter manual.");
         position.setStyleSheet("background:#e2eef6;color:#163952;padding:10px;font-weight:bold;");
         position.setText("REPORTED POSITION    /    No OA reading");
         identity.setText("IDENTITY\n—");status.setText("STATUS BYTE\n—");buffer.setText("FREE BUFFER\n—");
@@ -40,8 +63,9 @@ struct Terminal:QDialog {
         bool connected=device.isOpen(),idle=!pending&&!monitoring;
         for(QWidget *w:QList<QWidget*>{&ports,&baud,&flow,&scan})w->setEnabled(!connected);
         bool selected=ports.currentIndex()>=0;
-        bool matched=selected&&matchesAdapter(original,ports.currentData().toString());
-        adapter.setText(!selected?"Select a listed COM port.":!matched?"USB binding mismatch. Reconnect the saved adapter.":
+        bool matched=selected&&!ambiguous&&matchesAdapter(original,ports.currentData().toString());
+        diagnostics.setEnabled(!connected);calibrate.setEnabled(!connected);
+        adapter.setText(ambiguous?"Duplicate USB identity. Disconnect the extra adapter.":!selected?"Select a listed COM port.":!matched?"USB binding mismatch. Reconnect the saved adapter.":
             original.adapter.isEmpty()?"No USB binding. Verify the cutter on this port.":"Saved USB adapter matched. Verify the attached cutter.");
         link.setEnabled(connected||matched);link.setText(connected?"Disconnect":"Open port");
         bool allowed=connected&&!original.dmpl&&matched;
@@ -56,6 +80,7 @@ struct Terminal:QDialog {
             card->setStyleSheet(QString("background:%1;color:#163952;padding:9px;font-weight:bold;border-bottom:3px solid %2;")
                 .arg(live?"#c5f1e7":"#e2eef6",live?"#087870":"#c7d8e4"));
         }
+        changes.setVisible(kind()==Inquiry::Status&&!original.dmpl);
         position.setVisible(kind()==Inquiry::Position);
         save.setEnabled(access&&matched&&idle);
         inspect.setEnabled(!pending&&!monitoring);
@@ -72,29 +97,44 @@ struct Terminal:QDialog {
         permit.setChecked(false);resetReadings();message(reason,fault);updateControls();
     }
     void fault(QString reason){endSession(reason+"  Session closed. No retry sent.",true);}
-    void rescan(){
-        if(device.isOpen())return;
+    void refreshPorts(const Inventory &found,bool automatic){
+        if(device.isOpen()||opening||(automatic&&found==listed))return;
+        if(automatic){
+            for(auto it=listed.cbegin();it!=listed.cend();++it)
+                if(!found.contains(it.key())||found.value(it.key())!=it.value())record("Removed    "+it.key());
+            for(auto it=found.cbegin();it!=found.cend();++it)
+                if(!listed.contains(it.key())||listed.value(it.key())!=it.value())record("Detected    "+it.key()+"    "+it.value().second);
+        }
+        listed=found;
         auto previous=ports.currentText();if(previous.isEmpty())previous=original.port;
         QSignalBlocker guard(ports);ports.clear();access=false;
         int match=-1,count=0;
-        for(const auto &info:QSerialPortInfo::availablePorts()){
-            auto id=adapterId(info);
-            ports.addItem(info.portName(),id);
-            ports.setItemData(ports.count()-1,info.description()+" "+id,Qt::ToolTipRole);
+        for(auto it=found.cbegin();it!=found.cend();++it){
+            const auto &id=it.value().first;
+            ports.addItem(it.key(),id);
+            ports.setItemData(ports.count()-1,it.value().second+" "+id,Qt::ToolTipRole);
             if(!original.adapter.isEmpty()&&id==original.adapter){match=ports.count()-1;++count;}
         }
-        int selected=ports.findText(previous);
-        if(count==1)selected=match;
-        if(count>1)selected=-1;
-        ports.setCurrentIndex(selected);
-        message(count==1&&ports.currentText()!=original.port?"Bound adapter found on "+ports.currentText()+". Verify before opening.":
-                count>1?"Multiple matches. Check USB serial numbers.":QString("Offline    /    %1 serial ports listed").arg(ports.count()));
+        ambiguous=count>1;
+        ports.setCurrentIndex(ambiguous?-1:count==1?match:ports.findText(previous));
+        message(ambiguous?"Multiple matches. Check USB serial numbers.":
+            count==1?"Saved adapter detected on "+ports.currentText()+". Verify cutter before opening.":
+            !original.adapter.isEmpty()?"Saved adapter missing. Check the cable and USB driver.":
+            QString("Offline    /    %1 serial ports listed    /    Automatic detection active").arg(ports.count()),
+            !original.adapter.isEmpty()&&count!=1);
         updateControls();
+    }
+    void rescan(bool automatic=false){
+        if(device.isOpen()||opening||(automatic&&ports.view()->isVisible()))return;
+        Inventory found;
+        for(const auto &info:QSerialPortInfo::availablePorts())
+            found.insert(info.portName(),qMakePair(adapterId(info),info.description()));
+        refreshPorts(found,automatic);
     }
     void toggle(){
         if(device.isOpen()){endSession("Disconnected. Monitoring stopped.",false);return;}
         auto p=settings();access=false;
-        if(!p.valid()||p.port.isEmpty())return;
+        if(ambiguous||!p.valid()||p.port.isEmpty())return;
         opening=true;auto error=openPort(device,p.port,p,true);opening=false;
         if(!error.isEmpty())return fault(error);
         access=true;resetReadings();permit.setChecked(false);
@@ -123,11 +163,14 @@ struct Terminal:QDialog {
         if(!reply.error.isEmpty())return fault(reply.error);
         if(!reply.complete)return;
         pending=false;deadline.stop();
+        const qint64 responseMs=latency.elapsed();
         QString value=QString::fromLatin1(reply.text);
         QString stamp="\n"+QTime::currentTime().toString("HH:mm:ss");
         if(kind()==Inquiry::Identity)identity.setText("IDENTITY\n"+value.left(36)+stamp);
-        else if(kind()==Inquiry::Status)status.setText(QString("STATUS BYTE\n%1    /    0x%2").arg(reply.number).arg(reply.number,2,16,QChar('0'))+stamp);
-        else if(kind()==Inquiry::Position){
+        else if(kind()==Inquiry::Status){
+            showStatus(reply.number,responseMs);
+            status.setText(QString("STATUS BYTE\n%1    /    0x%2").arg(reply.number).arg(reply.number,2,16,QChar('0'))+stamp);
+        }else if(kind()==Inquiry::Position){
             const auto &d=original.driver;
             const auto pt=d.sheet(reply.position.x(),reply.position.y());
             const bool outside=pt.x()<0||pt.y()<0||(d.maxWidth>0&&pt.x()>d.maxWidth);
@@ -143,7 +186,7 @@ struct Terminal:QDialog {
             }
         }
         else buffer.setText(QString("FREE BUFFER\n%1 bytes").arg(reply.number)+stamp);
-        message(QString("%1    /    %2    /    %3 ms").arg(mode.currentText(),value.left(48)).arg(latency.elapsed()));
+        message(QString("%1    /    %2    /    %3 ms").arg(mode.currentText(),value.left(48)).arg(responseMs));
         if(monitoring)next.start(qMax(interval.value(),settings().delayMs));
         updateControls();
     }
@@ -176,6 +219,9 @@ struct Terminal:QDialog {
             cards->addWidget(l,1);
         }
         position.setTextFormat(Qt::PlainText);position.setWordWrap(true);body->addWidget(&position);
+        changes.setStyleSheet("background:#d8f4ed;color:#075954;padding:10px;font-weight:bold;");
+        changes.setToolTip("Changes since the preceding OS response. + sets a bit and - clears it. Meaning varies by model.");
+        changes.setWordWrap(true);body->addWidget(&changes);
         resetReadings();
         auto *commands=new QHBoxLayout;body->addLayout(commands);
         mode.addItems({"Identity","Status","Free buffer","Position (OA)"});interval.setRange(500,30000);interval.setSingleStep(500);
@@ -187,6 +233,13 @@ struct Terminal:QDialog {
         log.setReadOnly(true);log.setMaximumBlockCount(300);log.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         log.setStyleSheet("background:#142b40;color:#bcf3e8;padding:8px;");body->addWidget(&log,1);
         auto *actions=new QHBoxLayout;body->addLayout(actions);actions->addWidget(&copy);actions->addWidget(&clear);actions->addStretch();actions->addWidget(&closeButton);
+        auto *tools=new QHBoxLayout;tools->addWidget(&diagnostics);tools->addWidget(&calibrate);
+        form->addRow(tools);
+        auto *scale=new QLabel(QString("Saved profile   /   X %1   Y %2").arg(p.scaleX,0,'f',4).arg(p.scaleY,0,'f',4));
+        scale->setWordWrap(true);scale->setMaximumWidth(285);form->addRow(scale);
+        for(auto *button:{&diagnostics,&calibrate})button->setToolTip("Disconnect first. Opens the saved cutter profile and discards unsaved terminal settings.");
+        connect(&diagnostics,&QPushButton::clicked,this,[this]{destination=Diagnostics;reject();});
+        connect(&calibrate,&QPushButton::clicked,this,[this]{destination=Calibration;reject();});
         grid->addWidget(&inspect,2,0);
         for(auto *b:findChildren<QPushButton*>())b->setAutoDefault(false);
         next.setSingleShot(true);deadline.setSingleShot(true);device.setReadBufferSize(512);
@@ -212,6 +265,8 @@ struct Terminal:QDialog {
         connect(&inspect,&QPushButton::clicked,this,[this]{review=true;reject();});
         connect(&closeButton,&QPushButton::clicked,this,&QDialog::reject);
         rescan();
+        connect(&discovery,&QTimer::timeout,this,[this]{if(isVisible())rescan(true);});
+        discovery.start(2000);
     }
 };
 }

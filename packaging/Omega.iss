@@ -1,8 +1,8 @@
 [Setup]
 AppId=OmegaVinylStudio-{#TargetArch}
 AppName=Omega Vinyl Studio
-AppVersion=8.0.0
-AppVerName=Omega Vinyl Studio 8.0 ({#TargetArch})
+AppVersion=8.1.0
+AppVerName=Omega Vinyl Studio 8.1 ({#TargetArch})
 DefaultDirName={localappdata}\Programs\OmegaVinylStudio-{#TargetArch}
 PrivilegesRequired=lowest
 MinVersion=6.1sp1
@@ -16,7 +16,7 @@ DisableProgramGroupPage=yes
 SetupIconFile=..\branding\omega.ico
 UninstallDisplayIcon={app}\OmegaVinylStudio.exe
 OutputDir=..\installers
-OutputBaseFilename=OmegaVinylStudio-8.0-{#TargetArch}-Setup
+OutputBaseFilename=OmegaVinylStudio-8.1-{#TargetArch}-Setup
 Compression=lzma2
 SolidCompression=yes
 

@@ -125,6 +125,13 @@ int main(int argc,char **argv){
         if(!terminal.pending||write(master,"6\r\n",3)!=3)return 53;
         spin(40);
         if(terminal.pending||!terminal.status.text().contains("0x10"))return 54;
+        if(terminal.lastStatus!=16||terminal.samples!=1||terminal.calibrate.isEnabled())return 111;
+        terminal.once.click();spin(60);
+        if(receive(3)!="OS;"||write(master,"5\r",2)!=2)return 112;
+        spin(80);
+        if(!terminal.changes.text().contains("-4 +2 +0")||terminal.samples!=2)return 113;
+        if(!terminal.changes.text().contains("Last "+terminal.state.text().section("    /    ",-1)))return 114;
+        if(app.arguments().contains("--capture"))terminal.grab().save("/tmp/control81.png");
         terminal.mode.setCurrentIndex(3);
         if(terminal.permit.isChecked()||terminal.watch.isEnabled())return 71;
         terminal.permit.setChecked(true);terminal.interval.setValue(500);terminal.watch.click();spin(60);

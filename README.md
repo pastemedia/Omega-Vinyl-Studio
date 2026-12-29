@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 8.0
+# Omega Vinyl Studio 8.1
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Advanced Plotter Control in 8.1
+
+![Simulated serial status changes](docs/control81.png)
+
+Open **Cut → Serial link** or press **Ctrl+Alt+T**. While disconnected, the terminal checks the serial port list every two seconds. It logs changes and selects a uniquely matched USB adapter even if its COM number changed. Missing or duplicate bindings block opening. Verify the attached cutter separately. Discovery never opens a port, sends commands or saves changes.
+
+Open the port only when idle. For supported HP-GL devices choose **Status**, verify OS; support in the device manual, remove the tool and confirm before querying. The first reading is the baseline. Subsequent readings show bits 7 through 0, changes since the previous reading (+ set, - cleared), reply count and last and peak response times. Bit meanings depend on the model. A reply alone cannot establish readiness. Disconnecting clears the readings. DMPL queries remain disabled.
+
+Disconnect before opening **Diagnostics** or **Calibration**. Both use the saved cutter profile and discard unsaved terminal edits. To keep new connection settings, save them first and reopen the terminal.
 
 ## Professional Production Edition in 8.0
 
@@ -626,7 +636,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 8.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 8.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

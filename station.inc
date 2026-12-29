@@ -85,6 +85,7 @@ void installStation(){
     };
     stationCutter=chooser("CUTTER");
     stationBar->addAction("Set up",this,[this]{editProfiles();});
+    stationBar->addAction("Serial link",this,[this]{communicationTerminal();});
     stationBar->addSeparator();
     stationStock=chooser("MATERIAL");
     stationBar->addAction("Presets",this,[this]{materials();});
