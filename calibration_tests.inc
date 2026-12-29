@@ -114,6 +114,9 @@
         if(cutter::Profile::fromJson(p.json()).pivotStep!=5||!p.summary().contains("5°"))return 1007;
         auto invalid=p.json();invalid["pivotStep"]=4;
         if(cutter::Profile::fromJson(invalid).valid())return 1008;
+        auto priorMaterial=window.materialName;
+        auto priorSettings=window.materialSettings;
+        int priorPasses=window.defaultPasses;
         bool guided=false;
         QTimer::singleShot(60,&window,[&]{
             auto *d=qobject_cast<QDialog*>(app.activeModalWidget());
@@ -130,10 +133,32 @@
             guided=guided&&qAbs(box->value()-.25)<.001;
             rating->setCurrentIndex(1);guided=guided&&apply->isEnabled();
             rating->setCurrentIndex(4);guided=guided&&!next->isEnabled()&&!apply->isEnabled();
+            auto *extra=d->findChild<QDoubleSpinBox*>("trialOvercut");
+            auto *save=d->findChild<QPushButton*>("saveBladeMaterial");
+            auto *step=d->findChild<QComboBox*>("bladePivot");
+            rating->setCurrentIndex(6);guided=guided&&!next->isEnabled();
+            rating->setCurrentIndex(5);next->click();
+            guided=guided&&extra->value()==.05&&box->value()==.25&&!rating->currentIndex();
+            d->findChild<QComboBox*>("bladePattern")->setCurrentIndex(4);
+            d->findChild<QCheckBox*>("bladeFine")->setChecked(true);
+            d->findChild<QLineEdit*>("bladeMaterial")->setText("Teal precision");
+            step->setCurrentIndex(step->findData(10));
+            rating->setCurrentIndex(1);step->setCurrentIndex(step->findData(5));
+            guided=guided&&!save->isEnabled()&&!rating->currentIndex()&&
+                d->findChild<QLabel*>("bladeSummary")->text().contains("3 shifted starts");
+            rating->setCurrentIndex(1);
+            if(app.arguments().contains("--capture")){app.processEvents();d->grab().save("blade94.png");}
+            if(save->isEnabled()){save->click();return;}
             d->reject();
         });
         window.bladeCalibration();
-        if(!guided)return 1009;
+        if(!guided||window.materialName!="Teal precision"||window.jobProfile().pivotStep!=5||
+           window.jobProfile().overcut!=.05||!window.materialFine()||window.defaultPasses!=1)return 1009;
+        if(!window.selectStock("")||!window.selectStock("Teal precision")||window.jobProfile().pivotStep!=5||
+           window.jobProfile().overcut!=.05||!window.materialFine()||window.defaultPasses!=1)return 1049;
+        if(window.saveTrialMaterial("TEAL PRECISION",priorSettings,1,false).isEmpty())return 1048;
+        window.materialName=priorMaterial;window.materialSettings=priorSettings;window.defaultPasses=priorPasses;
+        window.displayProfile();
         window.materialSettings.force=0;window.materialSettings.speed=0;
         bool checked=false;
         QTimer::singleShot(60,&window,[&]{

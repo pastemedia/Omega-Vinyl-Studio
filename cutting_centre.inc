@@ -32,69 +32,144 @@ bool storeBladeOffset(double value){
     displayProfile();return true;
 }
 void bladeCalibration(){
-    QDialog dialog(this);dialog.setWindowTitle("Blade offset wizard");
-    auto *form=new QFormLayout(&dialog);
-    auto note=[&](QString text){
+    QDialog dialog(this);dialog.setWindowTitle("Blade offset calibration");
+    QHBoxLayout layout(&dialog);
+    auto *form=new QFormLayout;
+    auto *right=new QVBoxLayout;
+    layout.addLayout(form);layout.addLayout(right);
+    auto note=[](QString text){
         auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
-        label->setFixedWidth(490);form->addRow(label);return label;
+        label->setFixedWidth(420);return label;
+    };
+    auto heading=[&](QString text){
+        auto *label=note(text);
+        label->setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:11px;");
+        return label;
     };
     const auto base=jobProfile();
-    auto *title=note("BLADE OFFSET    /    "+(materialName.isEmpty()?"Cutter    "+base.name:"Material    "+materialName));
-    title->setMinimumHeight(64);
-    title->setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:8px");
-    note("1. Set blade depth on scrap. Disable hardware compensation or keep software offset at zero. Move the origin to fresh material before each test.");
-    QDoubleSpinBox offset;offset.setRange(0,2);offset.setSingleStep(.05);offset.setSuffix(" mm");offset.setValue(base.offset);
-    form->addRow("Trial offset",&offset);
-    QComboBox pattern;
-    pattern.addItems({"Square + triangle","Star + triangular opening","Lettering AE   /   5 mm","Lettering AE   /   3 mm"});
-    form->addRow("Test pattern",&pattern);
-    QCheckBox fine("Fine detail");fine.setChecked(materialFine());form->addRow(&fine);
-    note("2. Preview one pass with zero overcut. Cut the sample, then weed the inner shape and inspect the liner.");
+    form->addRow(heading("01    /    TRIAL SETTINGS"));
+    form->addRow(note("Set blade depth on scrap. Disable cutter compensation or keep software offset at zero. Use a fresh origin for each test."));
+    QDoubleSpinBox offset,extra;
+    for(auto *box:{&offset,&extra}){box->setSingleStep(.05);box->setSuffix(" mm");}
+    offset.setRange(0,2);offset.setValue(base.offset);
+    extra.setRange(0,5);extra.setObjectName("trialOvercut");
+    QComboBox pattern,pivot;
+    pattern.setObjectName("bladePattern");pivot.setObjectName("bladePivot");
+    pattern.addItems({"Square + triangle","Star + triangular opening","Lettering AE   /   5 mm","Lettering AE   /   3 mm",
+                      "Figure 8   /   3 mm","Circle + diamond","Stepped corners"});
+    cutter::pivotChoices(pivot);
+    pivot.setCurrentIndex(pivot.findData(base.pivotStep));
+    form->addRow("Test pattern",&pattern);form->addRow("Trial offset",&offset);
+    form->addRow("Overcut",&extra);form->addRow("Corner step",&pivot);
+    QCheckBox fine("Fine detail");fine.setObjectName("bladeFine");fine.setChecked(materialFine());form->addRow(&fine);
     QPushButton test("Preview test cut...");
     test.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:9px;");
     form->addRow(&test);
+    form->addRow(heading("02    /    INSPECT THE CUT"));
     QComboBox rating;rating.setObjectName("bladeRating");
-    rating.addItems({"Choose result","Clean cut, liner intact","Rounded corners","Hooks or spurs","Liner scored or lifting"});
-    form->addRow("3. Inspection",&rating);
-    auto *advice=note("");advice->setStyleSheet("background:#e4f2f2;color:#104f54;padding:10px;");
+    rating.addItems({"Choose result","Clean cut, liner intact","Rounded corners","Hooks or spurs","Liner scored or lifting",
+                     "Open seam","Seam cut too far"});
+    form->addRow("Result",&rating);
+    auto *advice=note("");advice->setMinimumHeight(68);
+    advice->setStyleSheet("background:#e4f2f2;color:#104f54;padding:10px;");form->addRow(advice);
     QPushButton next("Set suggested offset");next.setObjectName("nextOffset");form->addRow(&next);
+    right->addWidget(heading("DEVICE PATH    /    ONE PASS"));
+    auto *source=note(base.name+QString("    /    %1 units per mm").arg(base.driver.resolution));right->addWidget(source);
+    QLabel map;map.setFixedSize(420,260);right->addWidget(&map);
+    auto *summary=note("");summary->setObjectName("bladeSummary");summary->setMinimumHeight(55);
+    summary->setStyleSheet("background:#e4f2f2;color:#104f54;padding:8px;");right->addWidget(summary);
+    right->addWidget(heading("03    /    SAVE A CLEAN TRIAL"));
+    right->addWidget(note("Save offset changes only the active offset. A new material keeps all trial settings, including one pass and the current speed and pressure."));
+    QLineEdit name;name.setObjectName("bladeMaterial");name.setPlaceholderText("New material name");name.setMaxLength(48);
+    right->addWidget(&name);
+    QPushButton saveMaterial("Save new material and apply");saveMaterial.setObjectName("saveBladeMaterial");right->addWidget(&saveMaterial);
     QDialogButtonBox buttons(QDialogButtonBox::Cancel);
-    auto *apply=buttons.addButton("Save offset",QDialogButtonBox::AcceptRole);form->addRow(&buttons);
-    apply->setObjectName("saveOffset");
-    for(auto *button:{apply,&next})button->setStyleSheet("QPushButton:disabled{color:#697784;background:#e9eef2;}");
-    auto suggestion=[&]{return offset.value()+(rating.currentIndex()==2?.05:-.05);};
+    auto *apply=buttons.addButton("Save offset",QDialogButtonBox::AcceptRole);apply->setObjectName("saveOffset");
+    right->addWidget(&buttons);
+    for(auto *button:{apply,&next,&saveMaterial,&test})button->setAutoDefault(false);
+    auto candidate=[&]{
+        auto p=base;p.offset=offset.value();p.overcut=extra.value();p.pivotStep=pivot.currentData().toInt();
+        return p;
+    };
+    QJSValue job;
+    bool valid=false;
+    auto seam=[&]{return rating.currentIndex()>=5;};
+    auto suggestion=[&]{
+        int result=rating.currentIndex();
+        return (qRound((seam()?extra.value():offset.value())*100)+((result==2||result==5)?5:-5))/100.;
+    };
     auto inspect=[&]{
         int result=rating.currentIndex();
-        bool adjust=result==2||result==3;
-        bool inRange=suggestion()>=0&&suggestion()<=2;
-        next.setEnabled(adjust&&inRange);
-        apply->setEnabled(result==1);
-        advice->setText(!result?"Choose the result of your physical test. A preview alone cannot establish the correct offset.":
-            result==1?"Save this offset only. Production overcut, corner step, fine detail and pass count stay unchanged.":
+        bool adjust=result==2||result==3||seam();
+        bool inRange=suggestion()>=0&&suggestion()<=(seam()?5:2);
+        next.setText(seam()?"Set suggested overcut":"Set suggested offset");
+        next.setEnabled(valid&&adjust&&inRange);
+        apply->setEnabled(valid&&result==1);
+        saveMaterial.setEnabled(valid&&result==1&&!name.text().trimmed().isEmpty());
+        advice->setText(!result?"Cut on scrap, weed the openings and inspect corners, seams and liner before rating.":
+            result==1?"Use the smallest overcut that closes the seam. Check the liner again on production stock.":
             result==4?"Stop and check exposure, pressure and blade condition before testing again.":
-            !inRange?"Adjustment outside 0–2 mm. Check the blade and cutter settings.":
-            QString("Try %1 mm on fresh scrap. Check for double compensation first.").arg(suggestion(),0,'f',2));
+            !inRange?"Adjustment outside the allowed range. Check the blade and cutter settings.":
+            seam()?QString("Check blade rotation and feed slip. Test %1 mm overcut on fresh scrap. Fine detail may limit it.").arg(suggestion(),0,'f',2):
+            QString("Try %1 mm offset on fresh scrap. Check for double compensation first.").arg(suggestion(),0,'f',2));
     };
-    auto reset=[&]{rating.setCurrentIndex(0);inspect();};
+    auto reset=[&]{
+        valid=false;rating.setCurrentIndex(0);map.clear();
+        auto p=candidate();auto opts=p.options();opts["fine"]=fine.isChecked();
+        const int ids[]={0,8,6,7,9,1,2};
+        double w=widthMM.value(),h=heightMM.value();
+        job=js.globalObject().property("testPattern").call({w,h,js.toScriptValue(opts),ids[pattern.currentIndex()]});
+        try{
+            if(job.isError())throw job.toString();
+            cutting::Plan plan(job,h);
+            auto bytes=p.driver.encode(plan.output(1),w,h);
+            p.name=profiles.current().name;
+            auto path=spool::Job{"Blade trial",bytes,p,w,h,1}.inspect();
+            QPainterPath design;
+            for(const auto &part:plan.paths)if(!part.nominal.isEmpty())design.addPolygon(part.nominal);
+            auto rect=path.boundingRect().united(design.boundingRect());
+            if(rect.isEmpty()||p.wire(bytes).isEmpty())throw QString("Unsupported cutter geometry.");
+            QPixmap image(map.size());image.fill(Qt::white);
+            QPainter painter(&image);painter.setRenderHint(QPainter::Antialiasing);
+            double scale=qMin(380/rect.width(),220/rect.height());
+            painter.translate(210,130);painter.scale(scale,scale);painter.translate(-rect.center());
+            painter.setPen(QPen(QColor("#64788d"),1.3/scale,Qt::DashLine));painter.drawPath(design);
+            painter.setPen(QPen(QColor("#087870"),1.8/scale));painter.drawPath(path);
+            painter.setPen(Qt::NoPen);painter.setBrush(QColor("#cf580d"));
+            for(int i=0;i<path.elementCount();++i)if(path.elementAt(i).isMoveTo())
+                painter.drawEllipse(QPointF(path.elementAt(i)),4/scale,4/scale);
+            painter.end();map.setPixmap(image);
+            auto detail=job.property("detail");
+            summary->setText(QString("%1 contours   /   %2 B   /   Orange dots mark entries\n%3 shifted starts   /   %4 refined turns   /   %5 overcut limits")
+                .arg(plan.order.size()).arg(p.wire(bytes).size()).arg(detail.property("starts").toInt())
+                .arg(detail.property("pivots").toInt()).arg(detail.property("limited").toInt()));
+            if(!design.isEmpty())summary->setText("Dashed design    /    Teal carriage path\n"+summary->text());
+            valid=true;
+        }catch(const QString &error){summary->setText(error);}
+        test.setEnabled(valid);rating.setEnabled(valid);inspect();
+    };
     connect(&rating,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,inspect);
-    connect(&offset,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,reset);
-    connect(&pattern,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,reset);
+    connect(&name,&QLineEdit::textChanged,&dialog,inspect);
+    for(auto *box:{&offset,&extra})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),&dialog,reset);
+    for(auto *box:{&pattern,&pivot})connect(box,QOverload<int>::of(&QComboBox::currentIndexChanged),&dialog,reset);
     connect(&fine,&QCheckBox::toggled,&dialog,reset);
-    connect(&next,&QPushButton::clicked,&dialog,[&]{offset.setValue(suggestion());});
+    connect(&next,&QPushButton::clicked,&dialog,[&]{(seam()?extra:offset).setValue(suggestion());});
     connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     connect(&test,&QPushButton::clicked,&dialog,[&]{
-        reset();
-        auto p=base;p.offset=offset.value();p.overcut=0;
-        auto opts=p.options();opts["fine"]=fine.isChecked();
-        const int ids[]={0,8,6,7};
-        auto job=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(opts),ids[pattern.currentIndex()]});
+        rating.setCurrentIndex(0);
+        auto p=candidate();
         showJob(job,true,{},heightMM.value(),"offset-test.plt",0,false,&p,false,pattern.currentText());
     });
     connect(apply,&QPushButton::clicked,&dialog,[&]{
         if(storeBladeOffset(offset.value()))dialog.accept();
         else warn("Offset could not be saved.");
     });
-    inspect();dialog.resize(520,510);dialog.exec();
+    connect(&saveMaterial,&QPushButton::clicked,&dialog,[&]{
+        auto error=saveTrialMaterial(name.text().trimmed(),candidate(),1,fine.isChecked());
+        if(!error.isEmpty())return warn(error);
+        displayProfile();dialog.accept();
+    });
+    reset();dialog.exec();
 }
 cutter::Profile penProfile() const{
     auto p=profiles.current();

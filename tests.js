@@ -158,12 +158,12 @@ true;
     check(String(shifted.slice(1,4))===String(triangle.slice(0,3)));
     var narrow=[[0,0],[9,10],[18,0],[0,0]];
     check(String(fineContour(narrow,40,{starts:0}))===String(narrow));
-    [5,6,7].forEach(function(pattern){
+    [5,6,7,9].forEach(function(pattern){
         for(var cell=0;cell<9;cell++){
             var opts={offset:.25,overcut:1,fine:true,speed:8,force:10};
             var trial=testPattern(85,85,opts,pattern,cell);
             check(trial.open===0&&trial.paths.length===3&&trial.detail.small===3);
-            if(pattern===7)check(trial.detail.starts===3);
+            if(pattern===7||pattern===9)check(trial.detail.starts===3);
             check(trial.detail.pivots>0&&trial.detail.limited>0);
             check(trial.hpgl.indexOf("IN;PA;VS8;FS10;")===0);
             var lowX=cell%3*1000,lowY=Math.floor(cell/3)*1000;
@@ -212,5 +212,17 @@ true;
     var other=[[3.025,3],[3.025,1],[1,1],[1,3],[3.025,3]];
     var pair=prepare([shape,other],5,5,1,0,false,false,40,null,{resolution:10});
     check(pair.deviceRepeats===1&&pair.paths.length===2);
+})();
+true;
+
+// Small polygon counters may use shorter straight runs only on the exact grid.
+(function(){
+    var pentagon=[[0,0],[30,0],[36,16],[15,28],[-6,16],[0,0]];
+    var shifted=fineContour(pentagon,40,{starts:0,smoothed:0});
+    check(String(shifted[0])==="15,0"&&String(shifted.slice(1,-1))===String(pentagon.slice(1)));
+    var tiny=pentagon.map(function(p){return [Math.round(p[0]/2),Math.round(p[1]/2)];});
+    check(String(fineContour(tiny,40,{starts:0,smoothed:0}))===String(tiny));
+    var open=pentagon.slice(0,-1);
+    check(String(fineContour(open,40,{}))===String(open));
 })();
 true;

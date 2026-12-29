@@ -1,3 +1,16 @@
+QString saveTrialMaterial(QString label,const cutter::Profile &p,int passes,bool fine){
+    if(label.isEmpty()||label.size()>48||label.contains('/')||label.contains('\\')||label=="."||label=="..")
+        return QString("Enter a new material name without slashes.");
+    QSettings store(QFileInfo(recovery).absolutePath()+"/materials.ini",QSettings::IniFormat);
+    if(store.childGroups().contains(label,Qt::CaseInsensitive))return QString("Choose a new name to keep the existing preset.");
+    store.beginGroup(label);store.setValue("speed",p.speed);store.setValue("force",p.force);
+    store.setValue("pivotStep",p.pivotStep);
+    store.setValue("offset",p.offset);store.setValue("overcut",p.overcut);store.setValue("passes",passes);store.setValue("fine",fine);
+    store.endGroup();store.sync();
+    if(store.status()!=QSettings::NoError)return QString("Could not save the new material.");
+    materialName=label;materialSettings=p;defaultPasses=passes;
+    return {};
+}
 // One numbered coupon per confirmed test. Row zero is physically nearest the origin.
 static cutter::Profile couponProfile(cutter::Profile p,bool pressure,int cell,int vsStep,int fsStep,double offsetStep,double extraStep){
     int col=cell%3,row=cell/3;
@@ -123,7 +136,7 @@ void calibrationLab(){
     mode.setObjectName("trialMode");
     mode.addItems({"Blade offset × overcut","Speed × pressure","Passes × pressure","Blade offset × passes"});
     pattern.setObjectName("trialPattern");
-    pattern.addItems({"Square + triangle","Circle + diamond","Stepped corners","Lettering AE   /   8 mm","Lettering AE   /   5 mm","Lettering AE   /   3 mm","Star + triangular opening"});
+    pattern.addItems({"Square + triangle","Circle + diamond","Stepped corners","Lettering AE   /   8 mm","Lettering AE   /   5 mm","Lettering AE   /   3 mm","Star + triangular opening","Figure 8   /   3 mm"});
     QCheckBox fine("Fine detail");fine.setObjectName("trialFine");fine.setChecked(materialFine());
     QComboBox verdict;verdict.setObjectName("trialInspection");
     verdict.addItems({"Unrated","Clean cut","Rounded corners","Hooked corners","Open seam","Lifting detail","Liner scored","Incomplete cut"});
@@ -352,17 +365,8 @@ void calibrationLab(){
     });
     connect(&savePreset,&QPushButton::clicked,&d,[&]{
         auto label=name.text().trimmed();
-        if(label.isEmpty()||label.contains('/')||label.contains('\\')||label=="."||label=="..")
-            return warn("Enter a new material name without slashes.");
-        QSettings store(QFileInfo(recovery).absolutePath()+"/materials.ini",QSettings::IniFormat);
-        if(store.childGroups().contains(label,Qt::CaseInsensitive))return warn("Choose a new name to keep the existing preset.");
-        auto p=candidate(cell());
-        store.beginGroup(label);store.setValue("speed",p.speed);store.setValue("force",p.force);
-        store.setValue("pivotStep",p.pivotStep);
-        store.setValue("offset",p.offset);store.setValue("overcut",p.overcut);store.setValue("passes",passesFor(cell()));store.setValue("fine",fine.isChecked());
-        store.endGroup();store.sync();
-        if(store.status()!=QSettings::NoError)return warn("Could not save the new material.");
-        materialName=label;materialSettings=p;defaultPasses=passesFor(cell());
+        auto error=saveTrialMaterial(label,candidate(cell()),passesFor(cell()),fine.isChecked());
+        if(!error.isEmpty())return warn(error);
         log("   /   Saved as "+label);displayProfile();d.accept();
     });
     connect(&tabs,&QTabWidget::currentChanged,&d,[&](int index){preview.setVisible(!index);});

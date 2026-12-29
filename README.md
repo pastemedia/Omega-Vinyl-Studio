@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 9.3
+# Omega Vinyl Studio 9.4
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Precision blade trials in 9.4
+
+![One-pass blade trial with a 3 mm figure eight](docs/blade94.png)
+
+Open **Cutting → Blade offset calibration**. The wizard starts with the current offset, speed, pressure, corner step and fine detail setting. Each trial uses one pass and starts with zero overcut when you open the wizard.
+
+1. Set blade exposure on scrap and check the cutter's compensation settings. If the controller already compensates for blade offset, keep software offset at zero. Use a fresh origin for each test.
+2. Try **Square + triangle** first. The device path shows encoded carriage motion enlarged to fit. Orange dots show entries. With blade compensation, compare the dashed design against the teal carriage path. **Preview test cut** opens the usual output review. Inspect the physical cut and liner before rating it.
+3. Rounded corners and hooks suggest opposite 0.05 mm offset changes. An open seam suggests checking blade rotation and feed slip before trying 0.05 mm more overcut. A seam cut too far suggests 0.05 mm less. **Set suggested overcut** changes the trial only. Stop on lifting or a scored liner. A changed trial clears its rating.
+4. Try **Stepped corners** or the star with a 10°, 5° or 3° corner step. A smaller step adds samples to blade turns at positive offset. Compare actual cuts because device rounding can hide a difference.
+5. For small text, compare **Lettering AE** and **Figure 8** with Fine detail on and off. The 3 mm figure eight cuts two six-sided openings before its outline. On closed three- to six-sided loops up to 3 mm across with no eligible 1 mm edge, Fine detail can move the entry onto a shorter edge at an exact grid point at least 0.25 mm from either end. The preview counts shortened overcuts.
+6. After a clean result, **Save offset** changes only the active material or cutter offset. **Save new material and apply** uses a unique name and stores the full one-pass trial, including overcut and corner step. Neither action moves the cutter.
+
+For side-by-side tests, **Machine Calibration Studio** also offers the figure eight in its nine-cell grid.
 
 ## Roll production and panel recovery in 9.3
 
@@ -802,7 +817,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 9.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 9.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

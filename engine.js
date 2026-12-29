@@ -65,7 +65,7 @@ function fineContour(p,units,stats){
     out.push(p[n]);
     // Start a small loop on a straight run, away from the fragile corner.
     var best=-1,clearance=0,split=0,l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
-    // A tiny triangular or four-sided counter may have no 1 mm edge.
+    // A tiny counter with up to six sides may have no 1 mm edge.
     // Keep sub-millimetre candidates separate so larger loops and ordinary
     // starts are unchanged. Require 0.25 mm clearance to both endpoints.
     var tiny=-1,tinyClearance=0,tinySplit=0;
@@ -74,7 +74,7 @@ function fineContour(p,units,stats){
         l=Math.min(l,pt[0]);r=Math.max(r,pt[0]);t=Math.min(t,pt[1]);h=Math.max(h,pt[1]);
         var length=dx*dx+dy*dy;
         var shortEdge=length<units*units;
-        if((!shortEdge||(n<=4&&length>=units*units/4))&&length/4>clearance){
+        if((!shortEdge||(n<=6&&length>=units*units/4))&&length/4>clearance){
             // Only split at an exact grid point on the original edge.
             var a0=Math.abs(dx),b0=Math.abs(dy);
             while(b0){var rem=a0%b0;a0=b0;b0=rem;}
@@ -122,6 +122,17 @@ function testPattern(w,h,options,pattern,cell) {
         ];
         return trial(letters.map(function(path){
             return path.map(function(p){return [12.5+(p[0]-6.5)*scale,h-12.5-(p[1]-4)*scale];});
+        }));
+    }
+    if(pattern===9){
+        // 3 mm figure eight. Cut both six-sided counters before the outline.
+        function counter(y){
+            return [[-.35,y-.35],[.35,y-.35],[.5,y],[.35,y+.35],[-.35,y+.35],[-.5,y],[-.35,y-.35]];
+        }
+        var outline=[[-.7,-1.5],[.7,-1.5],[1,-1.2],[1,-.3],[.75,0],[1,.3],[1,1.2],
+                     [.7,1.5],[-.7,1.5],[-1,1.2],[-1,.3],[-.75,0],[-1,-.3],[-1,-1.2],[-.7,-1.5]];
+        return trial([counter(-.7),counter(.7),outline].map(function(path){
+            return path.map(function(p){return [12.5+p[0],h-12.5-p[1]];});
         }));
     }
     if(pattern===8){
