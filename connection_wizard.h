@@ -42,9 +42,12 @@ struct ConnectionWizard:QWizard {
     QCheckBox bindAdapter{"Require this USB adapter for serial output"};
     void updateAdapter(){
         auto id=port.currentData(Qt::UserRole+1).toString();
-        bindAdapter.setEnabled(!id.isEmpty()||!draft.adapter.isEmpty());
+        int matches=0;
+        if(!id.isEmpty())for(int i=0;i<port.count();++i)if(port.itemData(i,Qt::UserRole+1).toString()==id)++matches;
+        bindAdapter.setEnabled(matches==1||!draft.adapter.isEmpty());
         bindAdapter.setChecked(!draft.adapter.isEmpty());
         details.setText(port.currentIndex()<0?"Choose a listed port.":port.currentData().toString());
+        if(matches>1)details.setText(details.text()+"\nDuplicate USB identity. Disconnect the other idle adapter before binding.");
         if(!draft.adapter.isEmpty())details.setText(details.text()+"\nRequired adapter   "+draft.adapter);
         else if(id.isEmpty())details.setText(details.text()+"\nBinding needs USB VID, PID and serial number.");
     }
@@ -123,6 +126,8 @@ struct ConnectionWizard:QWizard {
             auto desc=info.systemLocation()+"   "+info.description()+"   "+info.manufacturer();
             if(info.hasVendorIdentifier()&&info.hasProductIdentifier())
                 desc+=QString("\nUSB VID %1   PID %2").arg(info.vendorIdentifier(),4,16,QChar('0')).arg(info.productIdentifier(),4,16,QChar('0')).toUpper();
+            const auto family=bridgeHint(info.vendorIdentifier(),info.productIdentifier());
+            if(!family.isEmpty())desc+="\nLikely bridge    /    "+family+"    Verify in Device Manager.";
             if(!info.serialNumber().isEmpty())desc+="   S/N "+info.serialNumber();
             port.addItem(info.portName(),desc);port.setItemData(port.count()-1,adapterId(info),Qt::UserRole+1);
         }
@@ -135,6 +140,10 @@ struct ConnectionWizard:QWizard {
         if(currentPage()==diagnostics)return passed;
         if(port.currentIndex()<0){details.setText("Choose a connected serial port and try again.");return false;}
         auto id=port.currentData(Qt::UserRole+1).toString();
+        if(bindAdapter.isChecked())for(int i=0;i<port.count();++i)
+            if(i!=port.currentIndex()&&!id.isEmpty()&&port.itemData(i,Qt::UserRole+1).toString()==id){
+                details.setText("Duplicate USB identity. Connect just the required adapter and refresh.");return false;
+            }
         if(bindAdapter.isChecked()&&(id.isEmpty()||!matchesAdapter(draft,id))){
             details.setText("Adapter missing or different. Reconnect the saved adapter. To remove the binding, clear the checkbox and repeat the access test.");return false;
         }

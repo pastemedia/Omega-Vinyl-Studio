@@ -197,6 +197,7 @@ void cuttingTools(){
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Communication terminal...",this,[this]{communicationTerminal();},QKeySequence("Ctrl+Alt+T"));
+    menu->addAction("Guided cutter setup...",this,[this]{guidedSetup();},QKeySequence("Ctrl+Alt+U"));
     menu->addAction("Plotter Driver Library...",this,[this]{compatibilityCentre();},QKeySequence("Ctrl+Alt+K"));
     menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});
     menu->addAction("Cutter profiles...",this,[this]{editProfiles();});

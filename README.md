@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 7.7
+# Omega Vinyl Studio 7.8
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,14 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Guided cutter setup in 7.8
+
+Open **Cutting → Guided cutter setup** with **Ctrl+Alt+U**. Choose the manufacturer and model or enter the name on the machine. Use **Generic → Chinese cutter (serial)** for an unlisted board. Read the language, resolution, baud and flow control from the panel or manual. Measure usable X travel from the origin. Use the small-buffer option only when appropriate. It sets 32-byte writes and a 20 ms command delay.
+
+- **Offline checks** encode seven patterns for the selected HP-GL or experimental DMPL mode 2 profile. Select a row to inspect the wire commands or a failure. All seven must encode before saving through this wizard. Existing profiles can be checked under **Plotter Driver Manager → Check all patterns**. Passing verifies software encoding only. Confirm direction and scale with a pen on scrap.
+- **Connection wizard** shows likely WCH, FTDI, Silicon Labs or Prolific bridge families for recognized USB IDs. Confirm in Device Manager. A bridge ID cannot identify a plotter. Duplicate USB serial identities block binding and bound serial access. Disconnect other idle adapters and refresh. No Windows drivers are installed.
+- **Cutter profiles → Driver and transmission → Restore profiles** lets you add selected copies from a JSON backup. Copies keep calibration, motion and communication settings. They get unique names and omit ports, adapter identities, queue station and tool tap permission. Your active profile stays selected. Replace the entire draft only when restoring all local connections and permissions from a trusted backup. Review the draft before saving.
 
 ## Long roll checks in 7.7
 
@@ -340,7 +348,7 @@ Open **Cutting → Cutter profiles**. Duplicate a profile for each cutter, give 
 - **Resolution** sets the output units per millimetre from 10 to 1000 in increments of 10. Existing profiles default to 40. At 100 units/mm a 10 mm move uses 1000 units. A mismatched resolution can cause excessive travel.
 - **Axes** refer to the sheet. Reverse X or Y to send negative coordinates about the origin, then optionally swap the two axes. Check the sample command shown for a 10 × 5 mm target. Only enable reversal if the machine accepts negative coordinates and has clearance on that side of zero. This setting is separate from mirroring artwork.
 - **Serial write block** sets the maximum number of bytes per write from 16 to 1024. Start with 256. Smaller writes can help older adapters. Match baud and flow control to the cutter. The setting does not change the machine's internal buffer.
-- **Back up profiles** saves the current draft, including ports and driver settings, to JSON. **Restore profiles** replaces the draft after confirmation. Review all settings, then save or cancel. Material presets and queued jobs are stored separately.
+- **Back up profiles** saves the current draft, including ports and driver settings, to JSON. **Restore profiles** adds selected copies or replaces the entire draft. Review all settings, then save or cancel. Material presets and queued jobs are stored separately.
 - **Connection wizard** shows USB vendor and product IDs and the serial number when the operating system supplies them. If the port is missing, check the adapter driver and cable, then refresh. For an access error, close other programs using the COM port. A successful access test does not verify the cutter language or settings.
 
 **First run** — Remove the tool, verify the machine origin, and start with a small manual move on each axis. Verify actual travel before framing a job or fitting the tool. The driver settings apply to new PLT files, direct sends, tool-up checks and queued output. Existing queued bytes retain their original mapping. Reprepare the job to change it.
@@ -599,7 +607,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 7.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

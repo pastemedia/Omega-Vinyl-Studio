@@ -1,4 +1,5 @@
 # Keyboard shortcuts
+Ctrl+Alt+U opens Guided cutter setup for serial and USB serial machines.
 Ctrl+Alt+F opens Machine Calibration Studio for blade and material trials.
 Ctrl+Alt+H opens the Plotter Control Panel for jogging, boundary tracing and roll tracking. Ctrl+Alt+T opens the Communication terminal for supported position queries.
 Ctrl+Alt+R opens Print & Cut Registration Studio from the Cutting menu.

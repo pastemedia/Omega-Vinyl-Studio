@@ -14,20 +14,23 @@ inline QStringList rates(){return {"1200","2400","4800","9600","19200","38400","
 // Labels and setup guidance only. A model name cannot establish the active dialect.
 inline QMap<QString,QStringList> machineCatalog(){
     return {
-        {"Creation PCUT",{"CT630","CT1200","CS630"}},
-        {"Refine",{"MH721","MH1351"}},
-        {"Redsail",{"RS720C","RS1360C"}},
+        {"Creation PCUT",{"CT630","CT1200","CS630","CT900","CT1500","CS1200"}},
+        {"Refine",{"MH721","MH1351","MH365","MH871"}},
+        {"Redsail",{"RS720C","RS1360C","RS360C","RS800C","RS1120C"}},
+        {"Jinka",{"JK-721","JK-1351"}},
+        {"Liyu",{"SC631","SC801","SC1261","TC631","TC1261"}},
+        {"Vevor",{"KH-375","KH-720","KH-870","KH-1350"}},
         {"GCC",{"Expert II 24","Expert II 52","Jaguar V"}},
         {"Mimaki",{"CG-60SRIII","CG-100SRIII","CG-130SRIII","CG-60AR","CG-100AR","CG-130AR"}},
         {"Graphtec",{"CE6000-60","CE7000-60","CE7000-130","CE8000-60","FC9000-75","FC9000-140"}},
         {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24","CAMM-1 GS2-24","CAMM-1 GR2-540"}},
         {"Summa",{"S One D60","S One D120"}},
-        {"USCutter",{"MH 721","SC2 28"}},
+        {"USCutter",{"MH 721","SC2 28","MH 871","MH 1351","SC2 53"}},
         {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
 }
 inline QString machineGuide(QString maker){
     if(maker=="Mimaki")return "Check the command mode and step size. MGL-IIc and MGL-Ic are not native Omega protocols. Confirm the exact HP-GL subset before testing.";
-    if(maker=="Creation PCUT"||maker=="Refine"||maker=="Redsail"||maker=="USCutter")
+    if(maker=="Creation PCUT"||maker=="Refine"||maker=="Redsail"||maker=="USCutter"||maker=="Liyu"||maker=="Jinka"||maker=="Vevor")
         return "Controller boards vary. Check the emulation, step size and handshake. For a small serial buffer try the slow preset on scrap after matching the panel.";
     if(maker=="Graphtec")return "Check COMMAND on the panel. Choose HP-GL only if available and selected. GP-GL is unsupported. Verify the step size for that mode.";
     if(maker=="Roland")return "Check the manual for HP-GL compatibility and a serial interface. CAMM-GL or a USB printer driver alone cannot establish compatibility.";
@@ -157,25 +160,38 @@ inline QString adapterId(const QSerialPortInfo &info){
     return QString("%1:%2:").arg(info.vendorIdentifier(),4,16,QChar('0'))
         .arg(info.productIdentifier(),4,16,QChar('0')).toUpper()+info.serialNumber().trimmed();
 }
-inline QString connectedAdapter(const QString &port){
-    for(const auto &info:QSerialPortInfo::availablePorts())
-        if(info.portName()==port)return adapterId(info);
+inline QString bridgeHint(int vendor,int product){
+    if(vendor==0x1a86&&(product==0x7523||product==0x5523))return "WCH CH340/CH341 family";
+    if(vendor==0x0403&&(product==0x6001||product==0x6015))return "FTDI USB serial family";
+    if(vendor==0x10c4&&product==0xea60)return "Silicon Labs CP210x family";
+    if(vendor==0x067b&&product==0x2303)return "Prolific PL2303 family";
     return {};
+}
+inline QString connectedAdapter(const QString &port){
+    const auto ports=QSerialPortInfo::availablePorts();
+    QString identity;
+    for(const auto &info:ports)if(info.portName()==port)identity=adapterId(info);
+    if(identity.isEmpty())return {};
+    for(const auto &info:ports)if(info.portName()!=port&&adapterId(info)==identity)return {};
+    return identity;
 }
 inline bool matchesAdapter(const Profile &p,const QString &id){
     return p.adapter.isEmpty()||p.adapter==id;
 }
 
 // The portable format never carries a local port, USB serial or tool-test permission.
+inline Profile portableProfile(Profile p){
+    p.port.clear();p.adapter.clear();p.station.clear();p.allowTap=false;
+    return p;
+}
 inline bool exportDriver(Profile p,const QString &file){
-    p.port.clear();p.adapter.clear();p.allowTap=false;
+    p=portableProfile(p);
     Profiles one;one.list[0]=p;
     return one.save(file);
 }
-inline bool importDriver(Profiles &dest,const QString &file){
-    Profiles one;
-    if(dest.list.size()>=100||!QFileInfo(file).isFile()||!one.load(file)||one.list.size()!=1)return false;
-    auto p=one.current();p.port.clear();p.adapter.clear();p.allowTap=false;
+inline bool appendPortable(Profiles &dest,Profile p){
+    if(dest.list.size()>=100||!p.valid())return false;
+    p=portableProfile(p);
     auto original=p.name;
     for(int i=1;;i++){
         bool unique=true;
@@ -186,6 +202,63 @@ inline bool importDriver(Profiles &dest,const QString &file){
     dest.list<<p;dest.active=dest.list.size()-1;
     return true;
 }
+
+inline bool importDriver(Profiles &dest,const QString &file){
+    Profiles one;
+    return QFileInfo(file).isFile()&&one.load(file)&&one.list.size()==1&&appendPortable(dest,one.current());
+}
+
+struct RestoreProfiles:QDialog {
+    QTableWidget table;
+    QCheckBox replace{"Replace all profiles and restore local ports, USB bindings and tap permissions"};
+    QLabel summary;
+    QPushButton apply{"Add selected copies"};
+    Profiles result;
+    RestoreProfiles(const Profiles &existing,const Profiles &backup,QWidget *owner):QDialog(owner){
+        setWindowTitle("Review cutter backup");resize(860,465);
+        auto *body=new QVBoxLayout(this);
+        auto *help=new QLabel("Select profiles to add as copies. Copies keep motion and calibration settings, clear local connections and tool tap, and receive unique names. The current profile stays active.");
+        help->setWordWrap(true);body->addWidget(help);
+        table.setColumnCount(5);table.setRowCount(backup.list.size());
+        table.setHorizontalHeaderLabels({"Profile","Protocol","Port","USB binding","Tool tap"});
+        table.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table.horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
+        table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table.setSelectionMode(QAbstractItemView::NoSelection);table.setAlternatingRowColors(true);
+        for(int row=0;row<backup.list.size();++row){
+            const auto &p=backup.list[row];
+            QStringList text{p.name,p.dmpl?"DMPL 2":"HP-GL",p.port.left(30),p.adapter.isEmpty()?"None":"Bound",p.allowTap?"Enabled":"Off"};
+            for(int col=0;col<text.size();++col){
+                auto *item=new QTableWidgetItem(text[col]);table.setItem(row,col,item);
+                item->setToolTip(p.summary()+"\n"+p.driver.description()+"\n"+p.adapter);
+                if(!col)item->setCheckState(Qt::Unchecked);
+            }
+        }
+        body->addWidget(&table);body->addWidget(&replace);
+        summary.setTextFormat(Qt::PlainText);summary.setWordWrap(true);body->addWidget(&summary);
+        auto *bar=new QDialogButtonBox(QDialogButtonBox::Cancel);bar->addButton(&apply,QDialogButtonBox::ActionRole);body->addWidget(bar);
+        auto update=[this,existing,backup]{
+            table.setEnabled(!replace.isChecked());
+            result=replace.isChecked()?backup:existing;
+            bool valid=true;int count=0;
+            if(!replace.isChecked())for(int i=0;i<table.rowCount();++i)
+                if(table.item(i,0)->checkState()==Qt::Checked){
+                    ++count;
+                    if(!appendPortable(result,backup.list[i]))valid=false;
+                }
+            if(!replace.isChecked())result.active=existing.active;
+            apply.setText(replace.isChecked()?"Replace entire draft":"Add selected copies");
+            apply.setEnabled(valid&&(replace.isChecked()||count));
+            summary.setText(!valid?"Could not merge. Check the 100-profile limit and profile settings.":
+                replace.isChecked()?QString("Replace %1 profiles with %2. Active cutter will be %3. Verify all bindings and permissions before saving.").arg(existing.list.size()).arg(backup.list.size()).arg(backup.current().name):
+                QString("%1 selected    /    %2 profiles after merge    /    Cancel the editor to discard changes.").arg(count).arg(result.list.size()));
+        };
+        connect(&table,&QTableWidget::itemChanged,this,update);
+        connect(&replace,&QCheckBox::toggled,this,update);
+        connect(&apply,&QPushButton::clicked,this,&QDialog::accept);
+        connect(bar,&QDialogButtonBox::rejected,this,&QDialog::reject);update();
+    }
+};
 
 struct Editor:QDialog {
     Profiles draft;
@@ -315,9 +388,9 @@ struct Editor:QDialog {
             if(!QFileInfo(file).isFile()||!imported.load(file)){
                 QMessageBox::warning(this,"Restore","Invalid cutter profile backup.");return;
             }
-            if(QMessageBox::question(this,"Restore profiles",QString("Replace this draft with %1 profiles? Review the ports and axis settings before saving. Cancel the editor to discard changes.").arg(imported.list.size()),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes){
-                draft=imported;refresh();
-            }
+            capture();
+            RestoreProfiles review(draft,imported,this);
+            if(review.exec()==QDialog::Accepted){draft=review.result;refresh();}
         });
         name.setMaxLength(60);
         form->addRow("Profile name",&name);

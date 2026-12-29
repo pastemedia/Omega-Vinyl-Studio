@@ -1,3 +1,12 @@
+void guidedSetup(){
+    cutter::GuidedSetup wizard(js,profiles,this);
+    if(wizard.exec()!=QDialog::Accepted||!wizard.check.passed||!wizard.confirm.isChecked())return;
+    auto next=profiles;next.active=next.list.size();next.list<<wizard.draft;
+    if(!next.save(profileFile))return warn("Cannot save the new cutter profile.");
+    profiles=next;materialName.clear();defaultPasses=1;displayProfile();
+    if(wizard.configure.isChecked())connectionWizard();
+}
+
 // Operator observations belong to one exact machine setup and generated test.
 static QString testRecordKey(const cutter::Profile &p,int pattern,const QByteArray &wire){
     QByteArray identity=QJsonDocument(p.json()).toJson(QJsonDocument::Compact);
@@ -20,6 +29,7 @@ void driverManager(){
     left->addWidget(new QLabel("SAVED PROFILES"));left->addWidget(&list,1);
     QPushButton apply("Make active"),edit("Edit profile..."),create("New profile..."),load("Import one..."),saveOne("Export one...");
     left->addWidget(&apply);left->addWidget(&edit);left->addWidget(&create);
+    auto *audit=new QPushButton("Check all patterns...");left->addWidget(audit);
     auto *files=new QHBoxLayout;files->addWidget(&load);files->addWidget(&saveOne);left->addLayout(files);
     auto *right=new QVBoxLayout;layout.addLayout(right,1,1);
     QLabel connection,capabilities,encoding,record;
@@ -65,6 +75,9 @@ void driverManager(){
             if(!info.serialNumber().isEmpty())desc+="   S/N "+info.serialNumber();
             break;
         }
+        if(!p.adapter.isEmpty()&&!adapter.isEmpty()&&cutter::connectedAdapter(p.port).isEmpty()){
+            desc+="   /   Duplicate or disconnected USB identity";adapter.clear();
+        }
         bool match=cutter::matchesAdapter(p,adapter);
         if(match&&!p.adapter.isEmpty())desc+="   /   Adapter matched";
         if(!match)desc+="\nExpected USB "+p.adapter+". Check the adapter in Connection wizard.";
@@ -108,6 +121,11 @@ void driverManager(){
     };
     connect(&list,&QListWidget::currentRowChanged,&dlg,update);
     connect(&pattern,QOverload<int>::of(&QComboBox::currentIndexChanged),&dlg,update);
+    connect(audit,&QPushButton::clicked,&dlg,[&]{
+        QDialog review(&dlg);review.setWindowTitle("Offline command checks");review.resize(805,550);
+        QVBoxLayout body(&review);cutter::CommandCheck checks;body.addWidget(&checks);
+        checks.run(js,selected());review.exec();
+    });
     connect(&refresh,&QPushButton::clicked,&dlg,update);
     connect(&apply,&QPushButton::clicked,&dlg,[&]{auto next=profiles;next.active=list.currentRow();commitDriver(next);});
     connect(&edit,&QPushButton::clicked,&dlg,[&]{auto next=profiles;next.active=list.currentRow();review(next);});
