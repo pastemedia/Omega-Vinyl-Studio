@@ -637,12 +637,18 @@ struct Studio:QMainWindow {
         QString port=profile.port;
         cutter::RunInfo run;
         bool full=false;
-        QString feedNote;
+        QString feedNote,mode;
+        int block=profile.driver.block,delay=profile.delayMs;
+        bool buffered=false;
         if(queue){
             auto job=queue->read(id);job.profile=profile;
             consoleui::RunSetup setup(job,id,this);
             if(setup.exec()!=QDialog::Accepted)return decline();
             port=setup.ports.currentText();full=setup.isFullScreen();run=setup.info;
+            block=setup.block.value();delay=setup.delay.value();
+            buffered=setup.buffered();mode=setup.preset.currentText();
+            ports.clear();
+            for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
             if(!setup.tail.isEmpty()){
                 payload+=setup.tail;
                 feedNote=setup.target.text().section('\n',0,0);
@@ -677,20 +683,22 @@ struct Studio:QMainWindow {
             queue->start(id,profile);
         }
         QSerialPort device;
-        auto failure=cutter::openPort(device,port,profile);
+        auto failure=cutter::openPort(device,port,profile,buffered);
         if(!failure.isEmpty())return unavailable(failure);
         qint64 sent=0;
-        auto error=cutter::transfer(device,payload,profile.timeout,this,profile.driver.block,profile.delayMs,profile.dmpl,context,queue?&run:nullptr,full,&sent);
+        cutter::TransferReport stats;
+        auto error=cutter::transfer(device,payload,profile.timeout,this,block,delay,profile.dmpl,context,queue?&run:nullptr,full,&sent,buffered,&stats);
         device.close();
+        QString report=queue?"\n"+stats.summary(mode,block,delay,sent,payload.size()):QString();
         if(queue)queue->finish(id,error.isEmpty()?spool::Sent:error.contains("cancelled")?spool::Cancelled:spool::Failed,
-            error.isEmpty()?feedNote:QString("%1    /    %2 of %3 bytes. Inspect the machine and clear buffered commands before a full re-cut.").arg(error).arg(sent).arg(payload.size()));
-        if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
+            ((error.isEmpty()?feedNote:error+" Inspect the machine and clear buffered commands before a full re-cut.")+report).trimmed());
+        if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent."+report);
         if(queue&&!profile.dmpl&&feedNote.isEmpty()){
-            QMessageBox done(QMessageBox::Information,"Transfer","Bytes sent. Wait for the machine to finish and inspect the cut.",QMessageBox::Ok,this);
+            QMessageBox done(QMessageBox::Information,"Transfer","Bytes sent. Wait for the machine to finish and inspect the cut."+report,QMessageBox::Ok,this);
             auto *feed=done.addButton("Advance vinyl...",QMessageBox::ActionRole);
             done.setDefaultButton(QMessageBox::Ok);done.exec();
             if(done.clickedButton()==feed)advanceAfterCut(queue->read(id));
-        }else QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter.");
+        }else QMessageBox::information(this,"Transfer","Bytes sent. Check completion at the cutter."+report);
     }
     exporting::Layers artworkForExport(bool selected){
         exporting::Layers layers;
@@ -1112,7 +1120,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 6.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 6.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1234,7 +1242,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   6.6");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   6.7");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());

@@ -2,46 +2,6 @@
 #include "cutter.h"
 
 namespace cutter {
-enum class Inquiry { Identity, Status, Buffer };
-inline QByteArray queryBytes(Inquiry kind){
-    switch(kind){
-    case Inquiry::Identity:return "OI;";
-    case Inquiry::Status:return "OS;";
-    case Inquiry::Buffer:return QByteArray("\x1b.B",3);
-    }
-    return {};
-}
-
-// Only accept one terminated ASCII response to an outstanding query.
-struct Reply {
-    QByteArray text;
-    QString error;
-    bool complete=false;
-    int number=-1;
-    void append(QByteArray bytes,Inquiry kind){
-        if(!error.isEmpty())return;
-        for(char c:bytes){
-            if(c=='\r'||c=='\n'){
-                if(text.isEmpty()||complete)continue;
-                text=text.trimmed();
-                if(text.isEmpty())continue;
-                complete=true;
-                if(text==queryBytes(kind)||text=="OI"||text=="OS"){
-                    error="Query echoed. Check local echo and TX/RX wiring.";return;
-                }
-                if(kind!=Inquiry::Identity){
-                    bool ok=false;number=text.toInt(&ok);
-                    if(!ok||number<0||(kind==Inquiry::Status&&number>255)){
-                        error="Unexpected number. Check command support and serial settings.";return;
-                    }
-                }
-            }else if(complete||c<32||c>126||text.size()>=128){
-                error="Unexpected reply. Check baud, flow and command language.";return;
-            }else text+=c;
-        }
-    }
-};
-
 struct Terminal:QDialog {
     Profile original;
     QSerialPort device;

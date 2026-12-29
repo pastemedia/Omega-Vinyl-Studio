@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "driver.h"
+#include "transmission.h"
 #include "transfer_panel.h"
 #include "protocol.h"
 #include <QtSerialPort/QSerialPort>
@@ -55,11 +56,11 @@ struct Profile {
     QVariantMap options() const{
         return {{"protocol",dmpl?"dmpl2":"hpgl"},{"offset",offset},{"overcut",overcut},{"speed",speed},{"force",force},{"scaleX",scaleX},{"scaleY",scaleY},{"resolution",driver.resolution},{"swapAxes",driver.swapAxes},{"reverseX",driver.reverseX},{"reverseY",driver.reverseY}};
     }
-    QString summary() const{
+    QString summary(bool includeBlock=true) const{
         return language()+"   /   "+QString("%1  |  Offset %2 mm  |  Overcut %3 mm  |  Speed %4  |  Force %5")
             .arg(name).arg(offset).arg(overcut)
             .arg(speed?"VS"+QString::number(speed):"device")
-            .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4)+"\n"+driver.description()+QString("   /   %1 B blocks").arg(driver.block);
+            .arg(force?"FS"+QString::number(force):"device")+QString("  |  Scale %1 × %2").arg(scaleX,0,'f',4).arg(scaleY,0,'f',4)+"\n"+driver.description()+(includeBlock?QString("   /   %1 B blocks").arg(driver.block):QString());
     }
     static Profile fromJson(QJsonObject o){
         Profile p;
@@ -380,11 +381,29 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool r
         }
         return "Cannot open "+port+": "+device.errorString()+"\n"+help;
     }
+    if(device.baudRate()!=p.baud||device.dataBits()!=QSerialPort::Data8||
+       device.stopBits()!=QSerialPort::OneStop||device.parity()!=QSerialPort::NoParity||
+       device.flowControl()!=flow[p.flow]){
+        device.close();
+        return "Serial settings mismatch. Check the adapter driver.";
+    }
     return {};
 }
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
-inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={},const RunInfo *run=nullptr,bool full=false,qint64 *sent=nullptr){
+inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={},const RunInfo *run=nullptr,bool full=false,qint64 *sent=nullptr,
+                        bool buffered=false,TransferReport *report=nullptr){
+    if(sent)*sent=0;
+    TransferReport stats;
+    if(report)*report=stats;
+    if(buffered){
+        if(dmpl||!device.isReadable()||!bytes.endsWith(';'))return "Buffer checks require bidirectional HP-GL.";
+        for(int start=0;start<bytes.size();){
+            int end=bytes.indexOf(';',start)+1;
+            if(end-start>block)return "Increase the block limit to fit the longest HP-GL command.";
+            start=end;
+        }
+    }
     if(delayMs<0||delayMs>1000||block<16||block>1024||bytes.isEmpty())return "Invalid transfer size.";
     QString language=dmpl?"DMPL 2":"HP-GL";
     TransferPanel progress(parent,device.portName(),language,bytes.size(),context,run);
@@ -393,7 +412,11 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QElapsedTimer elapsed;elapsed.start();
     qint64 heldAt=0,heldTime=0;
     QEventLoop loop;
-    QTimer stall,pacing;
+    QTimer stall,pacing,response;
+    response.setSingleShot(true);
+    int probeRemaining=0,credit=-1;
+    bool asking=false;
+    Reply reply;
     pacing.setSingleShot(true);pacing.setTimerType(Qt::PreciseTimer);
     stall.setSingleShot(true);stall.setInterval(seconds*1000);
     QString failure;
@@ -409,17 +432,55 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     auto pump=[&]{
         if(done||queued!=written)return;
         if(written==bytes.size()){finish({});return;}
-        if(paused||pacing.isActive())return;
-        stall.start();
+        if(paused||pacing.isActive()||asking||probeRemaining)return;
+        if(!stall.isActive())stall.start();
+        if(buffered&&credit<0){
+            if(device.bytesAvailable()){finish("Unexpected input before buffer query.");return;}
+            auto query=queryBytes(Inquiry::Buffer);
+            asking=true;reply=Reply();probeRemaining=query.size();
+            response.start(1800);
+            ++stats.queries;
+            if(device.write(query)!=query.size())finish("Buffer query write failed.");
+            return;
+        }
         int size=qMin(block,bytes.size()-int(queued));
         if(delayMs){
             int end=bytes.indexOf(dmpl?' ':';',int(queued));
             if(end>=0)size=qMin(size,end+1-int(queued));
         }
+        if(buffered){
+            size=bufferBlock(bytes,int(queued),size,credit);
+            progress.phase.setText(QString("%1    /    %2 B free    /    %3")
+                .arg(device.portName()).arg(credit).arg(size?QString("Sending %1 B").arg(size):QString("Waiting for space")));
+            credit=-1;
+            if(!size){++stats.waits;pacing.start(120);return;}
+        }
         auto n=device.write(bytes.constData()+queued,size);
+        if(buffered&&n!=size){finish("Incomplete serial write. Check cutter buffer.");return;}
+        if(n>0)stats.addBlock(int(n));
         if(n<=0)finish("Serial write failed: "+device.errorString());
         else queued+=n;
     };
+    if(buffered){
+        QObject::connect(&response,&QTimer::timeout,&loop,[&]{finish("No buffer reply. Check ESC . B support.");});
+        QObject::connect(&device,&QSerialPort::readyRead,&loop,[&]{
+            if(done)return;
+            auto input=device.readAll();
+            if(!asking){
+                if(input.replace("\r","").replace("\n","").size())finish("Unexpected input between buffer queries.");
+                return;
+            }
+            for(char c:input)if(c!='\r'&&c!='\n'&&(c<'0'||c>'9')){
+                finish("Invalid buffer reply. Check ESC . B support.");return;
+            }
+            reply.append(input,Inquiry::Buffer);
+            if(!reply.error.isEmpty()){finish(reply.error);return;}
+            if(!reply.complete)return;
+            response.stop();asking=false;
+            if(!paused)credit=reply.number;
+            QTimer::singleShot(0,&loop,pump);
+        });
+    }
     QObject::connect(&pacing,&QTimer::timeout,&loop,pump);
     QObject::connect(&pause,&QPushButton::clicked,&loop,[&]{
         paused=!paused;
@@ -427,7 +488,7 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         progress.phase.setText((paused?"PAUSED    /    ":"SENDING    /    ")+device.portName()+"    /    "+language);
         update();
         pause.setText(paused?"Resume sending":"Pause sending");
-        if(paused)stall.stop();
+        if(paused){stall.stop();credit=-1;}
         else{if(!pacing.isActive())stall.start();QTimer::singleShot(0,&loop,pump);}
     });
     QObject::connect(&stop,&QPushButton::clicked,&progress,&QDialog::reject);
@@ -438,6 +499,12 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     });
     QObject::connect(&device,&QSerialPort::bytesWritten,&loop,[&](qint64 n){
         if(done||n<=0)return;
+        // Query writes do not count as cut data or reset the no-progress timeout.
+        if(probeRemaining){
+            probeRemaining-=int(n);
+            if(!probeRemaining)QTimer::singleShot(0,&loop,pump);
+            return;
+        }
         written+=n;if(!paused)stall.start();
         if(written==bytes.size())update();
         if(delayMs&&written==queued&&written<bytes.size()&&bytes.at(int(written)-1)==(dmpl?' ':';')){
@@ -447,8 +514,11 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     if(full)progress.showFullScreen();else progress.show();
     if(full)progress.expand.setText("Window   F11");
     heartbeat.start(200);stall.start();
-    QTimer::singleShot(0,&loop,pump);
+    if(buffered)pacing.start(100);
+    else QTimer::singleShot(0,&loop,pump);
     loop.exec();
+    stats.activeMs=(paused?heldAt:elapsed.elapsed())-heldTime;
+    if(report)*report=stats;
     if(!failure.isEmpty())device.clear(QSerialPort::Output);
     if(sent)*sent=written;
     recordTransfer(device.portName(),language,bytes,written,failure);

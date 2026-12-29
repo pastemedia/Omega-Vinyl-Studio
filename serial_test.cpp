@@ -36,6 +36,54 @@ int main(int argc,char **argv){
     port.close();
     profile.port=name;
     if(!cutter::openPort(port,name,profile,true).isEmpty())return 45;
+    {
+        QByteArray job="IN;PA;PU400,400;"+QByteArray("PD800,800;").repeated(300)+"PU;";
+        QByteArray request=cutter::queryBytes(cutter::Inquiry::Buffer),received,pending;
+        int requests=0,limit=0;
+        bool invalid=false,cancelSecond=false;
+        QByteArray fixed;
+        QTimer peer;
+        QObject::connect(&peer,&QTimer::timeout,[&]{
+            char data[256];
+            int n=read(master,data,sizeof data);
+            if(n<=0)return;
+            pending.append(data,n);
+            if(!pending.endsWith(request))return;
+            pending.chop(request.size());
+            if(pending.size()>limit||(!pending.isEmpty()&&!pending.endsWith(';')))invalid=true;
+            received+=pending;pending.clear();
+            ++requests;
+            if(cancelSecond&&requests==2){
+                if(auto *dialog=QApplication::activeModalWidget()){
+                    QKeyEvent key(QEvent::KeyPress,Qt::Key_F12,Qt::NoModifier);
+                    QApplication::sendEvent(dialog,&key);
+                }
+                return;
+            }
+            auto reply=fixed.isNull()?QByteArray(requests==1?"0\r":requests==2?"24\r":"128\r"):fixed;
+            limit=qMax(0,reply.trimmed().toInt()-8);
+            if(write(master,reply.constData(),reply.size())!=reply.size())invalid=true;
+        });
+        peer.start(1);
+        cutter::TransferReport stats;
+        qint64 sent=0;
+        auto run=[&]{return cutter::transfer(port,job,1,nullptr,128,0,false,{},nullptr,false,&sent,true,&stats);};
+        if(!run().isEmpty()||sent!=job.size()||stats.waits!=1||stats.queries!=requests||
+           stats.largest!=120||stats.blocks!=requests-1||received+pending+receive(job.size()-received.size()-pending.size())!=job||invalid)return 81;
+        received.clear();pending.clear();
+        cancelSecond=true;requests=0;limit=0;fixed="24\r";
+        if(!run().contains("cancelled")||sent!=16||received!=job.left(16)||stats.queries!=2||invalid)return 87;
+        received.clear();cancelSecond=false;
+        fixed="0\r";
+        if(!run().contains("stalled")||stats.waits<2||sent)return 82;
+        fixed="32\r64\r";
+        if(run().isEmpty()||sent||stats.queries!=1)return 83;
+        fixed=request;
+        if(run().isEmpty()||sent)return 84;
+        fixed="";
+        if(run().isEmpty()||sent||!received.isEmpty()||!pending.isEmpty())return 85;
+        if(cutter::transfer(port,job,1,nullptr,128,0,true,{},nullptr,false,&sent,true).isEmpty()||sent)return 86;
+    }
     profile.dmpl=true;
     if(!cutter::identify(port,profile).contains("unavailable")||read(master,&probe,1)>0)return 46;
     profile.dmpl=false;

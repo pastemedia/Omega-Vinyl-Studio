@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.6
+# Omega Vinyl Studio 6.7
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Transmission controls in 6.7
+
+Direct and queued vinyl cuts open **Cutting controller → Transmission**. The port list is checked again on acceptance. Omega checks any saved adapter binding and local serial settings at open. These checks cannot confirm the cutter is online or ready. Verify the machine, origin and media before each run.
+
+- **Saved profile** keeps your existing block size and command delay. **Slow serial** starts at up to 32 bytes with at least 20 ms between commands for older or small-buffer controllers. **Long roll** starts at up to 128 bytes and at least 3 ms between commands. Adjust the limits for this run. A positive delay sends at most one command per write. Neither timing preset can detect a full cutter buffer. Use the flow control specified by the manufacturer.
+- **Adaptive buffer (HP-GL)** requires a bidirectional link and documented support for ESC . B during cutting with a decimal free-byte count terminated by CR or LF. Verify this in the communication terminal first. A valid reply allows one block of whole commands within the selected limit and reported space minus eight bytes. Omega waits 120 ms if the next command cannot fit. Invalid replies, missing replies (1.8 s) or a profile stall timeout stop transmission. No fallback or automatic resend. DMPL has no adaptive option.
+- Check the completion dialog and queue record for active transfer time, payload bytes, write sizes and buffer waits. Query traffic is excluded. A completed transfer does not confirm physical completion. F12 stops further transmission. Use the machine stop for buffered motion and inspect the vinyl before restarting.
+
+![Transmission settings](docs/driver67.png)
 
 ## Communication terminal in 6.6
 
@@ -487,7 +497,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.6** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 6.7** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

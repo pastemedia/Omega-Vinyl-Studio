@@ -10,7 +10,20 @@ struct RunSetup:QDialog {
     QCheckBox ready{"Origin set, cutter idle and full media travel clear"};
     QDoubleSpinBox extra;
     QSpinBox speed;
-    QComboBox ports;
+    QComboBox ports,preset;
+    QSpinBox block,delay;
+    QCheckBox verified{"My cutter manual confirms ESC . B during cutting"};
+    bool buffered() const{return preset.currentIndex()==3;}
+    void applyPreset(){
+        int index=preset.currentIndex();
+        verified.setChecked(false);
+        verified.setVisible(buffered());
+        block.setEnabled(index!=0);delay.setEnabled(index!=0);
+        int cap=index==1?32:index==2?128:1024;
+        block.setValue(qMin(cap,job.profile.driver.block));
+        delay.setValue(qMax(index==1?20:index==2?3:0,job.profile.delayMs));
+        ready.setChecked(false);refresh();
+    }
     QLabel estimate,target,connection;
     QPushButton send{"Start cutting"},expand,close{"Cancel"};
     QByteArray tail;
@@ -33,7 +46,7 @@ struct RunSetup:QDialog {
         map.update();
         estimate.setText(QString("Estimated motion    %1\nCut %2 mm    /    Travel %3 mm    /    Lifts %4\nTravel at 300 mm/s, lift cycle 150 ms")
             .arg(cutter::durationText(info.seconds())).arg(info.cut,0,'f',1).arg(info.travel+info.feed,0,'f',1).arg(info.lifts));
-        bool valid=match&&(!feed.isChecked()||!tail.isEmpty());
+        bool valid=match&&(!buffered()||verified.isChecked())&&(!feed.isChecked()||!tail.isEmpty());
         ready.setEnabled(valid);send.setEnabled(valid&&ready.isChecked());
     }
     RunSetup(spool::Job input,int id,QWidget *parent):QDialog(parent),job(input),
@@ -46,7 +59,19 @@ struct RunSetup:QDialog {
         };
         grid->addWidget(heading(QString("CUTTING CONTROLLER    /    #%1    /    ").arg(id)+job.title.left(100)),0,0);
         cutter::fullScreenButton(this,&expand);grid->addWidget(&expand,0,1);
-        grid->addWidget(&map,1,0);
+        auto *left=new QVBoxLayout;grid->addLayout(left,1,0);
+        left->addWidget(&map,1);
+        left->addWidget(heading("TRANSMISSION    /    THIS RUN ONLY"));
+        preset.addItems({"Saved profile","Slow serial","Long roll"});
+        if(!job.profile.dmpl)preset.addItem("Adaptive buffer (HP-GL)");
+        left->addWidget(&preset);
+        auto *settings=new QHBoxLayout;left->addLayout(settings);
+        block.setRange(16,1024);block.setSuffix(" B");
+        delay.setRange(0,1000);delay.setSuffix(" ms");
+        settings->addWidget(new QLabel("Block limit"));settings->addWidget(&block,1);
+        settings->addWidget(new QLabel("Command delay"));settings->addWidget(&delay,1);
+        left->addWidget(&verified);
+        verified.setToolTip("Requires bidirectional serial and free space replies in bytes. A missing or invalid reply stops transmission.");
         auto *side=new QVBoxLayout;grid->addLayout(side,1,1);
         side->addWidget(heading("01    "+job.profile.name+"    /    "+job.profile.language()));
         for(auto port:QSerialPortInfo::availablePorts())
@@ -63,7 +88,7 @@ struct RunSetup:QDialog {
         feed.setEnabled(!job.profile.dmpl);side->addWidget(&feed);
         extra.setRange(.1,500);extra.setValue(10);extra.setSuffix(" mm");extra.setPrefix("Beyond furthest cut    ");
         side->addWidget(&extra);side->addWidget(&target);side->addStretch();
-        auto *details=new QLabel(QString("%1 × %2 mm    /    Passes per path  %3\n").arg(job.width).arg(job.height).arg(job.passes)+job.profile.summary());
+        auto *details=new QLabel(QString("%1 × %2 mm    /    Passes per path  %3\n").arg(job.width).arg(job.height).arg(job.passes)+job.profile.summary(false));
         for(auto *l:{details,&connection,&estimate,&target}){
             l->setWordWrap(true);l->setMinimumHeight(66);l->setTextFormat(Qt::PlainText);l->setStyleSheet("color:#183850;background:#e5eef5;padding:7px;font-size:14px;");
         }
@@ -75,6 +100,11 @@ struct RunSetup:QDialog {
         send.setStyleSheet("QPushButton{background:#087870;color:white;font-weight:bold;padding:12px;}QPushButton:disabled{background:#738699;}");
         actions->addWidget(&close);actions->addWidget(&send,1);
         auto changed=[this]{ready.setChecked(false);refresh();};
+        applyPreset();
+        connect(&preset,QOverload<int>::of(&QComboBox::currentIndexChanged),this,&RunSetup::applyPreset);
+        connect(&block,QOverload<int>::of(&QSpinBox::valueChanged),this,changed);
+        connect(&delay,QOverload<int>::of(&QSpinBox::valueChanged),this,changed);
+        connect(&verified,&QCheckBox::toggled,this,changed);
         connect(&ports,QOverload<int>::of(&QComboBox::currentIndexChanged),this,changed);
         connect(&feed,&QCheckBox::toggled,this,changed);
         connect(&extra,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,changed);
