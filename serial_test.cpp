@@ -1,5 +1,6 @@
 // Linux-only integration test. All traffic is confined to a new pseudo-terminal.
 #include "jog.h"
+#include "registration_head.h"
 #include "roll_check.h"
 #include <QJSEngine>
 #include "connection_wizard.h"
@@ -104,6 +105,57 @@ int main(int argc,char **argv){
     if(!checkReply("CUTTER-63\r","CUTTER-63")||!checkReply("OI;\r","echoed")||
        !checkReply(QByteArray(130,'X'),"Unexpected"))return 48;
     port.close();
+    {
+        auto config=profile;config.driver={100,256,true,false,true};
+        config.scaleX=1.02;config.scaleY=.98;config.name="Virtual HP-GL cutter";
+        cutter::RegistrationHead head(config,{210,297},
+            {{10,287},{200,287},{10,10},{200,10},{105,287},{105,10},{10,148.5},{200,148.5}},1,nullptr);
+        head.show();
+        auto spin=[](){QEventLoop loop;QTimer::singleShot(45,&loop,&QEventLoop::quit);loop.exec();};
+        auto respond=[&](QByteArray bytes){
+            if(write(master,bytes.constData(),bytes.size())!=bytes.size())return false;
+            spin();return true;
+        };
+        auto acceptMove=[]{
+            QTimer::singleShot(10,[]{
+                if(auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))box->button(QMessageBox::Yes)->click();
+            });
+        };
+        head.permit.click();head.link.click();spin();
+        if(!head.read.isEnabled()||head.go.isEnabled()||read(master,&probe,1)>0)return 120;
+        head.read.click();spin();
+        if(receive(3)!="OA;"||!respond("0,")||head.save.isEnabled()||!respond("0,0\r")||!head.go.isEnabled())return 121;
+        head.left.click();spin();
+        if(read(master,&probe,1)>0)return 122;
+        for(int i=0;i<head.targets.size();++i){
+            if(head.row()!=i||head.apply.isEnabled())return 123;
+            acceptMove();head.go.click();spin();
+            auto expected=config.driver.axes(head.units(head.targets[i]));
+            QByteArray xy=QByteArray::number(expected.x())+","+QByteArray::number(expected.y());
+            QByteArray move="PU;PA;PU"+xy+";PU;OA;";
+            auto received=receive(move.size());
+            if(received!=move||head.save.isEnabled()||!respond(xy+",0\r"))return 124;
+            if(i==0){
+                head.step.setCurrentIndex(0);
+                acceptMove();head.right.click();spin();
+                QByteArray jog="PU;PA;PU-28126,1030;PU;OA;";
+                if(receive(jog.size())!=jog||!respond("-28126,1030,0\r"))return 125;
+                xy="-28126,1030";
+            }
+            head.save.click();spin();
+            if(receive(3)!="OA;"||!respond(xy+",0\r")||!head.located)return 126;
+        }
+        if(!head.apply.isEnabled()||qAbs(head.samples.first().x()-10.098)>.001)return 127;
+        if(app.arguments().contains("--capture"))head.grab().save("/tmp/registration87.png");
+        head.save.click();spin();
+        if(receive(3)!="OA;"||!respond("-14553,20400,1\r")||head.device.isOpen()||
+            head.apply.isEnabled()||head.permit.isChecked())return 128;
+        head.permit.click();head.link.click();head.read.click();spin();
+        if(receive(3)!="OA;"||!respond("0,0,0\r")||!head.go.isEnabled())return 129;
+        acceptMove();head.go.click();spin();
+        QByteArray lastMove="PU;PA;PU-14553,20400;PU;OA;";
+        if(receive(lastMove.size())!=lastMove||!respond("0,0,0\r")||head.device.isOpen()||head.save.isEnabled())return 130;
+    }
     {
         auto simulated=profile;simulated.name="Virtual cutter    /    Test session";
         simulated.driver={100,16,true,false,true};

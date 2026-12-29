@@ -97,6 +97,7 @@ struct Dialog:QDialog {
     const QStringList labels{"A  Top left","B  Top right","C  Bottom left","D  Bottom right","E  Top centre","F  Bottom centre","G  Left centre","H  Right centre"};
     QPushButton pen{"Preview pen proof"};
     QSpinBox copies,batchPage;
+    QPushButton machine{"Machine registration..."},plotMarks{"Pen test marks..."};
     QPushButton save{"Export print PDF"},preview{"Preview contour cut"},reset{"Reset marks"};
     QLabel status,summary;
     PaperView view;
@@ -181,6 +182,9 @@ struct Dialog:QDialog {
         form->addRow("Check tolerance",&tolerance);
         auto *actions=new QHBoxLayout;
         actions->addWidget(&manual);actions->addWidget(&reset);form->addRow(actions);
+        auto *assist=new QHBoxLayout;
+        assist->addWidget(&machine);assist->addWidget(&plotMarks);form->addRow(assist);
+        plotMarks.setToolTip("Preview nominal registration crosses on blank test stock with a pen.");
         view.setToolTip("Drag rings for rough placement. Enter precise machine readings before verification.");
         view.moved=[this](int i,QPointF pt){
             resetting=true;

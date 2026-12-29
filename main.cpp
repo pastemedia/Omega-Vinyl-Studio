@@ -21,6 +21,7 @@
 #include "roll_check.h"
 #include "driver_setup.h"
 #include "jog.h"
+#include "registration_head.h"
 #include "console.h"
 #include "run_setup.h"
 #include <QtNetwork/QTcpServer>
@@ -781,7 +782,7 @@ struct Studio:QMainWindow {
     }
     void printCut(const sticker::Source *label=nullptr){
         sticker::Dialog dialog(js,visibleArt(),QSizeF(widthMM.value(),heightMM.value()),this,label);
-        auto review=[&](const QPainterPath &contours,QSizeF paper,bool pen){
+        auto review=[&](const QPainterPath &contours,QSizeF paper,bool pen,bool testMarks=false){
             if(paper.width()>widthMM.value()||paper.height()>heightMM.value()){
                 QMessageBox::warning(&dialog,"Sheet exceeds material","Choose a smaller sheet or increase the usable material dimensions in Production.");
                 return;
@@ -789,11 +790,32 @@ struct Studio:QMainWindow {
             auto result=prepareArt({{contours,Qt::black}},QString(),paper.height(),true,paper.width(),false,0,pen);
             auto proof=penProfile();
             const int number=dialog.sheet.pageIndex+1;
-            showJob(result,false,QString("Sticker contours / Sheet %1 of %2").arg(number).arg(dialog.sheet.pages),
-                    paper.height(),QString(pen?"proof-sheet-%1.plt":"contours-sheet-%1.plt").arg(number),paper.width(),false,pen?&proof:nullptr,pen);
+            showJob(result,false,QString(testMarks?"Registration test marks / Sheet %1 of %2":"Sticker contours / Sheet %1 of %2").arg(number).arg(dialog.sheet.pages),
+                    paper.height(),QString(testMarks?"registration-%1.plt":pen?"proof-sheet-%1.plt":"contours-sheet-%1.plt").arg(number),paper.width(),false,pen?&proof:nullptr,pen);
         };
         dialog.output=[&](const QPainterPath &path,QSizeF paper){review(path,paper,false);};
         dialog.proofOutput=[&](const QPainterPath &path,QSizeF paper){review(path,paper,true);};
+        auto ready=[&]{
+            if(dialog.timer.isActive())dialog.refresh();
+            dialog.verified.setChecked(false);
+            if(!dialog.sheet.error.isEmpty()){warn(dialog.sheet.error);return false;}
+            auto paper=dialog.sheet.settings.paper;
+            if(paper.width()>profiles.current().driver.usableWidth(widthMM.value())||paper.height()>heightMM.value()){
+                warn("Sheet exceeds usable machine travel. Check material and profile limits.");return false;
+            }
+            return true;
+        };
+        connect(&dialog.plotMarks,&QPushButton::clicked,&dialog,[&]{
+            if(ready())review(sticker::crosses(dialog.sheet),dialog.sheet.settings.paper,true,true);
+        });
+        connect(&dialog.machine,&QPushButton::clicked,&dialog,[&]{
+            if(!ready())return;
+            cutter::RegistrationHead head(profiles.current(),dialog.sheet.settings.paper,
+                sticker::nominal(dialog.sheet),dialog.sheet.pageIndex+1,&dialog);
+            if(head.exec()!=QDialog::Accepted||!head.apply.isEnabled())return;
+            dialog.manual.setChecked(true);
+            dialog.loadMarks(head.samples);
+        });
         dialog.exec();
     }
     static QString panelName(int index,QString colour){
@@ -1192,7 +1214,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 8.6.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 8.7.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1315,7 +1337,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   8.6");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   8.7");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1665,7 +1687,7 @@ int main(int argc,char **argv){
         }
         {
             QPainterPath symbol;symbol.addEllipse(0,0,40,40);
-            sticker::Options options;options.copies=3;
+            sticker::Options options;options.copies=3;options.four=true;options.perimeter=true;
             auto sheet=sticker::arrange(sticker::vectors({{symbol,Qt::red}}),options);
             if(!sheet.error.isEmpty())return 81;
             auto measured=sticker::nominal(sheet);
@@ -1674,6 +1696,9 @@ int main(int argc,char **argv){
             if(!alignment.error.isEmpty())return 82;
             auto corrected=alignment.transform.map(sheet.contour);
             window.weed.setChecked(true);window.mirror.setChecked(true);window.copies.setValue(5);
+            auto crosses=window.prepareArt({{sticker::crosses(sheet),Qt::black}},QString(),297,true,210,false,0,true);
+            auto testPlot=artwork::plot(crosses.property("hpgl").toString().toLatin1());
+            if(crosses.isError()||!testPlot.error.isEmpty()||testPlot.paths.size()!=17)return 1006;
             for(bool pen:{false,true}){
                 auto result=window.prepareArt({{corrected,Qt::black}},QString(),297,true,210,false,0,pen);
                 if(result.isError()||result.property("open").toInt()!=0||
@@ -1948,6 +1973,20 @@ int main(int argc,char **argv){
         #include "driver_setup_tests.inc"
         #include "compatibility_tests.inc"
         #include "communication_tests.inc"
+        {
+            cutter::Profile p;p.port="COM7";p.driver={100,256,true,false,true};
+            p.scaleX=1.02;p.scaleY=.98;
+            cutter::RegistrationHead head(p,{210,297},{{10,287},{200,287},{10,10}},1,nullptr);
+            auto target=head.units({10,287});
+            if(head.link.isEnabled()||head.go.isEnabled()||head.apply.isEnabled()||
+               target!=QPoint(1020,28126)||head.physical(target)!=QPointF(10,287))return 1003;
+            head.permit.click();
+            if(!head.link.isEnabled()||head.save.isEnabled()||head.step.count()!=3)return 1004;
+            p.dmpl=true;
+            cutter::RegistrationHead blocked(p,{210,297},head.targets,1,nullptr);
+            blocked.permit.click();
+            if(blocked.link.isEnabled())return 1005;
+        }
         #include "weeding_tests.inc"
         #include "sign_tests.inc"
         #include "vinyl_tests.inc"
