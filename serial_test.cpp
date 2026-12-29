@@ -17,6 +17,19 @@ int main(int argc,char **argv){
     if(cutter::openPort(port,name,profile).isEmpty()||port.isOpen())return 39;
     profile.adapter.clear();
     if(!cutter::openPort(port,name,profile).isEmpty())return 2;
+    // A pseudo-terminal may expose a serial write over several reads.
+    auto receive=[&](int count){
+        char travel[256];
+        QByteArray result;
+        QElapsedTimer deadline;deadline.start();
+        while(result.size()<count&&deadline.elapsed()<1000){
+            pollfd input{master,POLLIN,0};
+            if(poll(&input,1,100)<=0)continue;
+            int n=read(master,travel,sizeof travel);
+            if(n>0)result.append(travel,n);
+        }
+        return result;
+    };
     char probe;
     if(read(master,&probe,1)>0||port.baudRate()!=profile.baud)return 8;
     port.close();
@@ -65,9 +78,9 @@ int main(int argc,char **argv){
         });
         panel.send.click();
         if(!panel.jog.waiting||panel.send.isEnabled()||panel.pad.isEnabled())return 18;
-        char motion[64];
-        int moved=read(master,motion,sizeof motion);
-        if(moved<=0||QByteArray(motion,moved)!="PU;PA;PU-2000,1000;PU;")return 19;
+        QByteArray expectedMove="PU;PA;PU-2000,1000;PU;";
+        int moved=expectedMove.size();
+        if(receive(moved)!=expectedMove)return 19;
         panel.ack.click();
         if(panel.jog.confirmed!=QPoint(1000,2000)||panel.send.isEnabled())return 20;
         if(panel.tx!=moved||panel.ready.isChecked())return 31;
@@ -83,9 +96,8 @@ int main(int argc,char **argv){
                 if(prompt)prompt->button(QMessageBox::Yes)->click();
             });
             panel.send.click();
-            int count=read(master,motion,sizeof motion);
             QByteArray expected=mode==cutter::JogPanel::Lift?"PU;":mode==cutter::JogPanel::Settings?"VS8;FS15;":"PD;PU;";
-            if(count<=0||QByteArray(motion,count)!=expected||!panel.jog.waiting)return 35;
+            if(receive(expected.size())!=expected||!panel.jog.waiting)return 35;
             panel.ack.click();
             if(panel.ready.isChecked()||panel.jog.confirmed!=panel.zero)return 36;
         }
@@ -97,8 +109,8 @@ int main(int argc,char **argv){
             if(prompt)prompt->button(QMessageBox::Yes)->click();
         });
         panel.send.click();
-        char route[256];int n=read(master,route,sizeof route);
-        if(n<=0||QByteArray(route,n)!="PU;PA;PU-3000,1500;PU-3000,4000;PU-6000,4000;PU-6000,1500;PU-3000,1500;PU-2000,1000;PU;")return 41;
+        QByteArray trace="PU;PA;PU-3000,1500;PU-3000,4000;PU-6000,4000;PU-6000,1500;PU-3000,1500;PU-2000,1000;PU;";
+        if(receive(trace.size())!=trace)return 41;
         if(!panel.jog.waiting||panel.send.isEnabled()||!panel.log.toPlainText().contains("4f 4b"))return 42;
         panel.ack.click();
         if(panel.jog.confirmed!=QPoint(1000,2000)||panel.ready.isChecked())return 43;
@@ -113,31 +125,27 @@ int main(int argc,char **argv){
     if(!cutter::openPort(port,name,profile).isEmpty())return 9;
     const QByteArray frame("IN;PA;PU;PU420,2400;PU1260,2400;PU1260,3200;PU420,3200;PU420,2400;PU0,0;PU;");
     if(!cutter::transfer(port,frame,2,nullptr).isEmpty())return 11;
-    char travel[256];
-    QByteArray framed;
-    while(framed.size()<frame.size()){
-        auto size=read(master,travel,sizeof travel);
-        if(size<=0)return 12;
-        framed.append(travel,int(size));
-    }
-    if(framed!=frame)return 13;
+    if(receive(frame.size())!=frame)return 13;
     QByteArray dmpl=cutter::dmpl2("IN;PA;PU40,80;PD120,160;PU;");
     QElapsedTimer timer;timer.start();
     if(!cutter::transfer(port,dmpl,1,nullptr,64,20,true).isEmpty()||timer.elapsed()<100)return 22;
-    int got=read(master,travel,sizeof travel);
-    if(got!=dmpl.size()||QByteArray(travel,got)!=dmpl||!cutter::commandLog().first().contains(QString::fromLatin1(dmpl)))return 23;
+    if(receive(dmpl.size())!=dmpl||!cutter::commandLog().first().contains(QString::fromLatin1(dmpl)))return 23;
     QByteArray paced("IN;PA;PU10,20;PD50,60;PU;");
     timer.restart();
     if(!cutter::transfer(port,paced,1,nullptr,64,25).isEmpty()||timer.elapsed()<95)return 24;
-    got=read(master,travel,sizeof travel);
-    if(got!=paced.size()||QByteArray(travel,got)!=paced)return 25;
+    if(receive(paced.size())!=paced)return 25;
+    QByteArray withFeed=paced+"PU;PA;PU50,200;PU;";
+    cutter::RunInfo planned;
+    qint64 sent=0;
+    if(!cutter::transfer(port,withFeed,2,nullptr,16,0,false,"Test job",&planned,true,&sent).isEmpty()
+       ||sent!=withFeed.size()||receive(withFeed.size())!=withFeed)return 49;
     for(int i=0;i<31;++i)cutter::recordTransfer(name,"HP-GL",QByteArray(3000,'X'),3000,{});
     if(cutter::commandLog().size()!=30||cutter::commandLog().first().contains(QString(2049,'X')))return 26;
     cutter::commandLog().clear();
     QByteArray job("IN;PA;PU200,200;PD600,600;PU;");
     job=job.repeated(150);
     bool held=false;
-    QByteArray echoed;char buf[1024];int n;
+    QByteArray echoed;
     qint64 received=0;
     auto monitor=QObject::connect(&port,&QSerialPort::bytesWritten,[&](qint64 size){
         received+=size;
@@ -147,7 +155,7 @@ int main(int argc,char **argv){
         if(!pause)return;
         pause->click();
         QTimer::singleShot(1150,pause,[&,pause]{
-            while((n=read(master,buf,sizeof buf))>0)echoed.append(buf,n);
+            echoed=receive(64);
             held=echoed==job.left(64);
             pause->click();
         });
@@ -156,7 +164,7 @@ int main(int argc,char **argv){
     QObject::disconnect(monitor);
     if(!held)return 10;
     if(!error.isEmpty()){qWarning()<<error;return 3;}
-    while((n=read(master,buf,sizeof buf))>0)echoed.append(buf,n);
+    echoed+=receive(job.size()-echoed.size());
     if(echoed!=job)return 4;
     qInfo()<<"exact transfer"<<echoed.size();
     // Leave the peer unread until the output queue blocks.
@@ -170,7 +178,7 @@ int main(int argc,char **argv){
             }
     });
     error=cutter::transfer(port,job.repeated(200),2,nullptr);
-    if(!error.contains("cancelled"))return 7;
+    if(!error.contains("cancelled")){qWarning()<<error;return 7;}
     QTimer::singleShot(10,[master]{close(master);});
     error=cutter::transfer(port,job.repeated(200),2,nullptr);
     qInfo()<<"disconnect"<<error;

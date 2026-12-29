@@ -1,6 +1,7 @@
 #pragma once
 #include <QtWidgets>
 #include "driver.h"
+#include "transfer_panel.h"
 #include "protocol.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
@@ -383,45 +384,23 @@ inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool r
 }
 // Queue at most one block at a time. Never resend a partially written block
 // after cancellation, an I/O error, or a stall.
-inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={}){
+inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,QWidget *parent,int block=256,int delayMs=0,bool dmpl=false,QString context={},const RunInfo *run=nullptr,bool full=false,qint64 *sent=nullptr){
     if(delayMs<0||delayMs>1000||block<16||block>1024||bytes.isEmpty())return "Invalid transfer size.";
-    QDialog progress(parent);
-    progress.setObjectName("serialTransfer");
-    progress.setWindowModality(Qt::ApplicationModal);
-    progress.setWindowTitle("Cutting Manager   /   "+device.portName());
-    progress.setMinimumWidth(480);
-    QVBoxLayout layout(&progress);
     QString language=dmpl?"DMPL 2":"HP-GL";
-    QLabel status("Sending "+language),note("Progress tracks bytes sent. Check completion at the cutter. Pause and stop affect new data only. Use the cutter stop for buffered motion.");
-    note.setWordWrap(true);
-    QProgressBar bar;bar.setRange(0,bytes.size());bar.setValue(0);
-    bar.setFormat("%p% sent");bar.setAlignment(Qt::AlignCenter);
-    status.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:10px;");
-    QPushButton pause("Pause sending"),stop("Stop sending");
-    stop.setObjectName("stopTransfer");stop.setText("Stop sending   F12");
-    auto *abortKey=new QShortcut(QKeySequence(Qt::Key_F12),&progress);
-    abortKey->setAutoRepeat(false);
-    QObject::connect(abortKey,&QShortcut::activated,&progress,&QDialog::reject);
-    stop.setStyleSheet("background:#ae2938;color:white;font-weight:bold;padding:8px;");
-    pause.setObjectName("pauseTransfer");pause.setAutoDefault(false);stop.setAutoDefault(false);
-    QHBoxLayout controls;controls.addStretch();controls.addWidget(&pause);controls.addWidget(&stop);
-    if(!context.isEmpty()){
-        auto *job=new QLabel(context);job->setWordWrap(true);job->setTextFormat(Qt::PlainText);
-        job->setStyleSheet("color:#19334c;font-weight:bold;padding:6px;");
-        layout.addWidget(job);
-    }
-    QLabel phase("Transmitting   /   "+device.portName());
-    layout.addWidget(&phase);
-    layout.addWidget(&status);layout.addWidget(&bar);layout.addWidget(&note);layout.addLayout(&controls);
+    TransferPanel progress(parent,device.portName(),language,bytes.size(),context,run);
+    auto &pause=progress.pause;auto &stop=progress.stop;
     bool paused=false;
     QElapsedTimer elapsed;elapsed.start();
-    qint64 lastUpdate=-250;
+    qint64 heldAt=0,heldTime=0;
     QEventLoop loop;
     QTimer stall,pacing;
     pacing.setSingleShot(true);pacing.setTimerType(Qt::PreciseTimer);
     stall.setSingleShot(true);stall.setInterval(seconds*1000);
     QString failure;
     qint64 queued=0,written=0;
+    QTimer heartbeat;
+    auto update=[&]{progress.report(written,(paused?heldAt:elapsed.elapsed())-heldTime,paused);};
+    QObject::connect(&heartbeat,&QTimer::timeout,&loop,update);
     bool done=false;
     auto finish=[&](QString message){
         if(done)return;
@@ -444,7 +423,9 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QObject::connect(&pacing,&QTimer::timeout,&loop,pump);
     QObject::connect(&pause,&QPushButton::clicked,&loop,[&]{
         paused=!paused;
-        phase.setText((paused?"PAUSED   /   ":"Transmitting   /   ")+device.portName());
+        if(paused)heldAt=elapsed.elapsed();else heldTime+=elapsed.elapsed()-heldAt;
+        progress.phase.setText((paused?"PAUSED    /    ":"SENDING    /    ")+device.portName()+"    /    "+language);
+        update();
         pause.setText(paused?"Resume sending":"Pause sending");
         if(paused)stall.stop();
         else{if(!pacing.isActive())stall.start();QTimer::singleShot(0,&loop,pump);}
@@ -458,21 +439,18 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
     QObject::connect(&device,&QSerialPort::bytesWritten,&loop,[&](qint64 n){
         if(done||n<=0)return;
         written+=n;if(!paused)stall.start();
-        auto ms=elapsed.elapsed();
-        if(ms-lastUpdate>=250||written==bytes.size()){
-            lastUpdate=ms;
-            status.setText(language+QString("    /    %1 of %2 bytes    /    %3 s elapsed\n%4 bytes/s average    /    %5 bytes left")
-                .arg(written).arg(bytes.size()).arg(ms/1000.,0,'f',1).arg(written*1000/qMax<qint64>(1,ms)).arg(bytes.size()-written));
-        }
-        bar.setValue(int(written));
+        if(written==bytes.size())update();
         if(delayMs&&written==queued&&written<bytes.size()&&bytes.at(int(written)-1)==(dmpl?' ':';')){
             stall.stop();pacing.start(delayMs);
         }else QTimer::singleShot(0,&loop,pump);
     });
-    progress.show();stall.start();
+    if(full)progress.showFullScreen();else progress.show();
+    if(full)progress.expand.setText("Window   F11");
+    heartbeat.start(200);stall.start();
     QTimer::singleShot(0,&loop,pump);
     loop.exec();
     if(!failure.isEmpty())device.clear(QSerialPort::Output);
+    if(sent)*sent=written;
     recordTransfer(device.portName(),language,bytes,written,failure);
     return failure;
 }

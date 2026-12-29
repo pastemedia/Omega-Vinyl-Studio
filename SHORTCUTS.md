@@ -1,4 +1,6 @@
 # Keyboard shortcuts
+F11 toggles full screen in cutting setup and serial transfer windows.
+
 
 During an active serial transfer, F12 stops further sending. Use the physical machine stop for buffered motion.
 

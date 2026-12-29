@@ -19,6 +19,7 @@
 #include "plotter.h"
 #include "jog.h"
 #include "console.h"
+#include "run_setup.h"
 #include <QtSerialPort/QSerialPort>
 #include <QtSerialPort/QSerialPortInfo>
 #define NANOSVG_IMPLEMENTATION
@@ -624,11 +625,24 @@ struct Studio:QMainWindow {
             if(queue)queue->finish(id,spool::Failed,reason);
             warn(reason);
         };
-        const auto payload=profile.wire(bytes);
+        auto payload=profile.wire(bytes);
         if(payload.isEmpty())return unavailable("The selected protocol cannot represent this job.");
         QStringList ports;
         for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
         QString port=profile.port;
+        cutter::RunInfo run;
+        bool full=false;
+        QString feedNote;
+        if(queue){
+            auto job=queue->read(id);job.profile=profile;
+            consoleui::RunSetup setup(job,id,this);
+            if(setup.exec()!=QDialog::Accepted)return decline();
+            port=setup.ports.currentText();full=setup.isFullScreen();run=setup.info;
+            if(!setup.tail.isEmpty()){
+                payload+=setup.tail;
+                feedNote=setup.target.text().section('\n',0,0);
+            }
+        }
         if(ports.isEmpty())return unavailable("No serial ports found.");
         if(port.isEmpty()){
             bool ok=false;
@@ -649,7 +663,7 @@ struct Studio:QMainWindow {
         if(profile.dmpl)message+="\nExperimental DMPL mode 2. Verify the language, device speed and force before sending.";
         QMessageBox prompt(QMessageBox::Warning,pen?"Confirm pen plot":motion.isEmpty()?"Confirm physical cut":"Confirm tool-up motion",message,QMessageBox::Yes|QMessageBox::No,this);
         prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
-        if(prompt.exec()!=QMessageBox::Yes)return decline();
+        if(!queue&&prompt.exec()!=QMessageBox::Yes)return decline();
         profile.port=port;
         QString context;
         if(queue){
@@ -660,12 +674,13 @@ struct Studio:QMainWindow {
         QSerialPort device;
         auto failure=cutter::openPort(device,port,profile);
         if(!failure.isEmpty())return unavailable(failure);
-        auto error=cutter::transfer(device,payload,profile.timeout,this,profile.driver.block,profile.delayMs,profile.dmpl,context);
+        qint64 sent=0;
+        auto error=cutter::transfer(device,payload,profile.timeout,this,profile.driver.block,profile.delayMs,profile.dmpl,context,queue?&run:nullptr,full,&sent);
         device.close();
         if(queue)queue->finish(id,error.isEmpty()?spool::Sent:error.contains("cancelled")?spool::Cancelled:spool::Failed,
-            error.isEmpty()?QString():error+" Inspect the cutter before re-cutting.");
+            error.isEmpty()?feedNote:QString("%1    /    %2 of %3 bytes. Inspect the machine and clear buffered commands before a full re-cut.").arg(error).arg(sent).arg(payload.size()));
         if(!error.isEmpty())return warn(error+" Check for a partial cut before restarting. No retry was sent.");
-        if(queue&&!profile.dmpl){
+        if(queue&&!profile.dmpl&&feedNote.isEmpty()){
             QMessageBox done(QMessageBox::Information,"Transfer","Bytes sent. Wait for the machine to finish and inspect the cut.",QMessageBox::Ok,this);
             auto *feed=done.addButton("Advance vinyl...",QMessageBox::ActionRole);
             done.setDefaultButton(QMessageBox::Ok);done.exec();
@@ -1092,7 +1107,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 6.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 6.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1214,7 +1229,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   6.3");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   6.4");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1444,6 +1459,7 @@ int main(int argc,char **argv){
         if(int result=testProduction(scratch.path(),app.arguments().contains("--capture")))return result;
         if(int result=testRelease(scratch.path(),app.arguments().contains("--capture")))return result;
         #include "spool_tests.inc"
+        #include "controller_tests.inc"
         if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;

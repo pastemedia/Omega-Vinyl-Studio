@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.3
+# Omega Vinyl Studio 6.4
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,17 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Cutting controller in 6.4
+
+Open **Studio → Cutting Manager** (Ctrl+Alt+J), select a ready job and choose **Cutting controller**. Sending a prepared vinyl job directly also opens setup. Press F11 to switch between windowed and full-screen views.
+
+- Confirm the cutter, origin, layout and travel. The motion estimate uses the encoded paths, estimated cut speed, 300 mm/s lifted travel and 150 ms per lift. It excludes acceleration, controller delays and loading. Editing this estimate does not change the speed command.
+- For HP-GL cutters that support absolute pen-up moves, optionally enable automatic feed for this run. The final command holds the last X and moves beyond the furthest cut within the declared sheet length. It follows the cut in the same stream. Confirm roller clearance and tool lift support before starting. Re-cuts always start with automatic feed off.
+- The live dashboard tracks bytes, active transmission time and estimated transfer time remaining. The map shows the planned path. Physical progress is unknown. Pause and F12 stop further sending only. Use the cutter stop for buffered movement.
+- After a fault, inspect the machine, clear its buffer and reset the origin on fresh material. Select the affected entry and **Queue re-cut** for a full replacement. **Repeat last sent** uses the most recently sent cut. Copies creates 1–50 separate ready jobs within a 64 MB limit. Each needs its own confirmation.
+
+![Cutting controller](docs/controller64.png)
 
 ## Plotter Compatibility Centre in 6.3
 
@@ -453,7 +464,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.3** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 6.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

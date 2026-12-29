@@ -19,6 +19,8 @@ struct Manager:QDialog {
     }
     QPushButton first{"Move to front"},send{"Send selected..."},cancel{"Cancel job"},copy{"Queue re-cut"},closeButton{"Close"};
     std::function<void(int,Job)> dispatch;
+    QSpinBox copies;
+    QPushButton repeat{"Repeat last sent"};
     int selected=0;
     Manager(Queue &store,cutter::Profiles cutters,QWidget *owner):QDialog(owner),db(store),profiles(cutters){
         setWindowTitle("Cutting Manager   /   Omega Vinyl Studio");resize(1160,620);
@@ -61,8 +63,13 @@ struct Manager:QDialog {
             label->setStyleSheet("background:#e6eef6;color:#19334c;padding:9px;");
         }
         layout->addWidget(&details,3,0);layout->addWidget(&note,3,1);
-        auto *bar=new QHBoxLayout;layout->addLayout(bar,4,0,1,2);
-        bar->addWidget(&schedule);bar->addWidget(&measure);bar->addWidget(&first);bar->addWidget(&cancel);bar->addWidget(&copy);bar->addStretch();bar->addWidget(&closeButton);bar->addWidget(&send);
+        auto *runs=new QHBoxLayout;layout->addLayout(runs,4,0,1,2);
+        copies.setRange(1,50);copies.setPrefix("Copies   ");copies.setToolTip("Each copy becomes a separate ready job. Confirm each load and origin.");
+        repeat.setAutoDefault(false);
+        runs->addWidget(&copies);runs->addWidget(&copy);runs->addWidget(&repeat);
+        runs->addWidget(new QLabel("Full cuts only. Reset the origin on fresh material for each job."));runs->addStretch();
+        auto *bar=new QHBoxLayout;layout->addLayout(bar,5,0,1,2);
+        bar->addWidget(&schedule);bar->addWidget(&measure);bar->addWidget(&first);bar->addWidget(&cancel);bar->addStretch();bar->addWidget(&closeButton);bar->addWidget(&send);
         for(auto *b:{&first,&cancel,&copy,&closeButton,&send,&schedule,&measure,&report})b->setAutoDefault(false);
         send.setStyleSheet("QPushButton{background:#087870;color:white;padding:9px 20px;font-weight:bold;}"
                            "QPushButton:disabled{background:#d5dfe7;color:#54677a;}");
@@ -76,9 +83,12 @@ struct Manager:QDialog {
             db.finish(selected,Cancelled,"Cancelled before sending.");refresh();
         });});
         connect(&copy,&QPushButton::clicked,this,[this]{safe([&]{
-            auto job=db.read(selected);
-            auto next=db.add(job,selected);
-            showAll(next);
+            auto next=db.repeatCopies(selected,copies.value());
+            copies.setValue(1);showAll(next);
+        });});
+        connect(&repeat,&QPushButton::clicked,this,[this]{safe([&]{
+            auto next=db.repeatLast(copies.value());
+            copies.setValue(1);showAll(next);
         });});
         connect(&send,&QPushButton::clicked,this,[this]{safe([&]{
             auto job=db.read(selected);
@@ -135,7 +145,7 @@ struct Manager:QDialog {
     }
     void showItem(){
         scene.clear();route.clear();selected=0;
-        send.setText("Send selected...");schedule.setEnabled(false);measure.setEnabled(false);first.setEnabled(false);send.setEnabled(false);cancel.setEnabled(false);copy.setEnabled(false);route.setEnabled(false);
+        send.setText("Cutting controller...");schedule.setEnabled(false);measure.setEnabled(false);first.setEnabled(false);send.setEnabled(false);cancel.setEnabled(false);copy.setEnabled(false);route.setEnabled(false);
         details.setText("Use Add to cutter queue from a cut preview to save prepared paths here.");
         note.setText("Sent means the serial transfer finished. Check the cutter before loading another job.");
         if(table.selectedItems().isEmpty())return;

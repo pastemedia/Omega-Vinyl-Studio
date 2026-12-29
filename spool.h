@@ -90,11 +90,28 @@ public:
         });
         return first;
     }
-    int repeatLast(){
+    int repeatCopies(int source,int count){
+        auto state=one("SELECT state FROM transfers WHERE id=?",{source}).value(0).toInt();
+        if(state==Sending||state==Waiting||count<1||count>50)
+            throw QString("Select a finished or interrupted transfer and choose 1–50 copies.");
+        auto job=read(source);
+        if(qint64(job.data.size())*count>64000000)throw QString("Reduce copies to keep the run below 64 MB.");
+        int first=0;
+        atomic([&]{
+            auto name=job.title;
+            for(int i=1;i<=count;++i){
+                if(count>1)job.title=QString("%1    /    Copy %2 of %3").arg(name).arg(i).arg(count);
+                int id=add(job,source);
+                if(!first)first=id;
+            }
+        });
+        return first;
+    }
+    int repeatLast(int count=1){
         auto record=query("SELECT id FROM transfers WHERE state=? ORDER BY stamp DESC,id DESC LIMIT 1",{Sent});
         if(!record.next())throw QString("No sent cut is available to repeat.");
         int source=record.value(0).toInt();
-        return add(read(source),source);
+        return repeatCopies(source,count);
     }
     static qint64 clockNow(){return QDateTime::currentSecsSinceEpoch();}
     void plan(int id,const cutter::Profile &route,qint64 due){
