@@ -75,3 +75,37 @@
         if(app.arguments().contains("--capture"))demo.grab().save("engine56.png");
     }
 }
+{
+    auto job=js.evaluate("(function(){var a=[];for(var row=0;row<4;row++)for(var col=0;col<3;col++){var x=10+col*42,y=6+row*40; a.push([[x,y],[x+34,y],[x+34,y+28],[x,y+28],[x,y]],[[x+6,y+22],[x+17,y+5],[x+28,y+22],[x+6,y+22]]);}return prepare(a,140,160,1,0,false,false,40,null,{fine:true,offset:.3,overcut:.2});})()");
+    if(job.isError())return 870;
+    cutting::Plan plan(job,160);
+    auto before=plan.output(1);
+    cutting::Preview sim(plan,140,false,true);
+    sim.resize(1050,640);sim.show();app.processEvents();
+    sim.section.setValue(40);
+    sim.findChild<QPushButton*>("sectionOrder")->click();
+    if(plan.travel(plan.order)+4*plan.rewind(plan.order)>plan.travel(sim.original.order)+4*plan.rewind(sim.original.order))return 878;
+    if(sim.bands.size()!=24||!sim.stock.text().contains("4 sections")||before==plan.output(1))return 871;
+    int previous=-1;
+    for(int id:plan.order){
+        if(sim.bands[id]<previous||!plan.output(1).contains(plan.paths[id].code))return 872;
+        previous=sim.bands[id];
+        for(int k=0;k<id;++k)
+            if(plan.paths[id].box.intersects(plan.paths[k].box)&&plan.order.indexOf(k)>plan.order.indexOf(id))return 873;
+    }
+    sim.screen.fitInView(sim.scene.sceneRect(),Qt::KeepAspectRatio);
+    sim.slider.setValue(3750);
+    if(app.arguments().contains("--capture"))sim.grab().save("engine70.png");
+    sim.passes.setValue(2);sim.cutRate.setValue(65);sim.travelRate.setValue(230);
+    sim.liftTime.setValue(123);sim.turnTime.setValue(19);
+    double expected=cutting::Motion(plan,2).seconds(65,230,123,19);
+    if(qAbs(sim.seconds()-expected)>1e-6||!sim.position.text().contains("Lift"))return 874;
+    sim.slider.setValue(10000);
+    if(sim.head->pos()!=plan.paths[plan.order.last()].points.last())return 875;
+    sim.section.setValue(70);
+    if(!sim.bands.isEmpty())return 876;
+    auto span=js.evaluate("prepare([[[5,10],[25,10],[25,90],[5,90],[5,10]],[[10,75],[15,75],[15,80],[10,80],[10,75]]],30,100,1,0,false,true,40)");
+    cutting::Plan cross(span,100);
+    auto sections=cross.bySection(25);
+    if(sections!=QVector<int>({0,3,-1})||cross.order!=QVector<int>({0,1,2})||cross.output(1)!=span.property("hpgl").toString().toLatin1())return 877;
+}

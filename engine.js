@@ -20,7 +20,8 @@ function toolPath(points,offset,extra,budget,fine,stats) {
             // Fine mode caps pivot chord sag at half a device unit before rounding.
             var step=Math.PI/12;
             if(fine&&Math.abs(turn)>=Math.PI/3){
-                step=Math.PI/24;
+                // Use finer angular steps around the tips of acute letters.
+                step=Math.abs(turn)>=2*Math.PI/3?Math.PI/36:Math.PI/24;
                 if(stats)stats.pivots++;
             }
             if(fine&&offset>0.5)step=Math.min(step,2*Math.acos(1-0.5/offset));
@@ -264,7 +265,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     // A strictly enclosed loop has smaller bounds even for winding paths
     // whose signed areas cancel. Keep open strokes first and weed boxes last.
     paths.sort(function(a,b){
-        if(options&&options.fine&&a.kind==="Art"&&b.kind==="Art"){
+        if(a.kind==="Art"&&b.kind==="Art"){
             if(a.rank!==b.rank)return a.rank-b.rank;
         }
         return a.area-b.area;

@@ -98,8 +98,32 @@ struct Plan {
         }
         return changed;
     }
+    double reach(int index) const{
+        const auto &path=paths[index];
+        return qMax(0.,height-path.points.boundingRect().top());
+    }
+    // Section numbers are measured from the lower-left feed origin. Schedule
+    // each whole contour where its furthest compensated point fits. Respect
+    // the source order for overlapping artwork even across band boundaries.
+    QVector<int> bySection(int length){
+        if(length<1||paths.size()>2000||order.isEmpty())return {};
+        QVector<int> band(paths.size(),-1);
+        for(int i=0;i<paths.size();++i){
+            if(paths[i].kind!="Art")continue;
+            band[i]=qMax(0,int(std::ceil((reach(i)-1e-7)/length))-1);
+            for(int j=0;j<i;++j)
+                if(band[j]>band[i]&&paths[i].box.intersects(paths[j].box))band[i]=band[j];
+        }
+        Plan sweep=*this;
+        if(!reorder(false,false,&band))return {};
+        if(sweep.reorder(true,true,&band)&&rollCost(sweep.order)<rollCost(order))order=sweep.order;
+        return band;
+    }
 private:
-    bool reorder(bool roll,bool forward){
+    double rollCost(const QVector<int> &sequence) const{
+        return travel(sequence)+4*rewind(sequence);
+    }
+    bool reorder(bool roll,bool forward,const QVector<int> *band=nullptr){
         QVector<int> pending(paths.size()),candidate,finish;
         auto cost=[roll](QPointF a,QPointF b){
             return QLineF(a,b).length()+(roll?4*qMax(0.,b.y()-a.y()):0.);
@@ -116,7 +140,11 @@ private:
             for(int i=0;i<paths.size();++i)if(!pending[i]){
                 const auto &start=paths[i].points.first();
                 double d=cost(last,start);
-                if(forward&&best>=0){
+                if(band&&best>=0){
+                    if(band->at(i)>band->at(best))continue;
+                    if(band->at(i)<band->at(best))minimum=std::numeric_limits<double>::infinity();
+                }
+                if(forward&&best>=0&&(!band||band->at(i)==band->at(best))){
                     double y=paths[best].points.first().y();
                     if(start.y()<y)continue;
                     if(start.y()>y)minimum=std::numeric_limits<double>::infinity();
@@ -134,6 +162,7 @@ private:
         for(int round=0;round<6;++round){
             bool improved=false;
             for(int i=0;i+1<candidate.size()-finish.size();++i){
+                if(band&&band->at(candidate[i])!=band->at(candidate[i+1]))continue;
                 auto &a=paths[candidate[i]].points;
                 auto &b=paths[candidate[i+1]].points;
                 if(paths[candidate[i]].box.intersects(paths[candidate[i+1]].box))continue;
@@ -147,7 +176,37 @@ private:
             }
             if(!improved)break;
         }
-        if(roll){
+        // Move a whole contour past a short run of independent neighbours.
+        // Evaluate only changed links, including asymmetric open-path ends.
+        int count=candidate.size()-finish.size();
+        for(int i=1;i<count;++i){
+            int id=candidate[i],best=i;
+            const auto &move=paths[id].points;
+            auto end=paths[candidate[i-1]].points.last();
+            double removal=cost(end,move.first()),gain=1e-7;
+            if(i+1<candidate.size()){
+                auto next=paths[candidate[i+1]].points.first();
+                removal+=cost(move.last(),next)-cost(end,next);
+            }
+            for(int j=i-1;j>=qMax(0,i-12);--j){
+                int other=candidate[j];
+                if((band&&band->at(other)!=band->at(id))||paths[id].box.intersects(paths[other].box))break;
+                auto from=j?paths[candidate[j-1]].points.last():QPointF(0,height);
+                auto to=paths[other].points.first();
+                double saved=removal+cost(from,to)-cost(from,move.first())-cost(move.last(),to);
+                if(saved>gain){gain=saved;best=j;}
+            }
+            if(best!=i)candidate.move(i,best);
+        }
+        if(band){
+            // Compare against stable grouping using the same cost as this sweep.
+            auto stable=order;
+            std::stable_sort(stable.begin(),stable.end(),[&](int a,int b){
+                if(band->at(a)<0)return false;
+                return band->at(b)<0||band->at(a)<band->at(b);
+            });
+            if(roll?rollCost(stable)<rollCost(candidate):travel(stable)<travel(candidate))candidate=stable;
+        }else if(roll){
             double saved=rewind(order)-rewind(candidate);
             if(saved<=1e-6||travel(candidate)-travel(order)>4*saved)return false;
         }else if(travel(candidate)>=travel(order))return false;
@@ -222,7 +281,47 @@ struct Preview:QWidget {
         }else screen.fitInView(scene.sceneRect(),Qt::KeepAspectRatio);
         slider.setValue(0);seek(0);
     }
-    QVector<double> distances;
+    QSpinBox section;
+    QVector<int> bands;
+    QLabel stock;
+    // Path geometry stays in sheet coordinates. Separate dwell and motion
+    // intervals keep the simulated holder stationary at lifts and corners.
+    QVector<double> arrivals,departures;
+    QElapsedTimer playback;
+    double startTick=0;
+    void timing(){
+        pause();
+        arrivals.fill(0,route.size());departures.fill(0,route.size());
+        int next=0;
+        QPointF previous;
+        for(int i=1;i<route.size();++i){
+            bool up=next<starts.size()&&starts[next]==i;
+            auto v=route[i]-route[i-1];
+            double hold=0;
+            if(up){
+                ++next;previous={};hold=liftTime.value()/1000.;
+            }else if(!v.isNull()){
+                if(!previous.isNull()){
+                    double cross=previous.x()*v.y()-previous.y()*v.x();
+                    hold=std::atan2(std::abs(cross),QPointF::dotProduct(previous,v))*2/std::acos(-1.)*turnTime.value()/1000.;
+                }
+                previous=v;
+            }
+            departures[i]=arrivals[i-1]+hold;
+            arrivals[i]=departures[i]+QLineF(route[i-1],route[i]).length()/(up?travelRate.value():cutRate.value());
+        }
+        if(head)seek(slider.value());
+    }
+    QPair<int,int> interval() const{
+        int row=inspectRow();
+        return {row<0?0:starts[row*passes.value()],
+                row<0||row+1==plan.order.size()?route.size()-1:starts[(row+1)*passes.value()]-1};
+    }
+    double seconds() const{
+        auto span=interval();
+        return arrivals[span.second]-arrivals[span.first];
+    }
+
     QPolygonF route;
     QGraphicsEllipseItem *head=nullptr;
     QGraphicsPathItem *focusPath=nullptr;
@@ -235,40 +334,55 @@ struct Preview:QWidget {
     void pause(){clock.stop();play.setText("Play");}
     void seek(int tick){
         int row=inspectRow();
-        int first=row<0?0:starts[row*passes.value()];
-        int last=row<0||row+1==plan.order.size()?route.size()-1:starts[(row+1)*passes.value()]-1;
-        double at=distances[first]+(distances[last]-distances[first])*tick/10000;
-        int i=int(std::upper_bound(distances.cbegin(),distances.cend(),at)-distances.cbegin());
+        auto span=interval();
+        int first=span.first,last=span.second;
+        double at=arrivals[first]+seconds()*tick/10000.;
+        int i=tick>=10000?last+1:int(std::upper_bound(arrivals.cbegin()+first,arrivals.cbegin()+last+1,at)-arrivals.cbegin());
         if(i>last)head->setPos(route[last]);
-        else head->setPos(QLineF(route[i-1],route[i]).pointAt((at-distances[i-1])/(distances[i]-distances[i-1])));
+        else if(at<=departures[i])head->setPos(route[i-1]);
+        else head->setPos(QLineF(route[i-1],route[i]).pointAt((at-departures[i])/(arrivals[i]-departures[i])));
         int step=int(std::upper_bound(starts.cbegin(),starts.cend(),i)-starts.cbegin())-1;
         if(i>last)step=row<0?starts.size()-1:(row+1)*passes.value()-1;
-        auto action=i>last?"Complete":i==starts[step]?"Travel":"Cut";
+        bool up=i<=last&&i==starts[step];
+        auto action=i>last?"Complete":at<departures[i]?(up?"Lift":"Turn"):up?"Travel":"Cut";
         position.setText((row>=0?QString("DETAIL    /    "):QString())+QString("%1%    /    %2    /    Path %3 of %4    /    Pass %5 of %6    /    X %7   Y %8 mm")
             .arg(tick/100.,0,'f',1).arg(action).arg(1+step/passes.value()).arg(plan.order.size())
-            .arg(1+step%passes.value()).arg(passes.value()).arg(head->pos().x(),0,'f',2).arg(plan.height-head->pos().y(),0,'f',2));
+            .arg(1+step%passes.value()).arg(passes.value()).arg(head->pos().x(),0,'f',2).arg(plan.height-head->pos().y(),0,'f',2)
+            +QString("    /    %1 s").arg(at-arrivals[first],0,'f',2));
     }
     void rebuild(int row=-1){
         pause();QSignalBlocker blockSlider(slider);slider.setValue(0);
         QSignalBlocker block(list);
         list.clear();scene.clear();scene.addRect(scene.sceneRect(),QPen(Qt::gray,0));
-        route.clear();distances.clear();starts.clear();
-        route<<QPointF(0,plan.height);distances<<0;
+        route.clear();starts.clear();
+        route<<QPointF(0,plan.height);
+        double reach=0;
+        QSet<int> used;
+        for(int i:plan.order){
+            reach=qMax(reach,plan.reach(i));
+            if(!bands.isEmpty()&&bands[i]>=0)used.insert(bands[i]);
+        }
+        double width=scene.sceneRect().width();
+        stock.setText(QString("Roll from origin    %1 mm    /    %2 m²").arg(reach,0,'f',2).arg(width*reach/1e6,0,'f',4)
+            +(used.isEmpty()?QString():QString("    /    %1 sections").arg(used.size())));
+        for(int band:used){
+            double bottom=plan.height-band*section.value();
+            double top=qMax(0.,bottom-section.value());
+            auto *zone=scene.addRect(0,top,width,bottom-top,QPen(QColor("#a5bfce"),0,Qt::DashLine),
+                                     QBrush(QColor(band%2?"#eef6fb":"#f2faf7")));
+            zone->setZValue(-1);
+        }
         QPainterPath travel,cut,weed;
 
         for(int i:plan.order){
             auto &path=plan.paths[i];
-            list.addItem(QString("%1   %2  #%3").arg(list.count()+1).arg(path.kind).arg(i+1));
+            QString group=bands.isEmpty()?QString():bands[i]<0?QString("Finish   "):QString("S%1   ").arg(bands[i]+1);
+            list.addItem(group+QString("%1   %2  #%3").arg(list.count()+1).arg(path.kind).arg(i+1));
             (path.kind=="Art"?cut:weed).addPolygon(path.points);
             for(int pass=0;pass<passes.value();++pass){
                 starts<<route.size();
                 travel.moveTo(route.last());travel.lineTo(path.points.first());
-                for(int j=0;j<path.points.size();++j){
-                    auto pt=path.points[j];
-                    double d=QLineF(route.last(),pt).length();
-
-                    distances<<distances.last()+d;route<<pt;
-                }
+                route+=path.points;
             }
         }
         travelLines=scene.addPath(travel,QPen(QColor("#c88245"),0,Qt::DashLine));
@@ -288,7 +402,7 @@ struct Preview:QWidget {
         list.setCurrentRow(inspect.isChecked()?qMax(0,row):row);highlight();
         head=scene.addEllipse(-5,-5,10,10,QPen(Qt::white,0),QBrush(QColor("#e04036")));
         head->setFlag(QGraphicsItem::ItemIgnoresTransformations);
-        if(inspect.isChecked())inspectPath();else seek(0);
+        timing();if(inspect.isChecked())inspectPath();else seek(0);
         compare();
         stats.setText(QString("%1 paths   /   %2 knife lifts").arg(plan.order.size()).arg(plan.order.size()*passes.value()));
     }
@@ -304,7 +418,7 @@ struct Preview:QWidget {
         auto rate=[&](QSpinBox &box,QString label,int value,int minimum,QString suffix){
             box.setRange(minimum,5000);box.setValue(value);box.setSuffix(suffix);
             rates->addWidget(new QLabel(label));rates->addWidget(&box);
-            connect(&box,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{compare();});
+            connect(&box,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{timing();compare();});
         };
         rate(cutRate,"Cut",100,1," mm/s");rate(travelRate,"Travel",300,1," mm/s");rate(liftTime,"Lift cycle",150,0," ms");
         rate(turnTime,"90° turn",15,0," ms");
@@ -348,7 +462,7 @@ struct Preview:QWidget {
                     if(!plan.canSwap(row,to)){
                         status.setText("Order locked for overlapping artwork and finishing cuts.");return;
                     }
-                    plan.order.swapItemsAt(row,to);rebuild(to);
+                    bands.clear();plan.order.swapItemsAt(row,to);rebuild(to);
                     status.setText("Manual order. Check inner cuts before outer cuts.");
                 });
             }
@@ -356,23 +470,39 @@ struct Preview:QWidget {
             opt->setEnabled(p.paths.size()<=2000);
             opt->setToolTip("Up to 2,000 paths. Preserves overlapping contour order.");
             connect(opt,&QPushButton::clicked,this,[this]{
-                bool changed=plan.optimize();rebuild();
+                bands.clear();bool changed=plan.optimize();rebuild();
                 status.setText(changed?"Shorter route applied.":"No shorter safe route found.");
             });
             auto *feed=new QPushButton("Reduce reverse feed");side->addWidget(feed);
             feed->setEnabled(plan.paths.size()<=2000);feed->setObjectName("reduceRewind");
             feed->setToolTip("Prioritize forward progression. Can add sideways travel. Review the new estimate.");
             connect(feed,&QPushButton::clicked,this,[this]{
-                bool changed=plan.optimize(true);rebuild();
+                bands.clear();bool changed=plan.optimize(true);rebuild();
                 status.setText(changed?"Less reverse feed. Check travel and time.":"No better feed order found.");
+            });
+            auto *sections=new QHBoxLayout;side->addLayout(sections);
+            auto *group=new QPushButton("Sections");group->setObjectName("sectionOrder");
+            group->setStyleSheet("QPushButton{background:#087870;color:white;font-weight:bold;border-radius:3px;}QPushButton:disabled{background:#7a8b97;}");
+            group->setEnabled(p.paths.size()<=2000);
+            section.setRange(10,50000);section.setValue(250);section.setSuffix(" mm");section.setKeyboardTracking(false);
+            section.setToolTip("Section length from the feed origin. Whole contours stay together. No physical stops.");
+            group->setToolTip("Order up to 2,000 paths by feed section. May increase travel. Review the estimate.");
+            sections->addWidget(group);sections->addWidget(&section,1);
+            connect(group,&QPushButton::clicked,this,[this]{
+                bands=plan.bySection(section.value());rebuild();
+                status.setText(bands.isEmpty()?"Section ordering unavailable.":"Whole paths by feed section. Continuous output. Finishing paths last.");
+            });
+            connect(&section,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
+                if(bands.isEmpty())return;
+                bands.clear();rebuild();status.setText("Order retained. Click Sections to apply the new length.");
             });
             auto *reset=new QPushButton("Reset order");side->addWidget(reset);
             connect(reset,&QPushButton::clicked,this,[this]{
-                std::sort(plan.order.begin(),plan.order.end());rebuild();status.clear();
+                bands.clear();std::sort(plan.order.begin(),plan.order.end());rebuild();status.clear();
             });
-            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt,feed](bool on){
-                plan=on?audit.reduced:original;
-                opt->setEnabled(plan.paths.size()<=2000);feed->setEnabled(opt->isEnabled());
+            if(audit.affected)connect(&trim,&QCheckBox::toggled,this,[this,opt,feed,group](bool on){
+                bands.clear();plan=on?audit.reduced:original;
+                opt->setEnabled(plan.paths.size()<=2000);feed->setEnabled(opt->isEnabled());group->setEnabled(opt->isEnabled());
                 status.clear();rebuild();
                 warning.setStyleSheet(on?"background:#e1f5f1;color:#08584e;padding:5px;":"background:#ffebed;color:#99233e;padding:5px;");
                 warning.setText(on?QString("Removed %1 mm per pass. Review open ends before cutting.").arg(audit.repeated,0,'f',2):
@@ -396,7 +526,7 @@ struct Preview:QWidget {
             layout->addWidget(&savings);
         }
         auto *summary=new QHBoxLayout;
-        summary->addWidget(&stats);summary->addStretch();
+        summary->addWidget(&stats);summary->addStretch();summary->addWidget(&stock);summary->addStretch();
         summary->addWidget(&legend);
         layout->addLayout(summary);layout->addWidget(&status);
         position.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:7px;");
@@ -408,12 +538,18 @@ struct Preview:QWidget {
         connect(&slider,&QSlider::valueChanged,this,[this](int t){seek(t);});
         connect(&slider,&QSlider::sliderPressed,this,[this]{pause();});
         connect(&clock,&QTimer::timeout,this,[this]{
-            slider.setValue(slider.value()+(10<<speed.currentIndex()));
+            double scale=.5*(1<<speed.currentIndex());
+            double ticks=playback.elapsed()*10.*scale/qMax(.000001,seconds());
+            slider.setValue(int(qMin(10000.,startTick+ticks)));
             if(slider.value()==slider.maximum())pause();
+        });
+        connect(&speed,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{
+            if(clock.isActive()){startTick=slider.value();playback.restart();}
         });
         connect(&play,&QPushButton::clicked,this,[this]{
             if(clock.isActive())return pause();
             if(slider.value()==slider.maximum())slider.setValue(0);
+            startTick=slider.value();playback.start();
             play.setText("Pause");clock.start(25);
         });
         rebuild();

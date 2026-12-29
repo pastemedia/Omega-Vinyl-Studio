@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 6.9
+# Omega Vinyl Studio 7.0
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,16 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Advanced cutting engine in 7.0
+
+In a cut preview, choose **Reduce travel** to shorten carriage moves or **Reduce reverse feed** to prioritize forward motion. The optimizer now considers moving a whole path across up to twelve independent neighbours. Artwork starts with open strokes and smaller bounding areas first to keep nested cuts ahead of surrounding contours. Fine detail uses tighter pivot steps at acute tips when blade offset is enabled.
+
+For long vinyl, set a feed length beside **Sections**, then click **Sections**. The preview shades occupied bands from the lower-left origin. S1 is closest to the origin. Each path stays intact and runs in the section containing its furthest holder point, or later if overlapping artwork must go first. Finishing paths run last. Omega compares nearby moves with a forward sweep, adding a fourfold penalty for tool-up reverse feed. This is a continuous job with no extra stops, seams or origin resets. A large contour or weed frame can still rewind across sections. Review the reverse feed limit and time estimate before sending. This option supports up to 2,000 paths. Reset order restores source sequence.
+
+**Play** simulates travel, cutting, lift cycles and turn delays at the chosen speed multiplier. The rates change the estimate only. **Roll from origin** shows the furthest forward holder coordinate and the corresponding full-width area. Allow additional stock for roller grip, loading margins and any finishing advance. The simulation uses prepared geometry before final driver rounding and excludes serial delays and acceleration.
+
+![Sectional cutting preview](docs/engine70.png)
 
 ## Plotter Control Panel in 6.9
 
@@ -518,7 +528,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 6.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 7.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
