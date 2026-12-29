@@ -66,7 +66,24 @@ int main(int argc,char **argv){
             panel.ack.click();
             if(panel.ready.isChecked()||panel.jog.confirmed!=panel.zero)return 36;
         }
+        panel.setBoundary(QRectF(15,170,25,30),230);
+        panel.action.setCurrentIndex(cutter::JogPanel::Trace);
+        panel.ready.setChecked(true);
+        QTimer::singleShot(30,&panel,[]{
+            auto *prompt=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if(prompt)prompt->button(QMessageBox::Yes)->click();
+        });
+        panel.send.click();
+        char route[256];int n=read(master,route,sizeof route);
+        if(n<=0||QByteArray(route,n)!="PU;PA;PU-3000,1500;PU-3000,4000;PU-6000,4000;PU-6000,1500;PU-3000,1500;PU-2000,1000;PU;")return 41;
+        if(!panel.jog.waiting||panel.send.isEnabled()||!panel.log.toPlainText().contains("4f 4b"))return 42;
+        panel.ack.click();
+        if(panel.jog.confirmed!=QPoint(1000,2000)||panel.ready.isChecked())return 43;
+        panel.action.setCurrentIndex(cutter::JogPanel::Trace);
+        panel.ready.setChecked(true);
         panel.link.click();
+        if(panel.action.currentIndex()!=cutter::JogPanel::Travel||panel.link.text()!="Reconnect"||
+           panel.send.isEnabled()||read(master,&probe,1)>0)return 44;
         if(!panel.zero.isNull())return 37;
         if(panel.device.isOpen()||panel.ready.isChecked()||!panel.jog.confirmed.isNull())return 21;
     }

@@ -5,6 +5,8 @@ namespace cutter {
 // Display only operator-confirmed positions. Clicking proposes an absolute move.
 struct TravelMap:QWidget {
     QPoint limit,current,target,zero;
+    QVector<QPoint> boundary;
+    bool tracing=false;
     std::function<void(QPoint)> stage;
     QRectF bed() const{
         QRectF area=rect().adjusted(22,20,-22,-20);
@@ -34,6 +36,25 @@ struct TravelMap:QWidget {
         }
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QColor("#627b91"));p.drawRect(b);
+        if(!boundary.isEmpty()){
+            QPolygonF route;
+            for(auto pt:boundary)route<<screen(pt);
+            p.setBrush(QColor(8,120,112,22));
+            p.setPen(QPen(QColor("#087870"),tracing?2.5:1.2,tracing?Qt::SolidLine:Qt::DashLine));
+            p.drawPolygon(route);
+            if(tracing){
+                p.setPen(QPen(QColor("#c45a0c"),1.5,Qt::DashLine));
+                p.drawLine(screen(current),route.first());
+                p.setBrush(QColor("#087870"));p.setPen(Qt::NoPen);
+                for(auto pt:route)p.drawEllipse(pt,4,4);
+                for(int i=1;i<route.size();++i){
+                    QLineF edge(route[i-1],route[i]);
+                    if(edge.length()<30)continue;
+                    p.save();p.translate(edge.center());p.rotate(-edge.angle());
+                    p.drawPolygon(QPolygonF({QPointF(-5,-5),QPointF(6,0),QPointF(-5,5)}));p.restore();
+                }
+            }
+        }
         auto a=screen(current),t=screen(target);
         p.setPen(QPen(QColor("#546e86"),2,Qt::DashLine));p.drawLine(a,t);
         p.setPen(Qt::NoPen);p.setBrush(QColor("#087870"));p.drawEllipse(a,6,6);

@@ -18,6 +18,12 @@
         navy.first().path.boundingRect().center().x()!=orange.first().path.boundingRect().center().x())return 708;
     auto jobs=shop.workspaceJobs(model,shop.jobProfile());
     if(jobs.size()!=2||jobs.first().height!=jobs.last().height||jobs.first().data==jobs.last().data)return 709;
+    auto traceProfile=shop.jobProfile();traceProfile.driver={100,64,true,true,false};
+    auto pass=shop.prepareArt(navy,{},jobs.first().height,true,s.width,false,0,false,&traceProfile);
+    auto traceBounds=shop.inspectedBounds(pass,traceProfile,s.width,jobs.first().height);
+    cutter::Jog trace(s.width,jobs.first().height,traceProfile.driver);
+    auto frame=trace.corners(traceBounds,jobs.first().height);
+    if(frame.size()!=5||trace.outline(frame).contains("PD")||!traceBounds.contains(navy.first().path.boundingRect()))return 714;
     s.mode=material::Tiles;s.width=110;s.copies=1;model.nest(shop.visibleArt(),s,2);
     if(model.plan.sheets.size()!=2||model.move(0,0,{14,14}))return 710;
     bool ok=false;

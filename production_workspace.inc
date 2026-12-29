@@ -66,7 +66,7 @@ void productionWorkspace(){
     marks.addItems({"Off","Squares  /  6 mm","Diamonds  /  6 mm"});marks.setCurrentIndex(inks.size()>1?1:0);
     form->addRow("Marks",&marks);
     QPushButton nest("Auto nest"),undo("Undo move"),apply("Move"),preview("Preview layer..."),queue("Queue all layers..."),
-        manager("Cutting Manager..."),jog("Position head..."),close("Close");
+        manager("Cutting Manager..."),jog("Plotter..."),close("Close");
     for(auto *b:{&nest,&undo,&apply,&preview,&queue,&manager,&jog,&close})b->setAutoDefault(false);
     preview.setObjectName("productionPreview");queue.setObjectName("productionQueue");nest.setObjectName("productionNest");undo.setObjectName("productionUndo");
     nest.setStyleSheet("background:#116e70;color:white;font-weight:bold;padding:9px;");form->addRow(&nest);
@@ -171,7 +171,20 @@ void productionWorkspace(){
     connect(&jog,&QPushButton::clicked,&dialog,[&]{
         auto box=model.plan.sheets[map.panel].boxes[map.piece];
         cutter::JogPanel control(profile,model.settings.width,model.plan.sheets[map.panel].length,&dialog,
-            QPointF(box.left()*profile.scaleX,(model.settings.height-box.bottom())*profile.scaleY));control.exec();
+            QPointF(box.left()*profile.scaleX,(model.settings.height-box.bottom())*profile.scaleY));
+        double w=model.settings.width,h=model.plan.sheets[map.panel].length;
+        try{
+            control.boundarySource=QString("Panel %1    %2").arg(map.panel+1).arg(map.colour.isEmpty()?"All colours":map.colour);
+            auto layers=map.colour.isEmpty()?model.colours(map.panel):QStringList{map.colour};
+            if(layers.size()>500)throw QString("Choose one vinyl layer.");
+            QRectF extent;
+            for(const auto &ink:layers){
+                auto result=prepareArt(model.pass(map.panel,ink),{},h,true,w,false,0,false,&profile);
+                extent|=inspectedBounds(result,profile,w,h);
+            }
+            control.setBoundary(extent,h);
+        }catch(const QString &error){control.setBoundary({},h,error);}
+        control.exec();
     });
     connect(&manager,&QPushButton::clicked,&dialog,[&]{cuttingManager(&dialog);});
     connect(&preview,&QPushButton::clicked,&dialog,[&]{

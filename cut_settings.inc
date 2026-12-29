@@ -133,9 +133,22 @@ void calibrate(){
     calibrationLog(p.name+"   /   "+span.currentText()+QString("   /   Measured %1 × %2 mm   /   X × %3   Y × %4   /   ")
         .arg(horizontal.value()).arg(vertical.value()).arg(profile.scaleX).arg(profile.scaleY)+tracking.text());
 }
+QRectF inspectedBounds(QJSValue result,const cutter::Profile &profile,double width,double height){
+    if(result.isError())throw result.toString();
+    cutting::Plan route(result,height);
+    auto bytes=profile.driver.encode(route.output(defaultPasses),width,height);
+    spool::Job job{"Trace preview",bytes,profile,width,height,defaultPasses};
+    return job.inspect().boundingRect();
+}
 void manualPlotter(){
     if(profiles.current().dmpl)return warn("Manual positioning requires HP-GL. Use the cutter panel in DMPL mode.");
-    cutter::JogPanel panel(profiles.current(),widthMM.value(),heightMM.value(),this);
+    auto profile=jobProfile();profile.name=profile.name.left(60);
+    double w=widthMM.value(),h=heightMM.value();
+    cutter::JogPanel panel(profiles.current(),w,h,this);
+    try{
+        auto result=prepareArt(visibleArt(),{},h,false);
+        panel.setBoundary(inspectedBounds(result,profile,w,h),h);
+    }catch(const QString &error){panel.setBoundary({},h,error);}
     panel.exec();
 }
 void cuttingTools(){
@@ -144,7 +157,7 @@ void cuttingTools(){
     menu->addAction("Cutting Console...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
     menu->addAction("Weeding Studio...",this,[this]{weedingStudio();});
     menu->addAction("Roll production...",this,[this]{rollProduction(jobProfile(),{});});
-    menu->addAction("Manual plotter control...",this,[this]{manualPlotter();});
+    menu->addAction("Plotter dashboard...",this,[this]{manualPlotter();},QKeySequence("Ctrl+Alt+H"));
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});

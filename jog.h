@@ -25,6 +25,26 @@ struct Jog {
         auto mapped=driver.axes(target);
         return "PU;PA;PU"+QByteArray::number(mapped.x())+","+QByteArray::number(mapped.y())+";PU;";
     }
+    // Convert an inspected device path (top-left mm) back to absolute sheet steps.
+    QVector<QPoint> corners(QRectF box,double height) const{
+        if(!driver.valid()||!box.isValid()||!(height>0&&height<=1000000)||
+           !(box.left()>=0&&box.top()>=-1e-7&&box.right()<=1000000&&box.bottom()<=height+1e-7))return {};
+        int u=driver.resolution;
+        QPoint lo(qRound(box.left()*u),qRound((height-box.bottom())*u));
+        QPoint hi(qRound(box.right()*u),qRound((height-box.top())*u));
+        if(!contains(lo)||!contains(hi)||lo.x()>=hi.x()||lo.y()>=hi.y())return {};
+        return {lo,{hi.x(),lo.y()},hi,{lo.x(),hi.y()},lo};
+    }
+    QByteArray outline(const QVector<QPoint> &points) const{
+        if(waiting||!driver.valid()||!contains(confirmed)||points.size()!=5||points.first()!=points.last())return {};
+        QByteArray bytes="PU;PA;";
+        for(auto pt:points+QVector<QPoint>{confirmed}){
+            if(!contains(pt))return {};
+            auto mapped=driver.axes(pt);
+            bytes+="PU"+QByteArray::number(mapped.x())+","+QByteArray::number(mapped.y())+";";
+        }
+        return bytes+"PU;";
+    }
     void acknowledge(){
         if(waiting){confirmed=target;waiting=false;}
     }
@@ -35,13 +55,46 @@ struct JogPanel:QDialog {
     Jog jog;
     QSerialPort device;
     QWidget pad; // Parent must outlive the value-member controls it contains.
-    enum Action {Travel,Lift,Tap,Settings};
+    enum Action {Travel,Lift,Tap,Settings,Trace};
     QComboBox step,action;
     QSpinBox speed,force;
     TravelMap map;
     QPoint zero;
-    QLabel relative,traffic;
+    QLabel relative,traffic,bounds,routeInfo,hint;
+    QString boundarySource="Visible artwork";
+    QPlainTextEdit log;
+    bool reconnect=false;
+    void record(QString event){
+        log.appendPlainText(QTime::currentTime().toString("HH:mm:ss")+"   "+event);
+    }
+    void setBoundary(QRectF box,double height,QString why={}){
+        map.boundary=jog.corners(box,height);
+        if(map.boundary.isEmpty())bounds.setText("Trace unavailable. "+(why.isEmpty()?QString("Use a cut with width and height."):why));
+        else{
+            auto lo=map.boundary.first(),hi=map.boundary.at(2);
+            bounds.setText("CUT BOUNDS    "+xy(hi-lo)+"\nLower left    "+xy(lo));
+        }
+        ready.setChecked(false);refresh();
+    }
     qint64 tx=0,rx=0;
+    void describeRoute(){
+        if(map.boundary.isEmpty()){
+            routeInfo.setText("A two-dimensional cut is required. Check the artwork and sheet limits.");
+            return;
+        }
+        auto lo=map.boundary.first(),hi=map.boundary.at(2);
+        double u=profile.driver.resolution;
+        double travel=2*(QLineF(jog.confirmed,lo).length()+hi.x()-lo.x()+hi.y()-lo.y())/u;
+        routeInfo.setText(QString("PEN-UP ROUTE    /    %1\n\n"
+            "1    Approach lower left     %2\n"
+            "2    Right → feed → left → rewind\n"
+            "3    Return to reference    %3\n\n"
+            "Sheet clearance (mm)\nLeft %4     Right %5     Bottom %6     Top %7\n"
+            "Total travel    %8 mm")
+            .arg(boundarySource,xy(lo),xy(jog.confirmed))
+            .arg(lo.x()/u,0,'f',2).arg((jog.limit.x()-hi.x())/u,0,'f',2)
+            .arg(lo.y()/u,0,'f',2).arg((jog.limit.y()-hi.y())/u,0,'f',2).arg(travel,0,'f',2));
+    }
     void counters(){
         traffic.setText(QString("%1    /    TX %2 B    /    RX %3 B").arg(device.isOpen()?"PORT OPEN":"OFFLINE").arg(tx).arg(rx));
     }
@@ -49,6 +102,7 @@ struct JogPanel:QDialog {
         if(jog.waiting||profile.dmpl||!profile.valid())return {};
         switch(action.currentIndex()){
         case Travel:return jog.command();
+        case Trace:return jog.outline(map.boundary);
         case Lift:return "PU;";
         case Tap:
             // Never split down and up with a command delay.
@@ -82,19 +136,30 @@ struct JogPanel:QDialog {
         code.setText(jog.waiting?"Check the physical position before continuing":bytes.isEmpty()?"Select a target within the sheet":QString::fromLatin1(bytes));
         bool idle=!jog.waiting&&!busy;
         bool travel=action.currentIndex()==Travel;
-        pad.setEnabled(idle&&travel);map.setEnabled(idle&&travel);
+        map.tracing=action.currentIndex()==Trace;
+        pad.setVisible(!map.tracing);routeInfo.setVisible(map.tracing);
+        relative.setVisible(!map.tracing);
+        if(map.tracing)describeRoute();
+        hint.setText(map.tracing?"Dashed line shows approach and return. Check roller clearance before tracing.":
+            "Click in Jog mode to stage a target. Work zero is local. The cutter origin stays unchanged.");
+        pad.setEnabled(idle&&travel);map.setEnabled(idle&&(travel||map.tracing));map.setCursor(travel?Qt::CrossCursor:Qt::ArrowCursor);
         action.setEnabled(idle);
         speed.setEnabled(idle&&profile.speed&&action.currentIndex()==Settings);
         force.setEnabled(idle&&profile.force&&action.currentIndex()==Settings);
         map.current=jog.confirmed;map.target=jog.target;map.zero=zero;map.update();
         relative.setText("Target from work zero    "+xy(jog.target-zero));
         counters();
-        send.setText(travel?"Send one move...":"Send command...");
+        send.setText(map.tracing?"Trace boundary...":travel?"Send one move...":"Send command...");
         ready.setText(action.currentIndex()==Tap?"Scrap loaded, tool clear, holder idle, hands away":"Tool removed, machine idle, origin and travel clear");
         if(!travel&&!jog.waiting&&bytes.isEmpty())code.setText(action.currentIndex()==Tap?
             "Requires PD / PU permission and zero delay in profile.":"Enable VS or FS in the cutter profile first.");
+        if(map.tracing&&!jog.waiting){
+            code.setText(bytes.isEmpty()?"No valid cut boundary.": "Tool up   /   Four edges and return to reference");
+            ack.setText("I verified the return position and machine is idle");
+        }else if(!map.tracing)ack.setText("I verified the target and machine is idle");
+        code.setToolTip(QString::fromLatin1(bytes));
         ack.setVisible(jog.waiting&&!busy);
-        link.setText(device.isOpen()?"Disconnect":"Open port");
+        link.setText(device.isOpen()?"Disconnect":reconnect?"Reconnect":"Open port");
         link.setEnabled(!profile.dmpl&&!busy&&!profile.port.isEmpty());
         ready.setEnabled(!busy&&!jog.waiting&&device.isOpen()&&!bytes.isEmpty());
         send.setEnabled(!busy&&device.isOpen()&&ready.isChecked()&&!bytes.isEmpty());
@@ -103,6 +168,8 @@ struct JogPanel:QDialog {
         if(action.currentIndex()==Tap)
             reason+=" Tool may be down. Stop the machine and verify lift before moving.";
         if(device.isOpen()){QSignalBlocker block(device);device.close();}
+        if(jog.waiting)reason+=" Position unverified. Stop and inspect the machine.";
+        record(reason);reconnect=true;
         jog.confirmed=jog.target=zero={};jog.waiting=false;
         action.setCurrentIndex(Travel);
         ready.setChecked(false);
@@ -113,9 +180,10 @@ struct JogPanel:QDialog {
         if(device.isOpen()){resetLink("Disconnected.");return;}
         bool listed=false;
         for(auto p:QSerialPortInfo::availablePorts())if(p.portName()==profile.port)listed=true;
-        if(!listed){status.setText("Port offline. Check the cable and profile.");return;}
+        if(!listed){resetLink("Port offline. Check the cable and profile.");return;}
         busy=true;auto error=openPort(device,profile.port,profile,true);busy=false;
         if(!error.isEmpty()){resetLink(error);return;}
+        record("Opened "+profile.port+"   /   Verify machine zero");
         tx=rx=0;jog.target={};action.setCurrentIndex(Travel);
         status.setText("Port open. Verify the holder is at X0 Y0. No position feedback.");
         refresh();
@@ -125,17 +193,24 @@ struct JogPanel:QDialog {
         if(!send.isEnabled()||bytes.isEmpty())return;
         auto message=QString("Move on %1 to %2?\nFrom %3. Tool up, absolute HP-GL. %4 Verify the tool is removed and the path is clear. Use the machine stop to halt motion.")
             .arg(profile.port,xy(jog.target),xy(jog.confirmed),profile.driver.description());
-        if(action.currentIndex()!=Travel){
+        if(action.currentIndex()==Trace){
+            message=QString("Trace the cut boundary on %1?\n%2\nReturn to %3.\n%4\nRemove the tool. Verify the origin, roller clearance and full travel. Use the physical stop for buffered motion.")
+                .arg(profile.port,bounds.text(),xy(jog.confirmed),profile.driver.description());
+        }else if(action.currentIndex()!=Travel){
             message=QString("Send %1 on %2?\n%3\n%4").arg(action.currentText(),profile.port,QString::fromLatin1(bytes),
                 action.currentIndex()==Tap?"The tool will press into the material. Verify scrap is loaded and hands are clear. A failed transfer may leave the blade down.":
                 "Verify command support and units. Device settings may persist after disconnect.");
         }
         if(QMessageBox::warning(this,"Confirm plotter command",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
         if(!device.isOpen()||!ready.isChecked()||command()!=bytes)return;
-        busy=true;refresh();
+        if(!profile.adapter.isEmpty()&&!matchesAdapter(profile,connectedAdapter(profile.port))){
+            resetLink("USB adapter changed or unavailable. Command blocked.");return;
+        }
+        record("Request   "+QString::fromLatin1(bytes));busy=true;refresh();
         auto failure=transfer(device,bytes,profile.timeout,this,profile.driver.block,profile.delayMs);
         busy=false;
         if(!failure.isEmpty()){resetLink(failure+" Position unknown. No retry.");return;}
+        record("Sent   "+QString::number(bytes.size())+" B   /   Awaiting operator");
         jog.waiting=true;ready.setChecked(false);
         status.setText(action.currentIndex()==Tap?
             "Check that the tool lifted. Use the machine stop if it stayed down.":
@@ -144,7 +219,7 @@ struct JogPanel:QDialog {
     }
     ~JogPanel() override{device.disconnect(this);if(device.isOpen())device.close();}
     JogPanel(Profile p,double width,double length,QWidget *parent,QPointF suggested={}):QDialog(parent),profile(p),jog(width,length,p.driver){
-        setWindowTitle("Plotter control   /   Manual positioning");
+        setWindowTitle("Plotter dashboard   /   HP-GL");resize(1020,665);
         auto *columns=new QHBoxLayout(this);
         auto *left=new QVBoxLayout;
         columns->addLayout(left,1);
@@ -155,20 +230,26 @@ struct JogPanel:QDialog {
         map.limit=jog.limit;map.setMinimumSize(340,200);map.setCursor(Qt::CrossCursor);
         map.stage=[this](QPoint pt){if(!busy&&action.currentIndex()==Travel&&jog.stage(pt))refresh();};
         left->addWidget(&map,1);
+        bounds.setWordWrap(true);bounds.setTextFormat(Qt::PlainText);
+        bounds.setStyleSheet("background:#d8efed;color:#105753;padding:7px;font-weight:bold;");
+        bounds.setText("No cut boundary supplied.");left->addWidget(&bounds);
         left->addWidget(new QLabel("●  Reference     □  Work zero     ⊕  Target"));
         left->addWidget(&relative);
-        auto *hint=new QLabel("Click to stage a target. Work zero is a local reference. The cutter origin stays unchanged.");
-        hint->setWordWrap(true);left->addWidget(hint);
+        hint.setWordWrap(true);left->addWidget(&hint);
         traffic.setStyleSheet("background:#18364d;color:white;padding:10px;font-weight:bold");
         left->addWidget(&traffic);
+        log.setReadOnly(true);log.setMaximumBlockCount(120);log.setFixedHeight(92);
+        log.setStyleSheet("background:#f4f8fa;color:#21435b;border:1px solid #cad9e2;");
+        left->addWidget(&log);record("Offline preview   /   No commands sent");
         connect(&device,&QSerialPort::bytesWritten,this,[this](qint64 n){tx+=n;counters();});
-        connect(&device,&QSerialPort::readyRead,this,[this]{rx+=device.readAll().size();counters();});
+        connect(&device,&QSerialPort::readyRead,this,[this]{auto data=device.readAll();rx+=data.size();counters();
+            record("RX   "+QString::fromLatin1(data.left(32).toHex(' '))+(data.size()>32?" ...":""));});
         auto note=[&](QString text,QString style){
             auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);
             label->setWordWrap(true);label->setFixedWidth(485);label->setStyleSheet(style);
             body->addWidget(label);
         };
-        note("MANUAL POSITIONING     /     HP-GL    "+p.driver.description()+"\n"+p.name+(p.model.isEmpty()?QString():"   /   "+p.model)+
+        note("MACHINE CONTROL     /     HP-GL    "+p.driver.description()+"\n"+p.name+(p.model.isEmpty()?QString():"   /   "+p.model)+
              QString("     %1     %2 baud    8N1    Flow %3").arg(p.port).arg(p.baud).arg(flows().at(p.flow)),
              "background:#18364d;color:white;font-weight:bold;padding:10px");
         auto *row=new QHBoxLayout;body->addLayout(row);
@@ -177,7 +258,7 @@ struct JogPanel:QDialog {
         row->addWidget(&status,1);row->addWidget(&link);
         body->addWidget(&position);
         auto *modes=new QHBoxLayout;body->addLayout(modes);
-        action.addItems({"Jog / feed","Lift tool","Down + up test","Speed / force"});
+        action.addItems({"Jog / feed","Lift tool","Down + up test","Speed / force","Trace boundary"});
         modes->addWidget(&action,1);
         speed.setPrefix("VS  ");force.setPrefix("FS  ");
         for(auto *box:{&speed,&force}){
@@ -200,9 +281,12 @@ struct JogPanel:QDialog {
                 jog.stage({qRound(suggested.x()*profile.driver.resolution),qRound(suggested.y()*profile.driver.resolution)});refresh();
             });
         }
+        routeInfo.setTextFormat(Qt::PlainText);routeInfo.setWordWrap(true);
+        routeInfo.setStyleSheet("background:#e7eef4;color:#173953;padding:14px;");
+        body->addWidget(&routeInfo);
         body->addWidget(&pad);
         auto *grid=new QGridLayout(&pad);grid->setContentsMargins(0,0,0,0);
-        for(int n:{1,5,10,50,100,250,500})step.addItem(QString::number(n/10.)+" mm",n*p.driver.resolution/10);
+        for(int n:{1,5,10,50,100,250,500,1000,2500,5000})step.addItem(QString::number(n/10.)+" mm",n*p.driver.resolution/10);
         step.setCurrentIndex(2);
         grid->addWidget(new QLabel("Step"),0,0);grid->addWidget(&step,0,1);
         auto button=[&](QString name,int r,int c,auto fn){
@@ -236,7 +320,7 @@ struct JogPanel:QDialog {
         button("Go to zero",5,1,[this]{jog.stage(zero);refresh();});
         button("Reset zero",5,2,[this]{zero={};refresh();});
         code.setWordWrap(true);
-        send.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:9px");
+        send.setStyleSheet("QPushButton{background:#087870;color:white;font-weight:bold;padding:9px}QPushButton:disabled{background:#637d8e}");
         code.setStyleSheet("background:#e3f3f1;color:#085c58;padding:9px;font-weight:bold");body->addWidget(&code);
         note("Sheet limits   "+xy(jog.limit)+"\nVerify feed direction and physical limits. Start at the lower-left origin. Disconnecting cannot stop buffered motion.",
              "background:#fff0da;color:#783b12;padding:9px");
@@ -250,7 +334,7 @@ struct JogPanel:QDialog {
         connect(&ready,&QCheckBox::toggled,this,[this]{refresh();});
         connect(&send,&QPushButton::clicked,this,[this]{moveOnce();});
         connect(&ack,&QPushButton::clicked,this,[this]{
-            jog.acknowledge();action.setCurrentIndex(Travel);status.setText("Operator verified. Stage the next target.");refresh();
+            record("Operator verified   "+xy(jog.target));jog.acknowledge();action.setCurrentIndex(Travel);status.setText("Operator verified. Stage the next target.");refresh();
         });
         connect(&device,&QSerialPort::errorOccurred,this,[this](QSerialPort::SerialPortError error){
             if(error!=QSerialPort::NoError&&!busy&&device.isOpen())resetLink(device.errorString());
