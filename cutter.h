@@ -23,9 +23,9 @@ inline QMap<QString,QStringList> machineCatalog(){
         {"Vevor",{"KH-375","KH-720","KH-870","KH-1350"}},
         {"GCC",{"Expert II 24","Expert II 52","Jaguar V"}},
         {"Mimaki",{"CG-60SRIII","CG-100SRIII","CG-130SRIII","CG-60AR","CG-100AR","CG-130AR","CG-60SL","CG-75FXII","CG-130FXII","CG-160FXII"}},
-        {"Graphtec",{"CE6000-60","CE7000-60","CE7000-130","CE8000-60","FC9000-75","FC9000-140","CE6000-40","CE6000-120","CE7000-40","CE7000-160","CE8000-40","CE8000-130","FC9000-100","FC9000-160","CE5000-40","CE5000-60","CE5000-120"}},
-        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24","CAMM-1 GS2-24","CAMM-1 GR2-540","CAMM-1 GR2-640","CAMM-1 GR-420","CAMM-1 GR-540","CAMM-1 GR-640","CAMM-1 GX-300","CAMM-1 GX-500","CAMM-1 GX-400","CAMM-1 GX-640"}},
-        {"Summa",{"S One D60","S One D120","S One D140","S One D160","SummaCut D60","SummaCut D120","SummaCut D140","SummaCut D160"}},
+        {"Graphtec",{"CE6000-60","CE7000-60","CE7000-130","CE8000-60","FC9000-75","FC9000-140","CE6000-40","CE6000-120","CE7000-40","CE7000-160","CE8000-40","CE8000-130","FC9000-100","FC9000-160","CE5000-40","CE5000-60","CE5000-120","FC8600-60","FC8600-75","FC8600-100","FC8600-130","FC8600-160"}},
+        {"Roland",{"CAMM-1 GS-24","CAMM-1 GX-24","CAMM-1 GS2-24","CAMM-1 GR2-540","CAMM-1 GR2-640","CAMM-1 GR-420","CAMM-1 GR-540","CAMM-1 GR-640","CAMM-1 GX-300","CAMM-1 GX-500","CAMM-1 GX-400","CAMM-1 GX-640","CAMM-1 CX-24","CAMM-1 CX-12","CAMM-1 CM-24"}},
+        {"Summa",{"S One D60","S One D120","S One D140","S One D160","SummaCut D60","SummaCut D120","SummaCut D140","SummaCut D160","S2 T75","S2 T120","S2 T140","S2 T160"}},
         {"USCutter",{"MH 721","SC2 28","MH 871","MH 1351","SC2 53","SC2 34"}},
         {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
 }

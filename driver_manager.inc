@@ -15,7 +15,7 @@ static QString testRecordKey(const cutter::Profile &p,int pattern,const QByteArr
 }
 
 void driverManager(){
-    QDialog dlg(this);dlg.resize(925,575);dlg.setWindowTitle("Plotter Driver Manager   /   Omega Vinyl Studio");
+    QDialog dlg(this);dlg.resize(1000,655);dlg.setWindowTitle("Plotter Driver Manager   /   Omega Vinyl Studio");
     QGridLayout layout(&dlg);layout.setColumnStretch(1,1);layout.setRowStretch(1,1);
     auto heading=[](QString text){
         auto *label=new QLabel(text);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
@@ -29,11 +29,20 @@ void driverManager(){
     left->addWidget(new QLabel("SAVED PROFILES"));left->addWidget(&list,1);
     QPushButton apply("Make active"),edit("Edit profile..."),create("New profile..."),load("Import one..."),saveOne("Export one...");
     left->addWidget(&apply);left->addWidget(&edit);left->addWidget(&create);
+    auto *setup=new QPushButton("Setup review...");setup->setObjectName("driverReview");
+    setup->setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:8px;");left->addWidget(setup);
     auto *audit=new QPushButton("Check all patterns...");left->addWidget(audit);
     auto *files=new QHBoxLayout;files->addWidget(&load);files->addWidget(&saveOne);left->addLayout(files);
     auto *portable=new QPushButton("Export portable library...");
     portable->setToolTip("All saved profiles without COM ports, USB bindings or tap permission.");
     left->addWidget(portable);
+    QPushButton backup("Local backup..."),restore("Restore...");
+    auto *library=new QHBoxLayout;library->addWidget(&backup);library->addWidget(&restore);left->addLayout(library);
+    backup.setToolTip("Includes saved ports, adapter IDs and tool tap permissions. Keep this file private.");
+    connect(&backup,&QPushButton::clicked,&dlg,[&]{
+        auto file=QFileDialog::getSaveFileName(&dlg,"Back up local cutter settings including USB bindings","omega-cutters.json","Profiles (*.json)");
+        if(!file.isEmpty()&&!profiles.save(file))warn("Could not save the local cutter backup.");
+    });
     connect(portable,&QPushButton::clicked,&dlg,[&]{
         auto file=QFileDialog::getSaveFileName(&dlg,"Export all portable cutter settings","omega-drivers.json","Driver library (*.json)");
         if(!file.isEmpty()&&!cutter::exportLibrary(profiles,file))warn("Cannot export the cutter library.");
@@ -126,6 +135,14 @@ void driverManager(){
         cutter::Editor editor(next,&dlg);editor.findChild<QTabWidget*>()->setCurrentIndex(1);
         if(editor.exec()==QDialog::Accepted)commitDriver(editor.draft);
     };
+    connect(&restore,&QPushButton::clicked,&dlg,[&]{
+        auto file=QFileDialog::getOpenFileName(&dlg,"Restore cutter profiles",{},"Profiles (*.json)");
+        if(file.isEmpty())return;
+        cutter::Profiles imported;
+        if(!QFileInfo(file).isFile()||!imported.load(file))return warn("Invalid cutter profile backup.");
+        cutter::RestoreProfiles choose(profiles,imported,&dlg);
+        if(choose.exec()==QDialog::Accepted&&choose.apply.isEnabled())review(choose.result);
+    });
     connect(&list,&QListWidget::currentRowChanged,&dlg,update);
     connect(&pattern,QOverload<int>::of(&QComboBox::currentIndexChanged),&dlg,update);
     connect(audit,&QPushButton::clicked,&dlg,[&]{
@@ -167,6 +184,41 @@ void driverManager(){
         records.setValue(key,"Operator   /   "+verdict+"   /   "+QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm")+"   "+note.left(150));
         records.sync();if(records.status()!=QSettings::NoError)return warn("Could not save the inspection.");
         update();
+    });
+    connect(setup,&QPushButton::clicked,&dlg,[&]{
+        cutter::DriverReview page(&dlg);
+        auto reload=[&]{
+            int row=page.checks.tests.currentRow();
+            page.run(js,profiles,list.currentRow(),widthMM.value(),heightMM.value(),records,testRecordKey);
+            if(row>=0)page.checks.tests.setCurrentCell(row,0);
+        };
+        auto scan=[&]{page.scan(profiles,list.currentRow(),cutter::serialInventory());};
+        connect(&page.rescan,&QPushButton::clicked,&page,scan);
+        connect(&page.wizard,&QPushButton::clicked,&page,[&]{
+            if(list.currentRow()!=profiles.active)return;
+            connectionWizard();populate();reload();
+        });
+        auto test=[&](bool withPen){
+            scan();
+            if(!page.cut.isEnabled())return;
+            int row=page.checks.tests.currentRow();
+            pattern.setCurrentIndex(row);update();
+            if(!preview.isEnabled()||bytes.toPlainText().toLatin1()!=page.checks.payloads.value(row))return;
+            if(withPen){
+                auto p=cutter::penTrial(selected());
+                auto sample=js.globalObject().property("testPattern").call({widthMM.value(),heightMM.value(),js.toScriptValue(p.options()),row});
+                showJob(sample,true,pattern.currentText(),heightMM.value(),"driver-pen.plt",0,false,&p,true);
+            }else preview.click();
+            reload();
+        };
+        connect(&page.pen,&QPushButton::clicked,&page,[&]{test(true);});
+        connect(&page.cut,&QPushButton::clicked,&page,[&]{test(false);});
+        connect(&page.log,&QPushButton::clicked,&page,[&]{
+            pattern.setCurrentIndex(page.checks.tests.currentRow());update();
+            if(log.isEnabled()&&bytes.toPlainText().toLatin1()==page.checks.payloads.value(pattern.currentIndex()))log.click();
+            reload();
+        });
+        reload();page.exec();update();
     });
     connect(&close,&QPushButton::clicked,&dlg,&QDialog::reject);
     populate();dlg.exec();

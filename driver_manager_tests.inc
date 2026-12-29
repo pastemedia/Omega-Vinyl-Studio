@@ -46,6 +46,22 @@
         if(list&&preview&&data){
             passed=preview->isEnabled()&&data->toPlainText().startsWith("IN;PA;");
             if(app.arguments().contains("--capture"))d->grab().save("drivers57.png");
+            auto *setup=d->findChild<QPushButton*>("driverReview");
+            bool penPreview=false;
+            QTimer::singleShot(55,d,[&]{
+                auto *page=dynamic_cast<cutter::DriverReview*>(app.activeModalWidget());
+                if(!page)return;
+                page->checks.tests.setCurrentCell(2,0);
+                QTimer::singleShot(55,page,[&]{
+                    auto *trial=qobject_cast<QDialog*>(app.activeModalWidget());
+                    if(!trial)return;
+                    penPreview=trial->windowTitle().startsWith("Pen plot")&&trial->windowTitle().contains("Stepped corners");
+                    trial->reject();
+                });
+                page->pen.click();page->reject();
+            });
+            if(setup)setup->click();
+            passed=passed&&penPreview;
             list->setCurrentRow(0);
             passed=passed&&!preview->isEnabled()&&data->toPlainText().contains("ECN");
         }
@@ -53,4 +69,44 @@
     });
     window.driverManager();window.profiles=original;
     if(!passed)return 879;
+}
+{
+    cutter::Profiles fleet;
+    auto p=fleet.current();
+    p.name="Window lettering";p.maker="Graphtec";p.model="FC8600-60";
+    p.adapter="0403:6001:Sample";p.port="COM4";p.speed=15;p.force=22;p.offset=.25;p.overcut=.2;
+    auto other=p;other.name="Old settings";other.baud=19200;other.flow=2;other.driver.reverseX=true;
+    fleet.list={p,other};
+    cutter::SerialInventory ports{{p.port,{p.adapter,"FTDI USB serial family"}}};
+    auto diff=cutter::settingConflicts(fleet,0,ports);
+    if(diff.size()!=1||!diff.first().contains("baud, flow, axes")||
+       !cutter::machineCatalog()["Graphtec"].contains(p.model))return 1460;
+    auto pen=cutter::penTrial(p);
+    if(pen.speed||pen.force||pen.offset||pen.overcut||pen.allowTap||pen.adapter!=p.adapter||
+       pen.driver.resolution!=p.driver.resolution||p.speed!=15)return 1461;
+    QSettings records(scratch.filePath("review102.ini"),QSettings::IniFormat);
+    cutter::DriverReview review(nullptr);
+    review.run(js,fleet,0,120,90,records,Studio::testRecordKey);
+    if(!review.checks.passed||!review.checks.status.text().contains("120 × 90"))return 1462;
+    auto key=Studio::testRecordKey(p,0,review.checks.payloads[0]);
+    records.setValue(key,"Operator   /   Passed   /   Sample inspection");
+    records.setValue(Studio::testRecordKey(p,1,review.checks.payloads[1]),"Operator   /   Failed   /   Check corners");
+    review.run(js,fleet,0,120,90,records,Studio::testRecordKey);
+    review.scan(fleet,0,ports);review.show();app.processEvents();
+    if(!review.cut.isEnabled()||!review.pen.isEnabled()||!review.conflict.isVisible()||
+       review.checks.tests.item(0,5)->text()!="Passed"||!review.reportText().contains("Check corners")||
+       !review.reportText().contains("9600    vs    19200")||!review.totals.text().contains("8 unrecorded"))return 1463;
+    if(app.arguments().contains("--capture"))review.grab().save("drivers102.png");
+    ports.insert("COM5",ports.take("COM4"));review.scan(fleet,0,ports);
+    if(review.cut.isEnabled()||review.pen.isEnabled()||!review.connection.text().contains("Port changed"))return 1464;
+    ports.insert("COM4",ports.value("COM5"));review.scan(fleet,0,ports);
+    if(review.pen.isEnabled()||!review.connection.text().contains("Ambiguous"))return 1465;
+    fleet.list[0].driver.reverseY=true;
+    review.run(js,fleet,0,120,90,records,Studio::testRecordKey);
+    if(review.reportText().contains("Sample inspection"))return 1466;
+    review.run(js,fleet,1,120,90,records,Studio::testRecordKey);
+    if(review.wizard.isEnabled()||review.pen.isEnabled()||review.log.isEnabled())return 1467;
+    review.run(js,fleet,0,10,10,records,Studio::testRecordKey);
+    if(review.checks.passed||review.cut.isEnabled()||review.log.isEnabled())return 1468;
+    review.reject();
 }

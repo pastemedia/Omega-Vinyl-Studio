@@ -63,7 +63,7 @@ struct CommandCheck:QWidget {
             showSample();
         });
     }
-    void run(QJSEngine &js,const Profile &p){
+    void run(QJSEngine &js,const Profile &p,double width=100,double height=100){
         const auto patterns=driverPatterns();
         heading.setText(QString("%1    /    %2    /    %3\n%4 baud    /    8N1    /    %5 flow    /    %6 B blocks    /    %7 ms delay    /    %8 s timeout")
             .arg(p.name,p.language(),p.driver.description()).arg(p.baud).arg(flows().value(p.flow)).arg(p.driver.block).arg(p.delayMs).arg(p.timeout));
@@ -73,16 +73,16 @@ struct CommandCheck:QWidget {
             QString travel;QByteArray wire,route;
             try{
                 if(!p.valid())throw QString("Invalid profile settings.");
-                auto result=js.globalObject().property("testPattern").call({100,100,js.toScriptValue(p.options()),i});
+                auto result=js.globalObject().property("testPattern").call({width,height,js.toScriptValue(p.options()),i});
                 if(result.isError())throw result.toString();
-                cutting::Plan plan(result,100);
-                auto data=p.driver.encode(plan.output(1),100,100);
+                cutting::Plan plan(result,height);
+                auto data=p.driver.encode(plan.output(1),width,height);
                 if(data.isEmpty())throw QString("Check usable X width, step size and scale.");
-                auto rect=spool::Job{"Offline",data,p,100,100,1}.inspect().boundingRect();
+                auto rect=spool::Job{"Offline",data,p,width,height,1}.inspect().boundingRect();
                 wire=p.wire(data);
                 if(wire.isEmpty())throw QString("Unsupported command sequence for this protocol.");
-                cutting::TravelCheck up(plan,100,1);
-                auto moves=p.driver.encode(up.route,100,100);
+                cutting::TravelCheck up(plan,height,1);
+                auto moves=p.driver.encode(up.route,width,height);
                 route=p.wire(moves);
                 if(!up.valid()||!moves.startsWith("IN;PA;PU;")||!moves.endsWith("PU0,0;PU;")||
                    moves.contains("PD")||moves.contains("VS")||moves.contains("FS")||route.isEmpty()||
@@ -105,8 +105,8 @@ struct CommandCheck:QWidget {
         tests.setCurrentCell(passed?0:firstFailed,0);
         showSample();
         status.setStyleSheet(QString("background:%1;color:white;padding:9px;font-weight:bold;").arg(passed?"#07655e":"#913813"));
-        status.setText(QString("%1 / %2 encoded offline    •    100 × 100 mm test sheet    •    Encoding only\n%3")
-            .arg(successes).arg(patterns.size()).arg(passed?"Confirm physical scale and direction with a pen before cutting.":"Select a blocked row to inspect the error."));
+        status.setText(QString("%1 / %2 encoded offline    •    %3 × %4 mm test sheet    •    Encoding only\n%5")
+            .arg(successes).arg(patterns.size()).arg(width).arg(height).arg(passed?"Confirm physical scale and direction with a pen before cutting.":"Select a blocked row to inspect the error."));
     }
 };
 

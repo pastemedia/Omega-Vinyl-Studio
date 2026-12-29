@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 10.1
+# Omega Vinyl Studio 10.2
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,20 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Plotter Driver Manager in 10.2
+
+Open **Cutting → Plotter Driver Manager**, select a saved profile and choose **Setup review**. Opening the review enumerates serial ports and encodes ten patterns for the current sheet. It sends no data. **Encoded** confirms that Omega generated the commands. The separate **Inspection** column shows results entered by the operator for that exact profile and test output.
+
+![Driver setup review with simulated serial data and example inspection records](docs/drivers102.png)
+
+1. **Check the serial link.** Compare the port and USB identity. Hover over the connection for detected adapter details. Check warnings for profiles sharing a port or adapter with different baud, flow, language, resolution, axes or timing. Use **Refresh ports** after changing cables. For a moved adapter, make the profile active and use **Connection wizard** to verify and save the new port. A USB bridge identifies the adapter only.
+2. **Verify mode and scale.** Check the command list against the manual. Select a test row to inspect cut bytes and the separate tool-up route. Fit a pen, confirm the origin, paper size and safe pressure on the device, then select **Preview with pen**. Pen trials keep axis mapping and travel calibration and omit software blade offset, overcut, speed and force commands. Sending requires a separate action.
+3. **Test on scrap.** Check pen size and direction first. Fit the blade and use **Preview test cut** for one pass. After physical inspection, choose **Record inspection**. Review the failed tests before production. **Review report** compares settings for profiles sharing a connection. Choose **Save** to export the comparison, encoding results and operator notes as text.
+
+**Local backup** includes ports, USB bindings and tap permissions. Keep it private. **Export portable library** omits those settings. **Restore** lets you merge selected copies or replace the entire draft. Review settings in the profile editor before saving. Backups cover cutter profiles. Inspection records stay on the original computer.
+
+The library adds 12 model names across Graphtec FC8600, Roland CAMM-1 and Summa S2. These are setup labels. Check the actual interface, command language and resolution on your machine. Windows USB drivers must be installed separately.
 
 ## Smart vinyl cutting in 10.1
 
@@ -945,7 +959,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 10.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 10.2** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 
