@@ -4,60 +4,81 @@
 #include "spool.h"
 
 namespace cutter {
+inline QStringList driverPatterns(){
+    return {"Square + triangle","Circle + diamond","Stepped corners","Axis steps","Diagonal cross",
+            "Lettering 8 mm","Lettering 5 mm","Lettering 3 mm"};
+}
 // A dry check exercises the same pattern generator, device grid and wire encoder
 // as the preview. No serial connection is opened, even for an existing profile.
 struct CommandCheck:QWidget {
     QTableWidget tests;
     QLabel heading,status;
     QPlainTextEdit sample;
-    QVector<QByteArray> payloads;
+    QVector<QByteArray> payloads,routes;
+    QComboBox stream;
+    void showSample(){
+        int row=tests.currentRow();
+        sample.setPlainText(QString::fromLatin1((stream.currentIndex()?routes:payloads).value(row)));
+    }
     bool passed=false;
     CommandCheck(){
-        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);
+        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(4);
         heading.setTextFormat(Qt::PlainText);heading.setWordWrap(true);
-        heading.setStyleSheet("background:#18364d;color:white;font-weight:bold;padding:10px;");
+        heading.setStyleSheet("background:#18364d;color:white;font-weight:bold;padding:6px;");
         layout->addWidget(&heading);
-        tests.setColumnCount(4);tests.setHorizontalHeaderLabels({"Pattern","Result","Wire bytes","Path size (mm)"});
+        tests.setColumnCount(5);tests.setHorizontalHeaderLabels({"Pattern","Result","Cut bytes","Travel bytes","Path size (mm)"});
+        tests.setStyleSheet("QHeaderView::section{background:#214864;color:white;padding:5px;border:none;}QTableWidget::item:selected{background:#087870;color:white;}");
         tests.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         tests.horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
-        tests.verticalHeader()->setMinimumSectionSize(24);
-        tests.verticalHeader()->setDefaultSectionSize(26);
+        tests.verticalHeader()->setMinimumSectionSize(22);
+        tests.verticalHeader()->setDefaultSectionSize(23);
         tests.verticalHeader()->hide();tests.setEditTriggers(QAbstractItemView::NoEditTriggers);
         tests.setAlternatingRowColors(true);tests.setSelectionBehavior(QAbstractItemView::SelectRows);
-        tests.setSelectionMode(QAbstractItemView::SingleSelection);tests.setMinimumHeight(230);
+        tests.setSelectionMode(QAbstractItemView::SingleSelection);tests.setMinimumHeight(210);
         layout->addWidget(&tests,1);
-        sample.setReadOnly(true);sample.setLineWrapMode(QPlainTextEdit::NoWrap);sample.setMaximumHeight(90);
+        stream.addItems({"Cut commands","Tool-up route and return to zero"});
+        layout->addWidget(&stream);
+        connect(&stream,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{showSample();});
+        sample.setReadOnly(true);sample.setLineWrapMode(QPlainTextEdit::NoWrap);sample.setMaximumHeight(58);
         sample.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         sample.setStyleSheet("background:#142b40;color:#bcf3e8;padding:6px;");
         layout->addWidget(&sample);status.setWordWrap(true);layout->addWidget(&status);
-        connect(&tests,&QTableWidget::currentCellChanged,this,[this](int row){
-            sample.setPlainText(QString::fromLatin1(payloads.value(row)));
+        connect(&tests,&QTableWidget::currentCellChanged,this,[this]{
+            showSample();
         });
     }
     void run(QJSEngine &js,const Profile &p){
-        const QStringList patterns{"Square + triangle","Circle + diamond","Stepped corners","Axis steps","Diagonal cross","Lettering 8 mm","Lettering 5 mm"};
-        heading.setText(QString("%1    /    %2    /    %3\n%4 baud    /    8N1    /    %5 flow    /    %6 B blocks    /    %7 ms delay")
-            .arg(p.name,p.language(),p.driver.description()).arg(p.baud).arg(flows().value(p.flow)).arg(p.driver.block).arg(p.delayMs));
-        tests.setRowCount(0);payloads.clear();sample.clear();
+        const auto patterns=driverPatterns();
+        heading.setText(QString("%1    /    %2    /    %3\n%4 baud    /    8N1    /    %5 flow    /    %6 B blocks    /    %7 ms delay    /    %8 s timeout")
+            .arg(p.name,p.language(),p.driver.description()).arg(p.baud).arg(flows().value(p.flow)).arg(p.driver.block).arg(p.delayMs).arg(p.timeout));
+        tests.setRowCount(0);payloads.clear();routes.clear();sample.clear();stream.setCurrentIndex(0);
         tests.setRowCount(patterns.size());int successes=0,firstFailed=-1;
         for(int i=0;i<patterns.size();++i){
-            QString travel;QByteArray wire;
+            QString travel;QByteArray wire,route;
             try{
                 if(!p.valid())throw QString("Invalid profile settings.");
                 auto result=js.globalObject().property("testPattern").call({100,100,js.toScriptValue(p.options()),i});
                 if(result.isError())throw result.toString();
-                auto data=p.driver.encode(cutting::Plan(result,100).output(1),100,100);
+                cutting::Plan plan(result,100);
+                auto data=p.driver.encode(plan.output(1),100,100);
                 if(data.isEmpty())throw QString("Check usable X width, step size and scale.");
                 auto rect=spool::Job{"Offline",data,p,100,100,1}.inspect().boundingRect();
                 wire=p.wire(data);
                 if(wire.isEmpty())throw QString("Unsupported command sequence for this protocol.");
+                cutting::TravelCheck up(plan,100,1);
+                auto moves=p.driver.encode(up.route,100,100);
+                route=p.wire(moves);
+                if(!up.valid()||!moves.startsWith("IN;PA;PU;")||!moves.endsWith("PU0,0;PU;")||
+                   moves.contains("PD")||moves.contains("VS")||moves.contains("FS")||route.isEmpty()||
+                   (p.dmpl&&(route.contains(" D")||!route.endsWith("U0,0 "))))
+                    throw QString("Tool-up route failed. Check mapping and protocol.");
                 travel=QString("%1 × %2").arg(rect.width(),0,'f',3).arg(rect.height(),0,'f',3);
-                payloads<<wire;++successes;
+                payloads<<wire;routes<<route;++successes;
             }catch(const QString &message){
                 if(firstFailed<0)firstFailed=i;
-                payloads<<message.toLatin1();travel="Check settings";
+                wire.clear();route.clear();payloads<<message.toLatin1();routes<<message.toLatin1();travel="Check settings";
             }
-            QStringList values{patterns[i],wire.isEmpty()?"Blocked":"Encoded",QString::number(wire.size()),travel};
+            QStringList values{patterns[i],wire.isEmpty()?"Blocked":"Encoded",QString::number(wire.size()),QString::number(route.size()),travel};
             for(int col=0;col<values.size();++col){
                 auto *item=new QTableWidgetItem(values[col]);tests.setItem(i,col,item);
                 if(col==1)item->setForeground(QColor(wire.isEmpty()?"#a53a23":"#087870"));
@@ -72,7 +93,9 @@ struct CommandCheck:QWidget {
 };
 
 struct GuidedSetup:QWizard {
-    QComboBox maker,model,language,units,baud,flow;
+    QComboBox maker,model,language,units,baud,flow,source;
+    QCheckBox swap{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
+    QSpinBox block,delay,timeout;
     QLineEdit name;
     QDoubleSpinBox width;
     QCheckBox slow{"Small serial buffer    /    32-byte writes with 20 ms pacing"};
@@ -87,9 +110,16 @@ struct GuidedSetup:QWizard {
         for(const auto &p:fleet.list)names.insert(p.name.trimmed().toCaseFolded());
         setWindowTitle("Guided cutter setup");setWizardStyle(QWizard::ModernStyle);resize(865,700);
         auto *setup=new QWizardPage;setup->setTitle("01    Match the controller");
-        setup->setSubTitle("For Chinese vinyl cutters and other serial plotters. Read the controller panel or manual. Model names alone do not establish compatibility.");
+        setup->setSubTitle("Check the panel or manual for the active protocol and serial settings. Model names alone do not establish compatibility.");
         auto *form=new QFormLayout(setup);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         auto catalog=machineCatalog();
+        source.addItem("Manual setup");
+        for(auto &p:fleet.list){
+            source.addItem(p.name);
+            if(!p.maker.isEmpty()&&!p.model.isEmpty()&&!catalog[p.maker].contains(p.model))catalog[p.maker]<<p.model;
+        }
+        source.setToolTip("Copy command mode, axes, width and communication settings only. Verify each against the new controller.");
+        form->addRow("Start from",&source);
         for(auto *box:{&maker,&model}){box->setEditable(true);box->lineEdit()->setMaxLength(60);}
         maker.addItems(catalog.keys());maker.setCurrentText("Generic");name.setMaxLength(60);
         language.addItems({"Select command language","HP-GL","DMPL mode 2 (experimental)","GP-GL or other"});
@@ -100,9 +130,23 @@ struct GuidedSetup:QWizard {
         advice.setWordWrap(true);advice.setStyleSheet("background:#e3eef6;color:#18364d;padding:9px;");form->addRow(&advice);
         form->addRow("Command mode",&language);form->addRow("Resolution",&units);
         form->addRow("Usable X width",&width);form->addRow("Baud rate    /    8N1",&baud);form->addRow("Flow control",&flow);
+        auto *axes=new QHBoxLayout;
+        for(auto *box:{&swap,&reverseX,&reverseY})axes->addWidget(box);
+        form->addRow("Sheet axes",axes);
+        block.setRange(16,1024);block.setSuffix(" B");
+        delay.setRange(0,1000);delay.setSuffix(" ms");
+        timeout.setRange(2,120);timeout.setSuffix(" s");
+        auto *timing=new QHBoxLayout;
+        timing->addWidget(&block);timing->addWidget(new QLabel("Delay"));timing->addWidget(&delay);
+        timing->addWidget(new QLabel("Timeout"));timing->addWidget(&timeout);
+        form->addRow("Write block",timing);
         form->addRow(&slow);
+        connect(&slow,&QCheckBox::toggled,this,[this](bool on){block.setEnabled(!on);delay.setEnabled(!on);});
         error.setWordWrap(true);error.setStyleSheet("color:#a13c21;font-weight:bold;");form->addRow(&error);
         auto reset=[this]{
+            QSignalBlocker guard(source);source.setCurrentIndex(0);
+            block.setValue(256);delay.setValue(0);timeout.setValue(10);
+            for(auto *box:{&swap,&reverseX,&reverseY})box->setChecked(false);
             name.setText((maker.currentText()+" "+model.currentText()).trimmed());
             language.setCurrentIndex(0);units.setCurrentIndex(0);width.setValue(0);
             baud.setCurrentIndex(-1);flow.setCurrentIndex(-1);slow.setChecked(false);error.clear();
@@ -113,6 +157,19 @@ struct GuidedSetup:QWizard {
         };
         connect(&maker,&QComboBox::currentTextChanged,this,change);
         connect(&model,&QComboBox::currentTextChanged,this,reset);change();
+        connect(&source,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this,fleet,reset](int index){
+            if(index<=0){reset();return;}
+            const auto p=fleet.list.at(index-1);
+            maker.setCurrentText(p.maker.isEmpty()?QString("Generic"):p.maker);
+            model.setCurrentText(p.model.isEmpty()?QString("Other serial plotter"):p.model);
+            reset();
+            QSignalBlocker guard(source);source.setCurrentIndex(index);
+            name.setText(p.name.left(53)+" copy");
+            language.setCurrentIndex(p.dmpl?2:1);units.setCurrentIndex(units.findData(p.driver.resolution));
+            width.setValue(p.driver.maxWidth);baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);
+            swap.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
+            block.setValue(p.driver.block);delay.setValue(p.delayMs);timeout.setValue(p.timeout);
+        });
         addPage(setup);
         auto *proof=new QWizardPage;proof->setTitle("02    Review the command tests");
         proof->setSubTitle("Select any pattern to review the encoded output. Saving activates a new profile and clears the material override. Speed, pressure and tool tap start off.");
@@ -130,6 +187,8 @@ struct GuidedSetup:QWizard {
         draft.name=name.text().trimmed();draft.dmpl=language.currentIndex()==2;
         draft.driver.resolution=units.currentData().toInt();draft.driver.maxWidth=width.value();
         draft.baud=baud.currentText().toInt();draft.flow=flow.currentIndex();
+        draft.driver.swapAxes=swap.isChecked();draft.driver.reverseX=reverseX.isChecked();draft.driver.reverseY=reverseY.isChecked();
+        draft.driver.block=block.value();draft.delayMs=delay.value();draft.timeout=timeout.value();
         if(slow.isChecked()){draft.driver.block=32;draft.delayMs=20;}
         if(language.currentIndex()!=1&&language.currentIndex()!=2)error.setText("Select a supported command mode. GP-GL is unsupported.");
         else if(!draft.valid()||draft.maker.isEmpty()||draft.model.isEmpty())error.setText("Enter the maker, model, name, resolution, baud rate and flow control.");

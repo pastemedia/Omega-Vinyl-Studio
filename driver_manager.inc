@@ -41,7 +41,7 @@ void driverManager(){
     auto *ports=new QHBoxLayout;ports->addWidget(&refresh);ports->addWidget(&wizard);ports->addWidget(&inspect);
     right->addLayout(ports);right->addWidget(heading("02    COMMAND SETTINGS"));right->addWidget(&capabilities);
     right->addWidget(heading("03    TEST CUT    /    ONE PASS"));
-    QComboBox pattern;pattern.addItems({"Square and triangle","Circle and diamond","Corner ladder","Axis steps","Diagonal cross"});
+    QComboBox pattern;pattern.addItems(cutter::driverPatterns());
     QPushButton preview("Preview test...");preview.setObjectName("driverTest");
     preview.setStyleSheet("background:#087870;color:white;font-weight:bold;padding:8px;");
     auto *trial=new QHBoxLayout;trial->addWidget(&pattern,1);trial->addWidget(&preview);right->addLayout(trial);

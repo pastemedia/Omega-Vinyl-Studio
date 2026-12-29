@@ -114,6 +114,26 @@ struct ConnectionWizard:QWizard {
         });
         scan();
     }
+    // Follow a saved bridge only when its full identity is unique.
+    void selectPort(QString previous){
+        int index=port.findText(previous);
+        if(!draft.adapter.isEmpty()){
+            index=-1;
+            for(int i=0;i<port.count();++i){
+                if(port.itemData(i,Qt::UserRole+1).toString()!=draft.adapter)continue;
+                if(index>=0){
+                    port.setCurrentIndex(-1);updateAdapter();
+                    details.setText("Duplicate USB identity. Disconnect the extra adapter and refresh.");return;
+                }
+                index=i;
+            }
+        }
+        port.setCurrentIndex(index);updateAdapter();
+        if(index<0)details.setText(!draft.adapter.isEmpty()?"Required adapter missing. Check the cable and refresh.":
+            port.count()?"Select the cutter port.":"No ports found. Check the cable and USB serial driver.");
+        else if(!draft.adapter.isEmpty()&&port.currentText()!=draft.port)
+            details.setText(details.text()+"\nSaved adapter moved from "+draft.port+" to "+port.currentText()+". Verify the cutter before testing.");
+    }
     bool scanned=false;
     void scan(){
         QSet<QString> before;
@@ -131,13 +151,18 @@ struct ConnectionWizard:QWizard {
             if(!info.serialNumber().isEmpty())desc+="   S/N "+info.serialNumber();
             port.addItem(info.portName(),desc);port.setItemData(port.count()-1,adapterId(info),Qt::UserRole+1);
         }
-        port.setCurrentIndex(port.findText(previous));updateAdapter();
-        if(port.currentIndex()<0)details.setText(port.count()?"Select the cutter port.":"No ports found. Check the cable and USB serial driver.");
+        selectPort(previous);
         if(scanned&&!added.isEmpty())details.setText(details.text()+"\nNew since refresh    /    "+added.join(", ")+"    Verify before selecting.");
         scanned=true;
     }
     bool validateCurrentPage() override{
-        if(currentPage()==diagnostics)return passed;
+        if(currentPage()==diagnostics){
+            if(passed&&!draft.adapter.isEmpty()&&!matchesAdapter(draft,connectedAdapter(draft.port))){
+                passed=false;identifyButton.setEnabled(false);button(FinishButton)->setEnabled(false);
+                report.setText("USB identity changed after the access test. Go back and refresh ports.");
+            }
+            return passed;
+        }
         if(port.currentIndex()<0){details.setText("Choose a connected serial port and try again.");return false;}
         auto id=port.currentData(Qt::UserRole+1).toString();
         if(bindAdapter.isChecked())for(int i=0;i<port.count();++i)

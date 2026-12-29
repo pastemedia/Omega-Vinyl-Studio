@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 8.4
+# Omega Vinyl Studio 8.5
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,18 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Advanced Plotter Driver System in 8.5
+
+![Guided machine setup](docs/setup85.png)
+
+Open **Cutting → Guided cutter setup** (Ctrl+Alt+U). **Start from** copies a saved machine’s model, protocol, resolution, usable width, axis mapping, baud, flow, write block, delay and timeout. Enter a unique name. The new profile starts without a port, adapter binding, queue station, tool tap, speed or pressure override, blade compensation or travel calibration. Changing the model clears the copied settings. The small-buffer option overrides the block and delay with 32 bytes and 20 ms.
+
+The library adds 24 model labels across Graphtec, Mimaki, Roland and Summa. Search ignores spaces, underscores and hyphens. Model listings are identification aids. Confirm the actual controller’s language and settings before saving. GP-GL remains unsupported.
+
+![Offline protocol checks](docs/checks85.png)
+
+Review both **Cut commands** and **Tool-up route and return to zero** for all eight patterns, including 3 mm lettering. Checks use the selected resolution and axes without opening a port. The connection wizard follows a uniquely bound USB adapter to its new COM number and checks its identity again before saving. Confirm the physical cutter separately and test scale and direction with a pen before using a blade.
 
 ## Professional Cutter Dashboard in 8.4
 
@@ -73,7 +85,7 @@ Open **Cutting → Cutting Console / Production Dashboard** with **Ctrl+Alt+C**.
 
 Open **Cutting → Guided cutter setup** with **Ctrl+Alt+U**. Choose the manufacturer and model or enter the name on the machine. Use **Generic → Chinese cutter (serial)** for an unlisted board. Read the language, resolution, baud and flow control from the panel or manual. Measure usable X travel from the origin. Use the small-buffer option only when appropriate. It sets 32-byte writes and a 20 ms command delay.
 
-- **Offline checks** encode seven patterns for the selected HP-GL or experimental DMPL mode 2 profile. Select a row to inspect the wire commands or a failure. All seven must encode before saving through this wizard. Existing profiles can be checked under **Plotter Driver Manager → Check all patterns**. Passing verifies software encoding only. Confirm direction and scale with a pen on scrap.
+- **Offline checks** encode eight patterns for the selected HP-GL or experimental DMPL mode 2 profile. Select a row to inspect the wire commands or a failure. All eight must encode before saving through this wizard. Existing profiles can be checked under **Plotter Driver Manager → Check all patterns**. Passing verifies software encoding only. Confirm direction and scale with a pen on scrap.
 - **Connection wizard** shows likely WCH, FTDI, Silicon Labs or Prolific bridge families for recognized USB IDs. Confirm in Device Manager. A bridge ID cannot identify a plotter. Duplicate USB serial identities block binding and bound serial access. Disconnect other idle adapters and refresh. No Windows drivers are installed.
 - **Cutter profiles → Driver and transmission → Restore profiles** lets you add selected copies from a JSON backup. Copies keep calibration, motion and communication settings. They get unique names and omit ports, adapter identities, queue station and tool tap permission. Your active profile stays selected. Replace the entire draft only when restoring all local connections and permissions from a trusted backup. Review the draft before saving.
 
@@ -666,7 +678,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 8.4** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 8.5** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

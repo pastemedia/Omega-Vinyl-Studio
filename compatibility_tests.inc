@@ -16,6 +16,9 @@
         auto *filter=d->findChild<QLineEdit*>("librarySearch");
         auto *preset=d->findChild<QComboBox*>("libraryPreset");
         auto *width=d->findChild<QDoubleSpinBox*>("libraryWidth");
+        filter->setText("graphtec ce8000 130");
+        int matches85=0;for(int i=0;i<models->count();++i)if(!models->item(i)->isHidden())++matches85;
+        if(matches85!=1){d->reject();return;}
         filter->setText("redsail rs720");
         int found=0;
         for(int i=0;i<models->count();++i)if(!models->item(i)->isHidden()){models->setCurrentRow(i);++found;}

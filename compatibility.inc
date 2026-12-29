@@ -39,10 +39,13 @@ void compatibilityCentre(){
     auto filter=[&]{
         QSignalBlocker guard(models);
         int matches=0;
-        auto query=search.text().simplified().toCaseFolded().remove(' ');
+        auto compact=[](QString text){
+            return text.toCaseFolded().remove(QRegularExpression("[\\s_\\-]+"));
+        };
+        auto query=compact(search.text());
         for(int i=0;i<models.count();++i){
             auto *item=models.item(i);
-            auto label=item->text().simplified().toCaseFolded().remove(' ');
+            auto label=compact(item->text());
             bool match=label.contains(query);
             item->setHidden(!match);matches+=match;
         }

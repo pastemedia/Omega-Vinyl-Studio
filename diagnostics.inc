@@ -21,7 +21,7 @@ void diagnostics(){
     tabs.addTab(&report,"Compatibility report");tabs.addTab(&commands,"Test commands");tabs.addTab(&history,"Session log");
     history.setPlainText(cutter::commandLog().isEmpty()?"No serial transfers in this session.":cutter::commandLog().join("\n\n"));
     report.setStyleSheet("background:#f5f8fb;color:#16344b;padding:10px;font-family:Consolas,monospace;");
-    QComboBox pattern;pattern.addItems({"Square and triangle","Circle and diamond","Corner ladder","Axis steps","Diagonal cross"});
+    QComboBox pattern;pattern.addItems(cutter::driverPatterns());
     QPushButton review("Preview test..."),calibration("Calibrate travel..."),clear("Clear log"),saveReport("Save report..."),close("Close");
     QHBoxLayout footer;footer.addWidget(&pattern);footer.addWidget(&review);footer.addWidget(&calibration);
     footer.addStretch();footer.addWidget(&clear);footer.addWidget(&saveReport);footer.addWidget(&close);layout.addLayout(&footer);
