@@ -577,6 +577,7 @@ struct Studio:QMainWindow {
     QPushButton *profileButton=nullptr;
     #include "diagnostics.inc"
     #include "driver_manager.inc"
+    #include "weeding.inc"
     #include "cut_settings.inc"
     #include "plotter.inc"
     #include "console.inc"
@@ -696,7 +697,7 @@ struct Studio:QMainWindow {
         }
         return art;
     }
-    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false,const cutter::Profile *overrides=nullptr,double weedMM=-1,bool splitWeed=false,bool fine=false){
+    QJSValue prepareArt(const material::Art &art,QString chosen,double jobHeight,bool arranged,double printWidth=0,bool lastBox=false,double stockWidth=0,bool pen=false,const cutter::Profile *overrides=nullptr,double weedMM=-1,bool splitWeed=false,bool fine=false,QVariantMap weeding={}){
         QVariantList input,enabled;
         for(const auto &part:art){
             for(auto poly:part.path.toSubpathPolygons(QTransform::fromScale(20,20))){
@@ -710,6 +711,7 @@ struct Studio:QMainWindow {
         opts["fine"]=fine&&!pen;
         opts["lastBox"]=lastBox;
         opts["lines"]=!pen&&(weedMM<0?lines->isChecked():splitWeed)&&printWidth<=0;
+        if(!weeding.isEmpty()){opts["weeding"]=weeding;opts["lines"]=false;}
         if(weedMM>0)opts["weedMM"]=weedMM;
         return js.globalObject().property("prepare").call({js.toScriptValue(input),stockWidth>0?stockWidth:(printWidth>0?printWidth:widthMM.value()),jobHeight,
               arranged?1:copies.value(),gap.value(),!arranged&&mirror.isChecked(),!pen&&printWidth<=0&&(weedMM<0?weed.isChecked():weedMM>0),40,
@@ -871,7 +873,8 @@ struct Studio:QMainWindow {
         if(result.isError())return warn(result.toString());
         cutting::Plan plan(result,jobHeight);
         if(reduceTravel)plan.optimize();
-        int passes=(test||pen)?1:defaultPasses;
+        bool weedOnly=result.property("weeding").isObject()&&result.property("weeding").property("output").toString()=="weed";
+        int passes=(test||pen||weedOnly)?1:defaultPasses;
         if(plan.output(passes).isEmpty())return warn("Invalid sequence or too many points. Reduce material passes.");
         QDialog dialog(this);dialog.setWindowTitle(pen?"Pen plot   /   "+profile.language()+"   "+chosen:calibration?"Calibration   /   100 mm square":test?"Test cut   /   "+(patternName.isEmpty()?QString("15 mm square with triangle"):patternName):"Cut preview | "+profile.language()+"   "+chosen);dialog.resize(970,650);
         QVBoxLayout layout(&dialog);
@@ -892,7 +895,7 @@ struct Studio:QMainWindow {
                 .arg(qMax(0.,100*(1-used/area)),0,'f',1)));
         }
         cutting::Preview sim(plan,width,test,profile.offset>0||profile.overcut>0);
-        if(test&&printWidth>0)sim.passes.setMaximum(1);
+        if((test&&printWidth>0)||weedOnly)sim.passes.setMaximum(1);
         sim.passes.setValue(passes);layout.addWidget(&sim,1);
         auto output=[&]{return profile.driver.encode(plan.output(sim.passes.value()),width,jobHeight);};
         auto *bar=new QDialogButtonBox;layout.addWidget(bar);
@@ -1076,7 +1079,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 5.8.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 5.9.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1198,7 +1201,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   5.8");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   5.9");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1814,6 +1817,7 @@ int main(int argc,char **argv){
         #include "roll_tests.inc"
         #include "protocol_tests.inc"
         #include "driver_manager_tests.inc"
+        #include "weeding_tests.inc"
         #include "sign_tests.inc"
         #include "vinyl_tests.inc"
         #include "precision_tests.inc"

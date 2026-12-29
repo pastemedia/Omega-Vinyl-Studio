@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 5.8
+# Omega Vinyl Studio 5.9
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -9,6 +9,21 @@ Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Window
 - **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+
+## Weeding Studio in 5.9
+
+Open **Cutting → Weeding Studio** with visible artwork on the sheet. Choose the vinyl colour. The studio uses the current machine, material, copy count, spacing and mirror setting. Its margin and dividers apply to this job only.
+
+![Individual weed boxes](docs/weeding59.png)
+
+- **Individual letter boxes** frames separated contours. Nested holes, overlapping frames and nearby details share a box. Grouping follows geometry. Detached accents and dots can form their own frames. Inspect them before cutting.
+- **Automatic panels** finds clear horizontal bands, then looks for vertical gaps independently within each row. **Horizontal strips** and **Vertical strips** divide along one axis. **Outer box only** frames the selected colour once per copy.
+- Set **Box margin** from 1 to 50 mm. The planner checks spacing against blade offset, calibration and driver resolution. Increase the margin or copy gap if output is blocked. **Min. strip size** skips dividers that would create narrow strips. **Protect up to** gives contours with a width or height at or below this threshold extra space. Use the preview to check small letters and narrow features.
+- The area comparison uses nominal frame dimensions. It estimates the share of one enclosing rectangle left outside the smaller boxes. Actual vinyl consumption depends on how the operator removes and reuses the material.
+
+![Automatic weed panels](docs/panels59.png)
+
+Choose **Artwork then weeding** for one job with artwork first, dividers next and frames last. The selected pass count repeats every path. For repeated artwork with single-pass weeding, use **Artwork only** followed by **Weeding only**. Keep the origin, stock, machine settings, margin, colour, mirror and copies unchanged. Do not advance the vinyl between jobs. Grey paths are excluded. **Simulate and review** opens the cutting preview for playback, machine checks, export or confirmed sending. Test on scrap first.
 
 ## Cutting production in 5.8
 
@@ -394,7 +409,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 5.8** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 5.9** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

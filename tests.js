@@ -90,3 +90,36 @@ var jitter=[[5,5],[5.5,5.05],[6,5],[15,5],[15,15],[5,15],[5,5]];
 check(prepare([jitter],20,20,1,0,false,false,40,null,{fine:true}).detail.smoothed===0);
 check(prepare([sharp],20,20,1,0,false,false,40,null,{fine:false}).hpgl===prepare([sharp],20,20,1,0,false,false,40).hpgl);
 true;
+
+(function(){
+    function rect(x,y,w,h){return [[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]];}
+    var shapes=[rect(10,10,12,12),rect(14,14,3,3),rect(35,10,20,12),rect(10,34,27,18),rect(47,34,8,18)];
+    function job(mode,output,spacing,protect,input,margin,offset,gap){
+        return prepare(input||shapes,160,80,2,gap===undefined?6:gap,true,true,40,null,
+            {weedMM:margin||3,offset:offset||0,scaleX:1.01,scaleY:.99,weeding:{mode:mode,output:output,spacing:spacing,protect:protect}});
+    }
+    var full=job("panels","both",0,8),art=job("panels","art",0,8),weed=job("panels","weed",0,8);
+    check(full.kinds.join()==="Art,Art,Art,Art,Art,Art,Art,Art,Art,Art,Line,Line,Line,Line,Line,Line,Box,Box");
+    check(full.hpgl===art.hpgl+weed.hpgl.slice(6));
+    check(job("rows","both",0,8).weeding.lines===2);
+    check(job("columns","both",0,8).weeding.lines===0);
+    check(job("panels","both",50,8).weeding.lines===0);
+    var letters=job("letters","both",0,8);
+    check(letters.weeding.boxes===8&&letters.weeding.area<letters.weeding.outer);
+    check(job("box","both",0,8).weeding.boxes===2);
+    var close=[rect(10,10,5,5),rect(20,10,5,5)];
+    check(job("columns","both",0,0,close).weeding.lines===2&&job("columns","both",0,8,close).weeding.lines===0);
+    check(job("letters","both",0,0,close).weeding.boxes===2);
+    var errors=0;
+    try{job("box","both",0,0,close,1,1);}catch(e){errors++;}
+    try{job("box","both",0,0,close,3,0,0);}catch(e){errors++;}
+    check(errors===2);
+    var colours=[rect(0,0,4,4),rect(15,15,10,10)];
+    var opts={weedMM:3,weeding:{mode:"box",spacing:0,protect:8,output:"both"}};
+    var selected=prepare(colours,40,40,1,0,false,true,40,[false,true],opts);
+    check(selected.footprint===256&&selected.paths.length===2);
+    var blocked=false;
+    try{prepare(colours,40,40,1,0,true,true,40,[false,true],opts);}catch(e){blocked=true;}
+    check(blocked);
+})();
+true;

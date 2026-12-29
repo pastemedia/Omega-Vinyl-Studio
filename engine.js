@@ -124,6 +124,80 @@ function contourKey(points,closed){
     var start=Math.min(i,j);
     return "C"+a.slice(start).concat(a.slice(0,start)).join("/");
 }
+// Plan in the original artwork grid. Mirror, repeat and calibrate each path
+// through the same pipeline as the artwork. Rectangles include holes and dots.
+function weedLayout(paths,settings,pad,units,offset,scale,resolution){
+    var mode=settings.mode,spacing=settings.spacing,protect=settings.protect;
+    if(["box","rows","columns","panels","letters"].indexOf(mode)<0||
+       !isFinite(spacing)||spacing<0||spacing>5000||!isFinite(protect)||protect<0||protect>50||
+       ["both","art","weed"].indexOf(settings.output)<0)throw Error("Check weeding options.");
+    // Allow both knife pivots plus grid and final device rounding.
+    var clearance=Math.ceil((2*offset+2+units/resolution)/scale);
+    if(pad<clearance)throw Error("Increase weed margin to at least "+(clearance/units).toFixed(3)+" mm for this blade and scale.");
+    var strips=Math.ceil(spacing*units),lines=[],boxes=[],area=0,protectedCount=0;
+    function union(a,b){
+        return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];
+    }
+    function expand(a,d){return [a[0]-d,a[1]-d,a[2]+d,a[3]+d];}
+    function measure(a){return (a[2]-a[0])*(a[3]-a[1]);}
+    function frame(a){
+        area+=measure(a);
+        boxes.push([[a[0],a[1]],[a[2],a[1]],[a[2],a[3]],[a[0],a[3]],[a[0],a[1]]]);
+    }
+    var outer=paths[0].box;
+    var zones=paths.map(function(path){
+        var a=path.box;
+        outer=union(outer,a);
+        var small=protect>0&&Math.min(a[2]-a[0],a[3]-a[1])<=protect*units;
+        if(small)protectedCount++;
+        return {box:a,guard:small?pad:Math.max(clearance,Math.ceil(pad/2))};
+    });
+    outer=expand(outer,pad);
+    if(mode==="letters"){
+        var groups=[],checks=0;
+        zones.forEach(function(zone){
+            var box=expand(zone.box,pad),guard=zone.guard;
+            // Recheck after every merge: a larger rectangle may enclose another glyph.
+            for(var i=groups.length-1;i>=0;){
+                if(++checks>4000000)throw Error("Too many letter boxes. Try panels or a smaller selection.");
+                var g=groups[i],a=g.box;
+                var gap=Math.max(clearance,guard===pad||g.guard===pad?pad:0);
+                if(box[0]>a[2]+gap||a[0]>box[2]+gap||box[1]>a[3]+gap||a[1]>box[3]+gap){i--;continue;}
+                box=union(box,a);guard=Math.max(guard,g.guard);
+                groups.splice(i,1);i=groups.length-1;
+            }
+            groups.push({box:box,guard:guard});
+        });
+        groups.forEach(function(group){frame(group.box);});
+    }else{
+        frame(outer);
+        // Only split between disjoint projections. Each panel row can then
+        // choose its own vertical gaps, including staggered rows of type.
+        function split(items,axis,lo,hi,partition){
+            var sorted=items.slice().sort(function(a,b){return a.box[axis]-a.guard-(b.box[axis]-b.guard);});
+            var end=sorted[0].box[axis+2]+sorted[0].guard,first=0;
+            for(var i=1;i<sorted.length;i++){
+                var z=sorted[i],start=z.box[axis]-z.guard,mid=Math.floor((end+start)/2);
+                if(start>end&&mid-lo>=strips&&hi-mid>=strips){
+                    partition(sorted.slice(first,i),lo,mid);first=i;lo=mid;
+                }
+                end=Math.max(end,z.box[axis+2]+z.guard);
+            }
+            partition(sorted.slice(first),lo,hi);
+        }
+        function row(items,top,bottom){
+            if(bottom!==outer[3])lines.push([[outer[0],bottom],[outer[2],bottom]]);
+            if(mode==="panels"||mode==="columns")
+                split(items,0,outer[0],outer[2],function(group,l,r){
+                    if(r!==outer[2])lines.push([[r,top],[r,bottom]]);
+                });
+        }
+        if(mode==="rows"||mode==="panels")split(zones,1,outer[1],outer[3],row);
+        else if(mode==="columns")row(zones,outer[1],outer[3]);
+    }
+    return {lines:lines,boxes:boxes,extent:outer,area:area,outer:measure(outer),protectedCount:protectedCount,clearance:clearance};
+}
+
 function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     if (!input.length) throw Error("Nothing to cut");
     if (!(w>0 && h>0 && units>0 && n>=1 && n<=500 && n===Math.floor(n) && gap>=0))
@@ -178,7 +252,7 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
     if(border&&(!isFinite(weedMM)||weedMM<1||weedMM>50))throw Error("Weed border must be 1 to 50 mm");
     var pad=border?Math.ceil(weedMM*units-1e-7):0, step=right-left+2*pad+Math.round(gap*units);
     var W=Math.floor(w*units),H=Math.floor(h*units+1e-7);
-    if(left<pad||top<pad||right+pad+(n-1)*step>W||bottom+pad>H)
+    if(!(options&&options.weeding)&&(left<pad||top<pad||right+pad+(n-1)*step>W||bottom+pad>H))
         throw Error("Job exceeds material. Check position, copies and any weed margin.");
     options=options||{};
     function setting(key,max,integer){
@@ -242,14 +316,27 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
         });
         return cuts;
     }
+    var studio=options.weeding,report=null;
+    if(studio){
+        if(!border||options.lastBox)throw Error("Weeding requires an independent margin.");
+        var layout=weedLayout(paths,studio,pad,units,offset,Math.min(sx,sy),options.resolution||units);
+        // Inactive colours define the shared mirror axis and copy pitch only.
+        var extent=layout.extent,firstX=mirror?left+right-extent[2]:extent[0],lastX=mirror?left+right-extent[0]:extent[2];
+        if(firstX<0||extent[1]<0||lastX+(n-1)*step>W||extent[3]>H)
+            throw Error("Weed frame exceeds material. Check placement, copies and margin.");
+        if(n>1&&step-(lastX-firstX)<=layout.clearance)
+            throw Error("Increase copy spacing to keep adjacent weed cuts separate.");
+        report={boxes:layout.boxes.length*n,lines:layout.lines.length*n,protectedCount:layout.protectedCount*n,
+            area:layout.area*n/(units*units),outer:layout.outer*n/(units*units),output:studio.output};
+    }
     var vertical=channels(0),horizontal=channels(1);
     for(var j=0;j<n;j++){
-        paths.forEach(function(path){
+        if(!studio||studio.output!=="weed")paths.forEach(function(path){
             add(path.points.map(function(a){
                 return [(mirror?left+right-a[0]:a[0])+j*step,H-a[1]];
             }),path.kind);
         });
-        if(border){
+        if(border&&!studio){
             var l=left+j*step-pad,r=right+j*step+pad,t=H-top+pad,b=H-bottom-pad;
             vertical.forEach(function(x){
                 x=(mirror?left+right-x:x)+j*step;
@@ -259,7 +346,16 @@ function prepare(input,w,h,n,gap,mirror,border,units,enabled,options) {
             add([[l,t],[r,t],[r,b],[l,b],[l,t]],"Box");
         }
     }
-    return {paths:out,detail:detail,nominal:nominal,kinds:kinds,bounds:bounds,footprint:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
+    if(studio&&studio.output!=="art"){
+        function finish(items,kind){
+            for(var copy=0;copy<n;copy++)items.forEach(function(points){
+                add(points.map(function(a){return [(mirror?left+right-a[0]:a[0])+copy*step,H-a[1]];}),kind);
+            });
+        }
+        finish(layout.lines,"Line");finish(layout.boxes,"Box");
+        if(studio.output==="weed"){open=0;duplicates=0;shared=0;examples=[];}
+    }
+    return {paths:out,weeding:report,detail:detail,nominal:nominal,kinds:kinds,bounds:bounds,footprint:studio?report.outer:(right-left+2*pad)*(bottom-top+2*pad)*n/(units*units),hpgl:cmd.join(""),open:open,duplicates:duplicates,shared:shared,examples:examples};
 }
 
 // Outline foreground pixels with clockwise edges. Keep holes as independent contours.
