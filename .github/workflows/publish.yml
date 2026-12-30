@@ -1,0 +1,40 @@
+name: Attach verified 10.3.0 files
+on:
+  push:
+    branches: [publish-10.3.0]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify each file before attaching to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: pastemedia/Omega-Vinyl-Studio
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/releases/503336909 | jq -e '.draft and .prerelease and .tag_name=="v10.3.0" and .target_commitish=="b16dbff8d056a8c8f89d3bc01b9fce929a85b0d0"'
+          mkdir files
+          cd files
+          cat > SHA256SUMS.txt <<'SUMS'
+          402974ba817c078dcd25efbdee9f17b3382b80e7dfe6c5f69baa6bc0cb26d4c1  OmegaVinylStudio-10.3.0-Win32-Portable.zip
+          73f52329c484d79c0e0db28cf4c575f37dc27b73409175457d191f74e3d91592  OmegaVinylStudio-10.3.0-Win32-Setup.exe
+          7cf29fb49267a143bf5008a28056c550574f3a26c89f97252eb177f905308e64  OmegaVinylStudio-10.3.0-x64-Portable.zip
+          2139152b288b0f9ae775331d00c78b8faad9d599023be1229c3017c28143b376  OmegaVinylStudio-10.3.0-x64-Setup.exe
+          SUMS
+          gh api repos/$GH_REPO/actions/artifacts/18205820281/zip > ../OmegaVinylStudio-x64.zip
+          echo '7cf29fb49267a143bf5008a28056c550574f3a26c89f97252eb177f905308e64  ../OmegaVinylStudio-x64.zip' | sha256sum -c -
+          mv ../OmegaVinylStudio-x64.zip OmegaVinylStudio-10.3.0-x64-Portable.zip
+          gh api repos/$GH_REPO/actions/artifacts/18205745553/zip > ../OmegaVinylStudio-Setup-Win32.zip
+          echo '3c1502774a94503c00c4c902ef1596b520714b08d8aa28072dabfa1977469abf  ../OmegaVinylStudio-Setup-Win32.zip' | sha256sum -c -
+          unzip -j ../OmegaVinylStudio-Setup-Win32.zip '*.exe'
+          gh api repos/$GH_REPO/actions/artifacts/18205610998/zip > ../OmegaVinylStudio-Setup-x64.zip
+          echo '846883672bd51d87c6e20d67da307277dee0c9504622761ab8e29fc5833ead0a  ../OmegaVinylStudio-Setup-x64.zip' | sha256sum -c -
+          unzip -j ../OmegaVinylStudio-Setup-x64.zip '*.exe'
+          gh api repos/$GH_REPO/actions/artifacts/18204543186/zip > ../OmegaVinylStudio-Win32.zip
+          echo '402974ba817c078dcd25efbdee9f17b3382b80e7dfe6c5f69baa6bc0cb26d4c1  ../OmegaVinylStudio-Win32.zip' | sha256sum -c -
+          mv ../OmegaVinylStudio-Win32.zip OmegaVinylStudio-10.3.0-Win32-Portable.zip
+          sha256sum -c SHA256SUMS.txt
+          gh release upload v10.3.0 OmegaVinylStudio-10.3.0-* SHA256SUMS.txt
