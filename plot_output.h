@@ -42,6 +42,7 @@ struct Selector:QDialog {
     bool checked=false;
     Destination destination() const;
     void changed();
+    bool eventFilter(QObject *watched,QEvent *event) override;
     Selector(QWidget *owner,QString key,QString language,Destination initial,bool arc=false);
 };
 }

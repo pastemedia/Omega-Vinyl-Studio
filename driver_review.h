@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include "driver_setup.h"
 #include "serial_inventory.h"
 
@@ -14,11 +15,13 @@ inline Profile penTrial(Profile p){
 // Similar names and USB bridge families do not establish identity.
 inline QStringList settingConflicts(const Profiles &fleet,int index,const SerialInventory &ports,QStringList *details=nullptr){
     const auto &p=fleet.list[index];
+    if(p.serialPending)return {};
     auto detected=matchPort(p,ports).port;
     QStringList conflicts;
     for(int i=0;i<fleet.list.size();++i){
         if(i==index)continue;
         const auto &other=fleet.list[i];
+        if(other.serialPending)continue;
         if((p.adapter.isEmpty()||p.adapter!=other.adapter)&&
            (p.port.isEmpty()||p.port!=other.port)&&
            (detected.isEmpty()||detected!=matchPort(other,ports).port))continue;
@@ -65,7 +68,7 @@ struct DriverReview:QDialog {
         return lines.join("\n")+"\n";
     }
     DriverReview(QWidget *owner):QDialog(owner){
-        setWindowTitle("Driver setup review");resize(1180,710);
+        setWindowTitle("Driver setup review");desktop::fitScreen(this,1180,710);
         auto *grid=new QGridLayout(this);grid->setColumnStretch(1,1);grid->setRowStretch(1,1);
         auto *steps=new QVBoxLayout;
         grid->addWidget(&banner,0,0,1,2);grid->addLayout(steps,1,0);grid->addWidget(&checks,1,1);

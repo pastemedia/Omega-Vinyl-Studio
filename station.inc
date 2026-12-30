@@ -26,12 +26,14 @@ void syncStation(){
     auto p=jobProfile();
     stationCutter->setToolTip(p.summary());
     stationStock->setToolTip(p.summary(false));
+    const QString portLabel=p.serialPending?QString("Serial inactive"):p.port.isEmpty()?QString("Port unset"):p.port.left(15);
     stationDevice->setText(QString("%1   /   %2   /   %3 pass%4")
-        .arg(p.dmpl?"DMPL 2":"HP-GL",p.port.isEmpty()?"Port unset":p.port.left(15))
+        .arg(p.dmpl?"DMPL 2":"HP-GL",portLabel)
         .arg(defaultPasses).arg(defaultPasses==1?"":"es"));
     stationDevice->setText(stationDevice->text()+QString("\nOffset %1 mm   /   Overcut %2 mm").arg(p.offset).arg(p.overcut));
-    stationDevice->setToolTip(p.summary()+"\n"+p.port);
-    stationJog->setEnabled(!p.dmpl);
+    stationDevice->setToolTip(p.summary()+"\n"+(p.serialPending?QString("USB serial inactive (LAN / UDisk)"):p.port));
+    stationJog->setEnabled(!p.dmpl&&!p.serialPending);
+    stationJog->setToolTip(p.dmpl?"Jog requires HP-GL.":p.serialPending?"Jog requires an active USB serial connection. Configure in Connection wizard.":"Open Plotter Control Panel");
     resetStationReport();
 }
 

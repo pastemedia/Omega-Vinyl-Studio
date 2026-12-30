@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include "spool_report.h"
 #include "spool_board.h"
 #include "maintenance.h"
@@ -72,7 +73,7 @@ struct Manager:QDialog {
     QPushButton repeat{"Repeat last sent"};
     int selected=0;
     Manager(Queue &store,cutter::Profiles cutters,QWidget *owner):QDialog(owner),db(store),profiles(cutters),board(store,cutters){
-        setWindowTitle("Cutting Manager   /   Professional Cutter Dashboard");resize(1180,750);
+        setWindowTitle("Cutting Manager   /   Professional Cutter Dashboard");desktop::fitScreen(this,1180,750);
         auto *layout=new QGridLayout(this);
         layout->setColumnStretch(0,3);layout->setColumnStretch(1,2);layout->setRowStretch(2,1);
         stats.setStyleSheet("background:#19334c;color:white;font-weight:bold;padding:14px;");
@@ -327,7 +328,10 @@ struct Manager:QDialog {
         bool recovery=db.needsRecovery(selected);
         if(recovery)
             note.setText("Stop the cutter and inspect the stock before a full re-cut.\n"+note.text());
-        auto label=[](const cutter::Profile &p){return p.name+"   /   "+(p.port.isEmpty()?"Choose port":p.port)+"   /   "+QString::number(p.baud);};
+        auto label=[](const cutter::Profile &p){
+            if(p.serialPending)return p.name+"   /   USB serial inactive (LAN / UDisk)";
+            return p.name+"   /   "+(p.port.isEmpty()?"Choose port":p.port)+"   /   "+QString::number(p.baud);
+        };
         route.addItem("Saved   /   "+label(job.profile),-1);
         for(int i=0;i<profiles.list.size();++i){
             const auto &p=profiles.list[i];

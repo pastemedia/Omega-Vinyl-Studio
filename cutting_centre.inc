@@ -180,7 +180,7 @@ cutter::Profile penProfile() const{
 void cuttingCentre(){
     QDialog dialog(this);
     dialog.setWindowTitle("Plotter Control Centre");
-    dialog.resize(1190,740);
+    desktop::fitScreen(&dialog,1190,740);
     QGridLayout layout(&dialog);layout.setColumnStretch(0,1);layout.setRowStretch(3,1);
     auto *header=new QHBoxLayout;layout.addLayout(header,0,0,1,2);
     auto *title=new QLabel;title->setTextFormat(Qt::PlainText);title->setWordWrap(true);

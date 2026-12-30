@@ -180,6 +180,10 @@ void designTools(){
     menu->addAction("Photo Halftone...",this,[this]{photoHalftone();});
     menu->addAction("Rhinestones...",this,[this]{effects(2);});
     menu->addSeparator();
+    menu->addAction("Copy",this,[this]{copySelection();},QKeySequence("Ctrl+C"));
+    menu->addAction("Cut",this,[this]{cutSelection();},QKeySequence("Ctrl+X"));
+    menu->addAction("Paste",this,[this]{pasteSelection();},QKeySequence("Ctrl+V"));
+    menu->addSeparator();
     menu->addAction("Group",this,[this]{groupSelection(true);},QKeySequence("Ctrl+G"));
     menu->addAction("Ungroup",this,[this]{groupSelection(false);},QKeySequence("Ctrl+Shift+G"));
     menu->addAction("Lock selection",this,[this]{lockSelection(true);},QKeySequence("Ctrl+L"));

@@ -65,4 +65,49 @@
         job.data="IN;PA;PU0,0;PD99999,0;PU;";
         try{udisk::writeFile(scratch.path(),"BAD",job);return 1819;}catch(const QString &){}
     }catch(const QString &e){qWarning()<<e;return 1820;}
+    if(udisk::nextFreeName(scratch.path(),false)!="JOB002"||
+       udisk::nextFreeName(scratch.path(),true)!="JOB002"||
+       udisk::validateName("JOB001",scratch.path(),false).isEmpty()||
+       !udisk::validateName("JOB002",scratch.path(),false).isEmpty())return 1821;
+    if(cutter::matchPort(fleet.current(),{}).state!="Serial inactive"||
+       !cutter::settingConflicts(fleet,1,{}).isEmpty())return 1822;
+    {
+        cutter::Editor editor(fleet,nullptr);
+        if(editor.port.isEnabled()||editor.baud.isEnabled()||editor.flow.isEnabled()||editor.serialNotice.isHidden())return 1823;
+        editor.capture();
+        if(!editor.draft.current().serialPending||!editor.draft.current().valid())return 1824;
+        editor.copy.click();
+        const QString firstCopy=editor.draft.current().name;
+        editor.profiles.setCurrentIndex(1);
+        editor.copy.click();
+        if(editor.draft.current().name==firstCopy||!editor.draft.current().valid())return 1825;
+    }
+    {
+        QTemporaryDir uiScratch;
+        if(!uiScratch.isValid())return 1826;
+        Studio window;
+        window.recovery=uiScratch.filePath("arc-recovery.cutproj");
+        auto menus=window.menuBar()->actions();
+        if(menus.isEmpty()||menus.first()->text()!="&Studio"||menus.last()->text()!="&Help")return 1826;
+        window.newDocument();
+        QPainterPath rect;rect.addRect(10,10,40,20);
+        window.place(rect,"ClipRect");
+        auto savedPath=uiScratch.filePath("inplace.cutproj");
+        if(!window.saveDocument(savedPath))return 1827;
+        window.place(rect,"SecondRect");
+        if(!window.saveCurrent()||window.documents[window.activeTab].saved!=window.history[window.cursor])return 1828;
+        window.copySelection();
+        window.newDocument();
+        if(!window.items().isEmpty())return 1829;
+        window.pasteSelection();
+        if(window.items().size()!=1||window.items().first()->data(0).toString()!="SecondRect")return 1830;
+        window.cutSelection();
+        if(!window.items().isEmpty())return 1831;
+        window.pasteSelection();
+        if(window.items().size()!=1)return 1832;
+        window.documents[window.activeTab].saved=window.history[window.cursor];
+        window.closeTab(window.activeTab);
+        window.documents[window.activeTab].saved=window.history[window.cursor];
+        window.closeTab(window.activeTab);
+    }
 }

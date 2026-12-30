@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include "trace_output.h"
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -84,7 +85,7 @@ struct Dialog : QDialog {
     Dialog(QImage image,QColor selected,QString code,QWidget *parent=nullptr,QString settings={})
       :QDialog(parent),source(image),ink(selected),engine(code),settingsFile(settings){
         if(settingsFile.isEmpty())settingsFile=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/tracing.ini";
-        setWindowTitle("Image Tracing Studio   /   Omega Vinyl Studio");resize(1200,735);
+        setWindowTitle("Image Tracing Studio   /   Omega Vinyl Studio");desktop::fitScreen(this,1200,735);
         setStyleSheet("QDialog {background:#eef3f8;} QLabel,QCheckBox {color:#224260;}"
             "QGraphicsView,QScrollArea {border:1px solid #c7d3e0;}"
             "QPushButton {border:1px solid #bbcbd7;background:white;color:#17324b;border-radius:3px;padding:5px 8px;}"

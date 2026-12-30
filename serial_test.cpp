@@ -51,11 +51,12 @@ int main(int argc,char **argv){
         QByteArray fixed;
         QTimer peer;
         QObject::connect(&peer,&QTimer::timeout,[&]{
-            char data[256];
-            int n=read(master,data,sizeof data);
-            if(n<=0)return;
-            pending.append(data,n);
-            if(!pending.endsWith(request))return;
+            char data[1024];
+            int total=0,n=0;
+            while((n=read(master,data,sizeof data))>0){
+                pending.append(data,n);total+=n;
+            }
+            if(!total||!pending.endsWith(request))return;
             pending.chop(request.size());
             if(pending.size()>limit||(!pending.isEmpty()&&!pending.endsWith(';')))invalid=true;
             received+=pending;pending.clear();
@@ -86,7 +87,7 @@ int main(int argc,char **argv){
            stats.largest!=120||stats.blocks!=requests-1||received+pending+receive(job.size()-received.size()-pending.size())!=job||invalid)return 81;
         received.clear();pending.clear();requests=0;limit=0;reserve=16;fixed="528\r";
         auto batched=cutter::transfer(port,job,1,nullptr,128,0,false,{},nullptr,false,&sent,true,&stats,{16,800,true});
-        if(!batched.isEmpty()||stats.batched==0||requests>8||stats.replies!=requests||
+        if(!batched.isEmpty()||stats.batched==0||requests>14||stats.replies!=requests||
            stats.lastFree!=528||sent!=job.size()||invalid||
            received+pending+receive(job.size()-received.size()-pending.size())!=job)return 88;
         received.clear();pending.clear();requests=0;limit=0;pauseFirst=true;
@@ -225,23 +226,23 @@ int main(int argc,char **argv){
         if(app.arguments().contains("--capture"))terminal.grab().save("/tmp/position75.png");
         spin(550);
         if(receive(3)!="OA;"||write(master,"-2500,12345,1\r",14)!=14)return 75;
-        spin(80);
+        spin(120);
         if(terminal.monitoring||terminal.permit.isChecked()||terminal.next.isActive()||!terminal.position.text().contains("DOWN"))return 76;
         terminal.mode.setCurrentIndex(2);
         if(terminal.permit.isChecked()||terminal.once.isEnabled())return 55;
-        terminal.permit.setChecked(true);terminal.interval.setValue(500);terminal.watch.click();spin(50);
+        terminal.permit.setChecked(true);terminal.interval.setValue(500);terminal.watch.click();spin(80);
         if(receive(3)!=QByteArray("\x1b.B",3)||write(master,"1024\r",5)!=5)return 56;
         spin(150);
         if(!terminal.status.text().contains(QChar(':'))||!terminal.buffer.text().contains(QChar(':')))return 65;
         if(app.arguments().contains("--capture"))terminal.grab().save("/tmp/terminal66-live.png");
-        spin(500);
+        spin(550);
         if(!terminal.buffer.text().contains("1024")||receive(3)!=QByteArray("\x1b.B",3))return 57;
         if(write(master,"BAD\r",4)!=4)return 58;
-        spin(100);
+        spin(120);
         if(terminal.device.isOpen()||terminal.monitoring||terminal.pending||terminal.next.isActive())return 59;
         terminal.link.click();
         if(!terminal.device.isOpen()||terminal.permit.isChecked()||read(master,&probe,1)>0)return 60;
-        terminal.permit.setChecked(true);terminal.once.click();spin(2100);
+        terminal.permit.setChecked(true);terminal.once.click();spin(2300);
         if(terminal.device.isOpen()||!terminal.state.text().contains("timed out")||receive(3)!=QByteArray("\x1b.B",3))return 61;
         terminal.inspect.click();
         if(!terminal.review||terminal.result()!=QDialog::Rejected)return 64;

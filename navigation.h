@@ -48,7 +48,7 @@ inline QIcon commandIcon(QString name){
     }else if(name=="Open"){
         line(3,18,3,5);line(3,5,9,5);line(9,5,12,8);line(12,8,20,8);
         p.drawPolyline(QPolygon()<<QPoint(3,19)<<QPoint(6,11)<<QPoint(22,11)<<QPoint(19,19)<<QPoint(3,19));
-    }else if(name=="Save as"){
+    }else if(name=="Save"||name=="Save as"){
         p.drawRoundedRect(4,3,16,18,2,2);p.drawRect(8,3,8,6);p.drawRect(8,14,8,7);
     }else if(name=="Undo"||name=="Redo"){
         if(name=="Redo"){p.translate(24,0);p.scale(-1,1);}
