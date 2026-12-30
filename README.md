@@ -1,4 +1,4 @@
-# Omega Vinyl Studio 10.2.1
+# Omega Vinyl Studio 10.3.0
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
 
@@ -6,7 +6,7 @@ An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experime
 
 The default driver checks output bounds and rejects stationary cutting strokes. A blocked queue entry can be cancelled separately. Windows packaging requires virtual serial and network tests. Setup checks verify the installed executable against the portable build.
 
-## USB detection and 4-foot ArtCut profiles (development build)
+## USB detection and 4-foot ArtCut profiles in 10.3.0
 
 1. Close ArtCut, finish pending jobs and leave the machine idle. Open **Cutting → USB and ArtCut setup → Detect USB devices**. With the cutter disconnected, choose **Set baseline now**, then plug in one machine. Windows device-change notifications refresh the list automatically, with a backup scan every ten seconds while the dialog is visible. Resetting the baseline clears the selected port. Scanning opens no serial port and sends no commands.
 2. Match the new port in Windows Device Manager. Windows also lists present USB hardware here, including unrelated devices. A bridge ID identifies the adapter only. If a USB device appears without a COM port, check the manufacturer's driver and Devices and Printers. Use **Windows printer / RAW** only for a confirmed compatible queue. Proprietary USB protocols are unsupported.
@@ -33,7 +33,7 @@ The virtual serial and network tests exercise transport faults without moving ha
 
 Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Windows 7 SP1 has Universal CRT and SHA-2 updates. Use x64 on 64-bit Windows or Win32 on 32-bit Windows.
 
-- **Installer** — Extract the Setup artifact from GitHub Actions. Compare the SHA-256 checksum with the included file and run Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
+- **Installer** — Download the matching Setup executable from GitHub Releases. Compare its SHA-256 checksum with SHA256SUMS.txt before running Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
 - **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
 
@@ -986,7 +986,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 10.2.1** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 10.3.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

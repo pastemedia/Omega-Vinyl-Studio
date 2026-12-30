@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][ValidateSet('x64','Win32')][string]$Arch)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Run on a clean GitHub Actions runner only.' }
 $target = Join-Path $env:RUNNER_TEMP "OmegaInstall-$Arch"
-$installer = Get-Item "installers\OmegaVinylStudio-10.2.1-$Arch-Setup.exe"
+$installer = Get-Item "installers\OmegaVinylStudio-10.3.0-$Arch-Setup.exe"
 $shortcut = "Omega Vinyl Studio ($Arch).lnk"
 $links = 'DesktopDirectory','Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) $shortcut }
 function Invoke-Checked($file, $arguments) {
@@ -18,8 +18,13 @@ $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($exe))
 try {
     $reader.BaseStream.Position = 0x3c
     $reader.BaseStream.Position = $reader.ReadUInt32()
+    $peOffset = $reader.BaseStream.Position
     if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne $expectedMachine) {
         throw "Invalid PE signature or incorrect architecture for $Arch"
+    }
+    $reader.BaseStream.Position = $peOffset + 24 + 48
+    if ($reader.ReadUInt16() -ne 6 -or $reader.ReadUInt16() -ne 1) {
+        throw 'Expected the Windows 7 subsystem version 6.1'
     }
 } finally {
     $reader.Dispose()
@@ -28,6 +33,16 @@ $installedHash = (Get-FileHash $exe -Algorithm SHA256).Hash
 if ($installedHash -ne (Get-FileHash 'package\OmegaVinylStudio.exe' -Algorithm SHA256).Hash) {
     throw 'Installed executable differs from portable build'
 }
+$package = (Get-Item 'package').FullName
+$payload = Get-ChildItem $package -Recurse -File
+foreach ($source in $payload) {
+    $relative = $source.FullName.Substring($package.Length + 1)
+    $installed = Join-Path $target $relative
+    if ((Get-FileHash -LiteralPath $source.FullName).Hash -ne (Get-FileHash -LiteralPath $installed).Hash) {
+        throw "Installed file mismatch for $relative"
+    }
+}
+Write-Host "Verified $($payload.Count) installed files and subsystem 6.1"
 Write-Host "Verified $Arch executable SHA256 $installedHash"
 $shell = New-Object -ComObject WScript.Shell
 foreach ($link in $links) {
