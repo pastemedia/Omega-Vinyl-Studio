@@ -3,6 +3,16 @@ QString saveRollSet(QString folder,const QVector<spool::Job> &jobs,const QVector
     if(jobs.isEmpty()||jobs.size()!=rows.size())return {};
     QTemporaryDir dest(QDir(folder).filePath("Omega-roll-XXXXXX"));
     if(!dest.isValid())return {};
+    auto csvField=[](QString text){
+        auto clean=text.trimmed();
+        bool danger=!clean.isEmpty()&&QString("=+-@").contains(clean.at(0));
+        if(danger)text.prepend(QChar(39));
+        if(danger||text.contains(',')||text.contains('"')||text.contains('\n')||text.contains('\r')){
+            text.replace('"',"\"\"");
+            return "\""+text+"\"";
+        }
+        return text;
+    };
     QByteArray csv="Panel,File,Width mm,Feed mm,End mm,Motion seconds,Material cost,Layout\n";
     for(int i=0;i<jobs.size();++i){
         const auto &r=rows[i];
@@ -11,8 +21,8 @@ QString saveRollSet(QString folder,const QVector<spool::Job> &jobs,const QVector
         auto payload=job.profile.wire(job.data);
         if(payload.isEmpty()||!save(dest.filePath(name),payload))return {};
         QString price=rate?QString::number(job.width*job.height*rate/1e6,'f',2):QString();
-        csv+=QString("%1,%2,%3,%4,%5,%6,%7,%8\n").arg(r.index+1).arg(name).arg(job.width).arg(job.height,0,'f',3)
-            .arg(r.end,0,'f',3).arg(r.seconds,0,'f',1).arg(price,r.label).toUtf8();
+        csv+=QString("%1,%2,%3,%4,%5,%6,%7,%8\n").arg(r.index+1).arg(csvField(name)).arg(job.width).arg(job.height,0,'f',3)
+            .arg(r.end,0,'f',3).arg(r.seconds,0,'f',1).arg(price,csvField(r.label)).toUtf8();
     }
     if(!save(dest.filePath("roll.csv"),csv))return {};
     dest.setAutoRemove(false);return dest.path();

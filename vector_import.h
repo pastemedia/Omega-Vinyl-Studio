@@ -113,10 +113,11 @@ struct Vertex {QPointF p;double bulge=0;};
 inline void segment(QPainterPath &path,Vertex from,QPointF to){
     double b=from.bulge;
     QPointF d=to-from.p;
-    if(qAbs(b)<1e-8||d.isNull()){path.lineTo(to);return;}
+    if(!std::isfinite(b)||qAbs(b)<1e-8||qAbs(b)>1e4||d.isNull()){path.lineTo(to);return;}
     QPointF centre=(to+from.p)/2+QPointF(-d.y(),d.x())*((1-b*b)/(4*b));
     QLineF radius(centre,from.p);
     double r=radius.length();
+    if(!std::isfinite(r)||!(r>0)||r>1e8){path.lineTo(to);return;}
     path.arcTo(centre.x()-r,centre.y()-r,2*r,2*r,radius.angle(),-4*std::atan(b)*180/std::acos(-1.));
     path.setElementPositionAt(path.elementCount()-1,to.x(),to.y());
 }
@@ -155,7 +156,12 @@ inline Drawing dxf(const QByteArray &data){
             if(poly||int(get(70))&126){out.error="Use simple 2D DXF polylines.";return;}
             poly=true;closed=int(get(70))&1;return;
         }
-        if(type=="VERTEX"&&poly){vertices.append(Vertex{point(10),get(42)});return;}
+        if(type=="VERTEX"&&poly){
+            if(vertices.size()>=500000){out.error="DXF polyline too large.";return;}
+            double bulge=get(42);
+            if(qAbs(bulge)>1e4){out.error="Invalid DXF bulge.";return;}
+            vertices.append(Vertex{point(10),bulge});return;
+        }
         if(type=="SEQEND"&&poly){poly=false;flush();return;}
         if(poly){out.error="DXF polyline missing SEQEND.";return;}
         QPainterPath p;
@@ -177,9 +183,14 @@ inline Drawing dxf(const QByteArray &data){
             for(const auto &f:fields){
                 if(f.code==10){
                     if(awaitingY){out.error="Missing vertex Y.";return;}
+                    if(vertices.size()>=500000){out.error="DXF polyline too large.";return;}
                     vertices.append(Vertex{QPointF(value(f),0),0});awaitingY=true;
                 }else if(f.code==20&&awaitingY){vertices.last().p.setY(value(f));awaitingY=false;}
-                else if(f.code==42&&!vertices.isEmpty())vertices.last().bulge=value(f);
+                else if(f.code==42&&!vertices.isEmpty()){
+                    double bulge=value(f);
+                    if(qAbs(bulge)>1e4){out.error="Invalid DXF bulge.";return;}
+                    vertices.last().bulge=bulge;
+                }
             }
             if(awaitingY||get(90,vertices.size())!=vertices.size()){out.error="Invalid DXF vertex count.";return;}
             flush();return;

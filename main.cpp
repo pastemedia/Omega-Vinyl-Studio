@@ -534,31 +534,53 @@ struct Studio:QMainWindow {
             auto data=f.readAll();
             std::unique_ptr<NSVGimage,decltype(&nsvgDelete)> img(nsvgParse(data.data(),"mm",96),nsvgDelete);
             if(!img||!img->shapes)return warn("No SVG paths. Outline text first.");
-            scene.clearSelection();
+            struct ImportedSvg { QPainterPath path; QColor colour; bool line; };
+            QVector<ImportedSvg> imported;
+            int totalNodes=0;
             for(auto *a=img->shapes;a;a=a->next){
                 if(!(a->flags&NSVG_FLAGS_VISIBLE))continue;
                 QPainterPath p;
                 p.setFillRule(a->fillRule==NSVG_FILLRULE_EVENODD?Qt::OddEvenFill:Qt::WindingFill);
                 for(auto *b=a->paths;b;b=b->next){
-                    auto *t=b->pts;p.moveTo(t[0],t[1]);
+                    if(!b->pts||b->npts<1)continue;
+                    auto *t=b->pts;
+                    if(!std::isfinite(t[0])||!std::isfinite(t[1]))return warn("Invalid SVG coordinates.");
+                    p.moveTo(t[0],t[1]);
                     for(int k=1;k+2<b->npts;k+=3){
-                        auto *r=t+2*k;p.cubicTo(r[0],r[1],r[2],r[3],r[4],r[5]);
+                        auto *r=t+2*k;
+                        if(!std::isfinite(r[0])||!std::isfinite(r[1])||!std::isfinite(r[2])||
+                           !std::isfinite(r[3])||!std::isfinite(r[4])||!std::isfinite(r[5]))
+                            return warn("Invalid SVG coordinates.");
+                        p.cubicTo(r[0],r[1],r[2],r[3],r[4],r[5]);
                     }
                     if(b->closed)p.closeSubpath();
                 }
                 if(!p.isEmpty()){
+                    const QRectF box=p.boundingRect();
+                    if(!std::isfinite(box.x())||!std::isfinite(box.y())||!std::isfinite(box.width())||!std::isfinite(box.height())||
+                       box.width()>50000||box.height()>50000)return warn("SVG exceeds 50000 mm or has invalid bounds.");
+                    totalNodes+=p.elementCount();
+                    if(imported.size()>=10000||totalNodes>500000)return warn("SVG has too many paths or nodes. Simplify or split the file.");
                     bool line=a->fill.type==NSVG_PAINT_NONE&&a->stroke.type==NSVG_PAINT_COLOR;
                     auto paint=line?a->stroke:a->fill;
                     auto rgb=paint.type==NSVG_PAINT_COLOR?paint.color:0u;
                     auto colour=paint.type==NSVG_PAINT_COLOR?QColor(rgb&255,(rgb>>8)&255,(rgb>>16)&255):ink;
-                    auto *item=add(p,"SVG",colour);item->centreline=line;item->setPos(10,10);
+                    imported<<ImportedSvg{p,colour,line};
                 }
+            }
+            if(imported.isEmpty())return warn("No visible SVG paths.");
+            scene.clearSelection();
+            for(const auto &entry:imported){
+                auto *item=add(entry.path,"SVG",entry.colour);item->centreline=entry.line;item->setPos(10,10);
             }
             commit();return;
         }
+        if(QFileInfo(file).size()>64000000)return warn("Image exceeds the 64 MB limit.");
         QImageReader reader(file);
         reader.setAutoTransform(true);
         auto size=reader.size();
+        if(size.isValid()&&(qint64(size.width())*size.height()>40000000||qMax(size.width(),size.height())>32000))
+            return warn("Image exceeds 40 megapixels or 32,000 pixels on one side. Resize it before importing.");
         if(size.isValid()&&qMax(size.width(),size.height())>1200)
             reader.setScaledSize(size.scaled(1200,1200,Qt::KeepAspectRatio).expandedTo(QSize(1,1)));
         QImage image=reader.read();
@@ -1369,7 +1391,8 @@ struct Studio:QMainWindow {
             if(!QApplication::clipboard()->image().isNull())pasteTrace();
             return;
         }
-        const QPointF offset=clipboardTab==activeTab?QPointF(5*(++pasteCount),5*pasteCount):QPointF();
+        const int step=clipboardTab==activeTab?++pasteCount:0;
+        const QPointF offset(5*step,5*step);
         scene.clearSelection();
         QHash<QUuid,QUuid> ids;
         for(const auto &src:artClipboard){

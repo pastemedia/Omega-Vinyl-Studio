@@ -35,7 +35,7 @@ inline void appendContour(QPainterPath &path,const QPolygonF &p,const Settings &
     for(int i=closed?0:1;i<(closed?n:n-1);++i){
         QPointF a=p[(i+n-1)%n]-p[i],b=p[(i+1)%n]-p[i];
         double u=std::hypot(a.x(),a.y()),v=std::hypot(b.x(),b.y());
-        double cosine=u*v?-QPointF::dotProduct(a,b)/(u*v):0;
+        double cosine=(u>0&&v>0)?-QPointF::dotProduct(a,b)/(u*v):0;
         if(cosine<=cutoff||cosine>.99999){path.lineTo(p[i]);continue;}
         double trim=qMin(2*s.tolerance,qMin(u,v)*.5);
         path.lineTo(p[i]+a*(trim/u));

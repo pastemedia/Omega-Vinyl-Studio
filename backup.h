@@ -11,7 +11,9 @@ struct Lock {
 };
 
 inline void verify(const QString &path){
-    if(!QFileInfo(path).isFile()||QFileInfo(path).isSymLink())throw QString("Select a local production database.");
+    const QFileInfo info(path);
+    if(!info.isFile()||info.isSymLink())throw QString("Select a local production database.");
+    if(info.size()>256LL*1024*1024)throw QString("Production database exceeds the 256 MB backup limit.");
     for(auto suffix:{"-journal","-wal","-shm"})
         if(QFile::exists(path+suffix))throw QString("Database has pending SQLite files. Close other copies and reopen Production before trying again.");
     production::Store reference;

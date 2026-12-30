@@ -35,6 +35,10 @@
         QFile csv(output+"/roll.csv"),plt(output+"/panel-002-112233.plt");
         if(!csv.open(QIODevice::ReadOnly)||!csv.readAll().contains("180.000,360.000,15.0,5.58,Copy 2")||
            !plt.open(QIODevice::ReadOnly)||plt.readAll()!=b.data)return 674;
+        auto safeOut=window.saveRollSet(scratch.path(),{a,b},{{0,180,15,"=SUM(A1)"},{1,360,15,"Copy 2, \"VIP\""}},100,"#112233");
+        QFile safeCsv(safeOut+"/roll.csv");
+        const QByteArray safeText=safeCsv.open(QIODevice::ReadOnly)?safeCsv.readAll():QByteArray();
+        if(safeOut.isEmpty()||!safeText.contains("\"'=SUM(A1)\"")||!safeText.contains("\"Copy 2, \"\"VIP\"\"\""))return 675;
         int key=db.addRun({a,b});
         if(db.read(key+1).title!="Panel 2")return 670;
         try{db.addRun({a,b},359);return 1041;}catch(const QString &){}
