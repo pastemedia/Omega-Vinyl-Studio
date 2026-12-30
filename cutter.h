@@ -697,9 +697,11 @@ inline QString transfer(QSerialPort &device,const QByteArray &bytes,int seconds,
         if(done||n<=0)return;
         // Query writes do not count as cut data or reset the no-progress timeout.
         if(probeRemaining){
-            probeRemaining-=int(n);
+            const qint64 take=qMin<qint64>(probeRemaining,n);
+            probeRemaining-=int(take);
+            n-=take;
             if(!probeRemaining)QTimer::singleShot(0,&loop,pump);
-            return;
+            if(n<=0)return;
         }
         written+=n;if(!paused)stall.start();
         if(written==bytes.size())update();

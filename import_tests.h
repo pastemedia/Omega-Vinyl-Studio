@@ -32,6 +32,8 @@ inline int checkImports(const QString &folder,QJSEngine &js){
     if(dxf(header+"0\nLINE\n10\n2\n"+end).error.isEmpty())return 28;
     auto old=dxf(header+"0\nPOLYLINE\n70\n0\n0\nVERTEX\n10\n0\n20\n0\n0\nVERTEX\n10\n1\n20\n1\n0\nSEQEND\n"+end);
     if(!old.error.isEmpty()||old.paths.size()!=1)return 29;
+    if(dxf(header+"0\nLWPOLYLINE\n90\n2\n70\n0\n10\n0\n20\n0\n42\n1e6\n10\n10\n20\n0\n"+end).error.isEmpty())return 34;
+    if(dxf(header+"0\nPOLYLINE\n70\n0\n0\nVERTEX\n10\n0\n20\n0\n42\n-1e6\n0\nVERTEX\n10\n10\n20\n0\n0\nSEQEND\n"+end).error.isEmpty())return 35;
     const QString program=renderer();
     if(program.isEmpty()){qInfo()<<"Ghostscript unavailable. Page integration skipped.";return 0;}
     QString pdf=folder+"/two pages.pdf";

@@ -116,10 +116,14 @@
         if(!window.items().isEmpty())return 1829;
         window.pasteSelection();
         if(window.items().size()!=1||window.items().first()->data(0).toString()!="SecondRect")return 1830;
+        const QPointF basePos=window.items().first()->pos();
         window.cutSelection();
         if(!window.items().isEmpty())return 1831;
         window.pasteSelection();
-        if(window.items().size()!=1)return 1832;
+        if(window.items().size()!=1||window.items().first()->pos()!=basePos+QPointF(5,5))return 1832;
+        window.pasteSelection();
+        if(window.items().size()!=2||window.items(true).size()!=1||
+           window.items(true).first()->pos()!=basePos+QPointF(10,10))return 1835;
         window.documents[window.activeTab].saved=window.history[window.cursor];
         window.closeTab(window.activeTab);
         window.documents[window.activeTab].saved=window.history[window.cursor];
