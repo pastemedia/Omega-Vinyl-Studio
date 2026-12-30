@@ -28,6 +28,7 @@ inline bool artCutWidth(double width){return width>0&&width<=1219.2;}
 // Labels and setup guidance only. A model name cannot establish the active dialect.
 inline QMap<QString,QStringList> machineCatalog(){
     return {
+        {"ARC Sign",{"X1200TF"}},
         {"Bravo",{artCutModels().value("Bravo")}},
         {"MyCut",{artCutModels().value("MyCut")}},
         {"Creation PCUT",{"CT630","CT1200","CS630","CT900","CT1500","CS1200"}},
@@ -46,6 +47,7 @@ inline QMap<QString,QStringList> machineCatalog(){
         {"Generic",{"Chinese cutter (serial)","USB serial cutter","Other serial plotter"}}};
 }
 inline QString machineGuide(QString maker){
+    if(maker=="ARC Sign")return "X1200TF  /  Ver5.044    •    Panel X and Y scale 10000 are reference readings. Verify units/mm and usable width separately. Leave the panel unchanged.";
     if(artCutModels().contains(maker))return "Copy verified ArtCut settings for this cutter. Four feet is 1219.2 mm nominal. Enter usable X after margins. USB does not establish protocol or port.";
     if(maker=="Skycut")return "Check the exact interface and command set on your board. A USB socket alone does not provide a serial port. Confirm HP-GL support before testing.";
     if(maker=="Mimaki")return "Check the command mode and step size. MGL-IIc and MGL-Ic are not native Omega protocols. Confirm the exact HP-GL subset before testing.";
@@ -80,6 +82,10 @@ struct Profile {
     bool dmpl=false,allowTap=false;
     int delayMs=0;
     int pivotStep=0;
+    bool serialPending=false;
+    bool isArc()const{
+        return maker.trimmed().compare("ARC Sign",Qt::CaseInsensitive)==0&&model.trimmed().compare("X1200TF",Qt::CaseInsensitive)==0;
+    }
     QString language() const{return dmpl?"DMPL mode 2 (experimental)":"HP-GL";}
     QByteArray wire(const QByteArray &data) const{return dmpl?dmpl2(data):data;}
     QString outputName(QString file) const{
@@ -88,7 +94,7 @@ struct Profile {
     }
     QString filter() const{return dmpl?"DMPL (*.dmpl)":"Plotter (*.plt)";}
     bool valid() const{
-        if(!artCutWidth(driver.maxWidth)&&artCutTemplate(maker,model))return false;
+        if(!artCutWidth(driver.maxWidth)&&(artCutTemplate(maker,model)||isArc()))return false;
         return (pivotStep==0||pivotStep==10||pivotStep==5||pivotStep==3)&&delayMs>=0&&delayMs<=1000&&model.size()<=60&&maker.size()<=60&&adapter.size()<=256&&(!dmpl||(!speed&&!force))&&driver.valid()&&!name.trimmed().isEmpty()&&name.size()<=60&&rates().contains(QString::number(baud))&&
             flow>=0&&flow<flows().size()&&timeout>=2&&timeout<=120&&
             offset>=0&&offset<=2&&overcut>=0&&overcut<=5&&
@@ -113,6 +119,8 @@ struct Profile {
         p.dmpl=protocol=="dmpl2";
         for(auto field:{"model","maker","adapter","port"})
             if(o.contains(field)&&!o[field].isString()){p.driver.resolution=0;return p;}
+        if(o.contains("serialPending")&&!o["serialPending"].isBool()){p.driver.resolution=0;return p;}
+        p.serialPending=o["serialPending"].toBool();
         p.station=o["station"].toString();
         p.model=o["model"].toString();
         p.maker=o["maker"].toString();p.adapter=o["adapter"].toString();
@@ -138,6 +146,7 @@ struct Profile {
     QJsonObject json() const{
         auto o=QJsonObject::fromVariantMap(options());
         if(!driver.maxWidth)o.remove("maxWidth"); // Keep existing inspection keys stable.
+        if(serialPending)o["serialPending"]=true;
         if(!station.isEmpty())o["station"]=station;
         o["maker"]=maker;o["adapter"]=adapter;
         o["allowTap"]=allowTap;o["block"]=driver.block;o["model"]=model;o["delayMs"]=delayMs;
@@ -475,8 +484,8 @@ struct Editor:QDialog {
         connect(buttons,&QDialogButtonBox::accepted,[this]{
             capture();QSet<QString> names;
             for(auto p:draft.list){
-                if(artCutTemplate(p.maker,p.model)&&!artCutWidth(p.driver.maxWidth)){
-                    QMessageBox::warning(this,"ArtCut settings",p.name+" needs a measured usable X width greater than zero and at most 1219.2 mm.");return;
+                if((p.isArc()||artCutTemplate(p.maker,p.model))&&!artCutWidth(p.driver.maxWidth)){
+                    QMessageBox::warning(this,"Cutter width",p.name+" needs a measured usable X width greater than zero and at most 1219.2 mm.");return;
                 }
                 if(!p.valid()||names.contains(p.name.toCaseFolded())){
                     QMessageBox::warning(this,"Profiles","Each profile needs a unique, nonempty name.");return;
@@ -489,6 +498,7 @@ struct Editor:QDialog {
     }
 };
 inline QString openPort(QSerialPort &device,QString port,const Profile &p,bool receive=false){
+    if(p.serialPending)return "USB serial is inactive. Confirm baud and flow in Connection wizard before opening a port.";
     if(port.isEmpty()||p.flow<0||p.flow>=flows().size()||!rates().contains(QString::number(p.baud)))
         return "Choose a port, supported baud rate and flow control.";
     if(!p.adapter.isEmpty()&&!matchesAdapter(p,connectedAdapter(port)))

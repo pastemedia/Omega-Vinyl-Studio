@@ -103,6 +103,7 @@ struct ConnectionWizard:QWizard {
         form->addRow(&bindAdapter);
         baud.addItems(rates());baud.setCurrentText(QString::number(p.baud));
         flow.addItems(flows());flow.setCurrentIndex(p.flow);
+        if(p.serialPending&&!trial){baud.setCurrentIndex(-1);flow.setCurrentIndex(-1);}
         timeout.setRange(2,120);timeout.setSuffix(" s");timeout.setValue(p.timeout);
         form->addRow("Baud rate",&baud);form->addRow("Flow control",&flow);form->addRow("Stall timeout",&timeout);
         templates.addItem("Use manual settings");
@@ -248,6 +249,10 @@ struct ConnectionWizard:QWizard {
             details.setText("Adapter missing or different. Reconnect the saved adapter. To remove the binding, clear the checkbox and repeat the access test.");return false;
         }
         selectedPort={id,port.currentData().toString()};
+        if(baud.currentIndex()<0||flow.currentIndex()<0||(draft.serialPending&&!baud.isEnabled())){
+            details.setText("Confirm the 8N1 baud rate and flow control for this controller first.");return false;
+        }
+        draft.serialPending=false;
         draft.adapter=bindAdapter.isChecked()?id:QString();
         draft.port=port.currentText();draft.baud=baud.currentText().toInt();draft.flow=flow.currentIndex();draft.timeout=timeout.value();
         return true;

@@ -203,6 +203,15 @@ void cuttingTools(){
     menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
     menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
     menu->addAction("Communication terminal...",this,[this]{communicationTerminal();},QKeySequence("Ctrl+Alt+T"));
+    menu->addAction("ARC Sign X1200TF...",this,[this]{
+        arc::Station station(profiles.current(),this);
+        switch(station.exec()){
+            case arc::Station::Create:guidedSetup("ARC Sign");break;
+            case arc::Station::Connect:connectionWizard();break;
+            case arc::Station::Review:driverManager();break;
+            case arc::Station::Preview:preview();break;
+        }
+    });
     auto *artCutMenu=menu->addMenu("USB and ArtCut setup");
     artCutMenu->addAction("Detect USB devices...",this,[this]{cutter::UsbFinder finder(this,false);finder.exec();});
     artCutMenu->addSeparator();

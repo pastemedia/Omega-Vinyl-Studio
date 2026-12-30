@@ -32,6 +32,7 @@ struct CommandCheck:QWidget {
             ++writes;peak=qMax(peak,n);i+=n;
             if(settings.delayMs&&i<bytes.size()&&bytes[i-1]==(settings.dmpl?' ':';'))++pauses;
         }
+        if(settings.serialPending){transfer.setText(QString("%1 bytes    /    USB serial inactive").arg(bytes.size()));return;}
         transfer.setText(QString("%1 writes   /   Largest %2 B   /   8N1 wire time %3 ms   /   Pacing %4 ms")
             .arg(writes).arg(peak).arg(qCeil(bytes.size()*10000./settings.baud)).arg(pauses*settings.delayMs));
     }
@@ -65,7 +66,8 @@ struct CommandCheck:QWidget {
     }
     void run(QJSEngine &js,const Profile &p,double width=100,double height=100){
         const auto patterns=driverPatterns();
-        heading.setText(QString("%1    /    %2    /    %3\n%4 baud    /    8N1    /    %5 flow    /    %6 B blocks    /    %7 ms delay    /    %8 s timeout")
+        if(p.serialPending)heading.setText(p.name+"    /    "+p.language()+"    /    "+p.driver.description()+"\nUSB serial inactive    /    Offline command test");
+        else heading.setText(QString("%1    /    %2    /    %3\n%4 baud    /    8N1    /    %5 flow    /    %6 B blocks    /    %7 ms delay    /    %8 s timeout")
             .arg(p.name,p.language(),p.driver.description()).arg(p.baud).arg(flows().value(p.flow)).arg(p.driver.block).arg(p.delayMs).arg(p.timeout));
         settings=p;encoded.clear();transfer.clear();tests.setRowCount(0);payloads.clear();routes.clear();sample.clear();stream.setCurrentIndex(0);
         tests.setRowCount(patterns.size());int successes=0,firstFailed=-1;
@@ -112,6 +114,8 @@ struct CommandCheck:QWidget {
 
 struct GuidedSetup:QWizard {
     QComboBox maker,model,language,units,baud,flow,source;
+    bool standalone=false;
+    QCheckBox serial{"Configure a verified USB serial (8N1) connection"};
     QCheckBox swap{"Swap X/Y"},reverseX{"Reverse X"},reverseY{"Reverse Y"};
     QSpinBox block,delay,timeout;
     QLineEdit name;
@@ -124,11 +128,12 @@ struct GuidedSetup:QWizard {
     Profile draft;
     QSet<QString> names;
     QJSEngine &js;
-    GuidedSetup(QJSEngine &engine,const Profiles &fleet,QWidget *owner,QString artCutMaker={}):QWizard(owner),js(engine){
+    GuidedSetup(QJSEngine &engine,const Profiles &fleet,QWidget *owner,QString presetMaker={}):QWizard(owner),js(engine){
         for(const auto &p:fleet.list)names.insert(p.name.trimmed().toCaseFolded());
         setWindowTitle("Guided cutter setup");setWizardStyle(QWizard::ModernStyle);resize(865,700);
         auto *setup=new QWizardPage;setup->setTitle("01    Match the controller");
         setup->setSubTitle("Check the panel or manual for the active protocol and serial settings. Model names alone do not establish compatibility.");
+        standalone=presetMaker=="ARC Sign";
         auto *form=new QFormLayout(setup);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         auto catalog=machineCatalog();
         source.addItem("Manual setup");
@@ -137,17 +142,21 @@ struct GuidedSetup:QWizard {
             if(!p.maker.isEmpty()&&!p.model.isEmpty()&&!catalog[p.maker].contains(p.model))catalog[p.maker]<<p.model;
         }
         source.setToolTip("Copy command mode, axes, width and communication settings only. Verify each against the new controller.");
-        form->addRow("Start from",&source);
+        if(!standalone)form->addRow("Start from",&source);
         for(auto *box:{&maker,&model}){box->setEditable(true);box->lineEdit()->setMaxLength(60);}
         maker.addItems(catalog.keys());maker.setCurrentText("Generic");name.setMaxLength(60);
         language.addItems({"Select command language","HP-GL","DMPL mode 2 (experimental)","GP-GL or other"});
         units.addItem("Select step size",0);
         for(int n=10;n<=1000;n+=10)units.addItem(QString("%1 units/mm    /    %2 mm per step").arg(n).arg(1./n,0,'g',5),n);
         widthField(width);baud.addItems(rates());flow.addItems(flows());
-        form->addRow("Manufacturer",&maker);form->addRow("Model",&model);form->addRow("New profile",&name);
+        if(!standalone){form->addRow("Manufacturer",&maker);form->addRow("Model",&model);}
+        form->addRow("New profile",&name);
         advice.setWordWrap(true);advice.setStyleSheet("background:#e3eef6;color:#18364d;padding:9px;");form->addRow(&advice);
         form->addRow("Command mode",&language);form->addRow("Resolution",&units);
-        form->addRow("Usable X width",&width);form->addRow("Baud rate    /    8N1",&baud);form->addRow("Flow control",&flow);
+        form->addRow("Usable X width",&width);
+        if(standalone)form->addRow(&serial);
+        else serial.hide();
+        form->addRow("Baud rate    /    8N1",&baud);form->addRow("Flow control",&flow);
         auto *axes=new QHBoxLayout;
         for(auto *box:{&swap,&reverseX,&reverseY})axes->addWidget(box);
         form->addRow("Sheet axes",axes);
@@ -188,9 +197,9 @@ struct GuidedSetup:QWizard {
             swap.setChecked(p.driver.swapAxes);reverseX.setChecked(p.driver.reverseX);reverseY.setChecked(p.driver.reverseY);
             block.setValue(p.driver.block);delay.setValue(p.delayMs);timeout.setValue(p.timeout);
         });
-        if(artCutModels().contains(artCutMaker)){
-            maker.setCurrentText(artCutMaker);
-            model.setCurrentText(artCutModels().value(artCutMaker));
+        if(artCutModels().contains(presetMaker)){
+            maker.setCurrentText(presetMaker);
+            model.setCurrentText(artCutModels().value(presetMaker));
             name.setText(maker.currentText()+" "+model.currentText()+" - ArtCut");
             source.setItemText(0,"Manual entry from ArtCut");
             source.setEnabled(false);maker.setEnabled(false);model.setEnabled(false);
@@ -204,7 +213,30 @@ struct GuidedSetup:QWizard {
         auto *proof=new QWizardPage;proof->setTitle("02    Review the command tests");
         proof->setSubTitle("Select any pattern to review the encoded output. Saving activates a new profile and clears the material override. Speed, pressure and tool tap start off.");
         auto *body=new QVBoxLayout(proof);body->addWidget(&check,1);body->addWidget(&confirm);body->addWidget(&configure);
-        configure.setChecked(true);addPage(proof);setButtonText(FinishButton,"Save and activate");
+        configure.setChecked(true);
+        if(standalone){
+            maker.setCurrentText("ARC Sign");model.setCurrentText("X1200TF");
+            setWindowTitle("ARC Sign X1200TF   /   Standalone setup");
+            setup->setTitle("01    X1200TF    /    Controller settings");
+            setup->setSubTitle("Use the controller manual to verify command mode and resolution. LAN and UDisk work without serial setup. No third-party software is required.");
+            source.setItemText(0,"Standalone setup");source.setToolTip({});
+            for(auto *box:{&source,&maker,&model})box->setEnabled(false);
+            confirm.setText("I verified the command language, resolution, usable width and axis directions");
+            auto serialMode=[this,form](bool enabled){
+                error.clear();
+                for(auto *field:{&baud,&flow}){
+                    field->setVisible(enabled);form->labelForField(field)->setVisible(enabled);
+                }
+                slow.setVisible(enabled);
+                baud.setEnabled(enabled);flow.setEnabled(enabled);slow.setEnabled(enabled);
+                if(!enabled)slow.setChecked(false);
+                block.setEnabled(enabled&&!slow.isChecked());delay.setEnabled(enabled&&!slow.isChecked());
+                configure.setEnabled(enabled);configure.setChecked(enabled);
+            };
+            connect(&serial,&QCheckBox::toggled,this,serialMode);serialMode(false);
+            resize(800,630);
+        }
+        addPage(proof);setButtonText(FinishButton,"Save and activate");
         auto gate=[this]{button(FinishButton)->setEnabled(check.passed&&confirm.isChecked());};
         connect(&confirm,&QCheckBox::toggled,this,gate);
         connect(this,&QWizard::currentIdChanged,this,[this,gate](int id){
@@ -216,13 +248,17 @@ struct GuidedSetup:QWizard {
         draft=Profile();draft.maker=maker.currentText().trimmed();draft.model=model.currentText().trimmed();
         draft.name=name.text().trimmed();draft.dmpl=language.currentIndex()==2;
         draft.driver.resolution=units.currentData().toInt();draft.driver.maxWidth=width.value();
-        draft.baud=baud.currentText().toInt();draft.flow=flow.currentIndex();
+        draft.serialPending=standalone&&!serial.isChecked();
+        if(!draft.serialPending){draft.baud=baud.currentText().toInt();draft.flow=flow.currentIndex();}
         draft.driver.swapAxes=swap.isChecked();draft.driver.reverseX=reverseX.isChecked();draft.driver.reverseY=reverseY.isChecked();
         draft.driver.block=block.value();draft.delayMs=delay.value();draft.timeout=timeout.value();
         if(slow.isChecked()){draft.driver.block=32;draft.delayMs=20;}
         if(language.currentIndex()!=1&&language.currentIndex()!=2)error.setText("Select a supported command mode. GP-GL is unsupported.");
-        else if(artCutTemplate(draft.maker,draft.model)&&!artCutWidth(draft.driver.maxWidth))
+        else if((draft.isArc()||artCutTemplate(draft.maker,draft.model))&&!artCutWidth(draft.driver.maxWidth))
             error.setText("Enter the measured usable X width above zero and at most 1219.2 mm.");
+        else if(standalone&&serial.isChecked()&&(baud.currentIndex()<0||flow.currentIndex()<0))
+            error.setText("Choose the verified baud rate and flow control, or disable USB serial.");
+        else if(standalone&&!draft.driver.resolution)error.setText("Select the verified resolution in units/mm.");
         else if(!draft.valid()||draft.maker.isEmpty()||draft.model.isEmpty())error.setText("Enter the maker, model, name, resolution, baud rate and flow control.");
         else if(names.contains(draft.name.toCaseFolded()))error.setText("Choose a unique profile name.");
         else if(names.size()>=100)error.setText("The library already has 100 profiles.");

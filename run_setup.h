@@ -66,6 +66,8 @@ struct RunSetup:QDialog {
         if(!serial()){
             match=destination.valid();
             connection.setText(destination.label()+"\nRAW output   /   Serial settings inactive");
+        }else if(job.profile.serialPending){
+            match=false;connection.setText("Serial inactive. Choose Output for LAN or configure USB in Connection wizard.");
         }else if(listed&&!ports.currentData().toString().isEmpty())
             connection.setText(connection.text()+"\nUSB   "+ports.currentData().toString());
         tail.clear();info.rate=speed.value();info.feed=0;
@@ -127,9 +129,8 @@ struct RunSetup:QDialog {
         side->addWidget(&connection);
         connect(&choose,&QPushButton::clicked,this,[this]{
             ready.setChecked(false);
-            auto identity=QJsonArray{spool::station(job.profile),job.profile.model,job.profile.language(),job.profile.adapter};
-            auto key="plotOutput/"+QString::fromLatin1(QJsonDocument(identity).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding));
-            plotout::Selector selector(this,key,job.profile.language(),destination);
+            auto key=spool::destinationKey(job.profile);
+            plotout::Selector selector(this,key,job.profile.language(),destination,job.profile.isArc());
             if(selector.exec()==QDialog::Accepted)setOutput(selector.destination());
         });
         connect(&scan,&QTimer::timeout,this,&RunSetup::rescan);scan.start(2000);

@@ -8,6 +8,10 @@ inline QString stateName(int state){
     return QStringList{"Ready","Sending","Sent","Failed","Cancelled","Interrupted"}.value(state,"Unknown");
 }
 inline QString station(const cutter::Profile &p){return p.station.isEmpty()?p.name:p.station;}
+inline QString destinationKey(const cutter::Profile &p){
+    const auto identity=QJsonArray{station(p),p.model,p.language(),p.adapter};
+    return "plotOutput/"+QString::fromLatin1(QJsonDocument(identity).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding));
+}
 inline QStringList outcomes(){return {"Unrecorded","Completed","Scrap / partial","No vinyl used"};}
 struct Job {
     QString title;

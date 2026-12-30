@@ -151,7 +151,7 @@ void compatibilityCentre(){
         bool duplicate=false;for(const auto &existing:profiles.list)duplicate|=existing.name.compare(p.name,Qt::CaseInsensitive)==0;
         QString issue;
         if(justSaved)issue="Profile saved and active. Use Connection wizard to select the serial port.";
-        else if(cutter::artCutTemplate(p.maker,p.model)&&!cutter::artCutWidth(p.driver.maxWidth))issue="Enter a usable width above zero and at most 1219.2 mm.";
+        else if((p.isArc()||cutter::artCutTemplate(p.maker,p.model))&&!cutter::artCutWidth(p.driver.maxWidth))issue="Enter a usable width above zero and at most 1219.2 mm.";
         else if(p.driver.maxWidth>0&&p.driver.maxWidth<10)issue="The reference move needs 10 mm of usable width.";
         else if(!supported)issue=language.currentIndex()==0?"Choose the command language shown on the cutter.":"Unsupported command mode. Verify a supported emulation before creating a profile.";
         else if(!p.valid()||p.maker.isEmpty()||p.model.isEmpty())issue="Enter manufacturer, model, profile name, resolution, baud and flow.";

@@ -42,6 +42,6 @@ struct Selector:QDialog {
     bool checked=false;
     Destination destination() const;
     void changed();
-    Selector(QWidget *owner,QString key,QString language,Destination initial);
+    Selector(QWidget *owner,QString key,QString language,Destination initial,bool arc=false);
 };
 }

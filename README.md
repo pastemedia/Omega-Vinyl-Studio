@@ -1,6 +1,30 @@
-# Omega Vinyl Studio 10.3.0
+# Omega Vinyl Studio 10.4.0
 
 An offline Qt 5 desktop vinyl editor and plotter utility with HP-GL and experimental DMPL mode 2 output. Release candidate targeting Windows 7 SP1. Actual Windows 7 and hardware qualification are pending.
+
+## ARC Sign X1200TF in 10.4.0
+
+Open **Cutting → ARC Sign X1200TF**. Omega works locally without ArtCut, a cloud account or an internet connection. USB and network diagnosis are available before creating a profile. Windows may require the cutter manufacturer's USB driver.
+
+### Identify the connection
+
+- **USB** — With the machine idle, open **Detect USB devices**, set a baseline with the cable unplugged, then connect one cutter to the PC through the square USB-B socket. Match the new device in Device Manager. If no COM port appears, check the manufacturer's driver or installed printer queue. A USB plug alone does not confirm serial or RAW support.
+- **LAN** — The photographed panel shows 192.168.1.20, mask 255.255.255.0 and gateway 192.168.1.1. Verify the current address. **Refresh adapters** compares the IP with local interfaces without contacting the machine. A subnet match does not prove reachability. Leave the TCP port empty until the controller documentation confirms it. **Check TCP access** opens one connection to the specified endpoint without sending plot commands. A successful connection cannot verify the device identity or its command language.
+- **UDisk** — The rectangular USB-A socket is for a flash drive. Confirm the controller's file format and filesystem requirements before using it. Do not use a USB-A to USB-A cable to connect the PC.
+
+### Create and verify the profile
+
+Choose **New X1200TF profile**. Ver5.044 and X/Y scale 10000 are reference readings from the photographed panel. They do not specify plotting units, usable width or protocol. Leave the panel unchanged. Enter the verified command language, units per mm, usable sheet width after margins and axis directions. The four-foot template accepts up to 1219.2 mm. If the controller requires a proprietary language, stop here.
+
+USB serial starts inactive. For a confirmed virtual COM interface, enable 8N1 setup and enter verified baud and flow control, or use **Check USB serial access** after saving. Remove the blade before opening the port. The wizard's access test can toggle control lines. Identification and status queries are separate actions that require documented support.
+
+Review the ten offline patterns. Confirm the settings to save and activate the profile. For LAN, reopen the X1200TF panel, check the endpoint and choose **Save for this profile**. This stores the address and port on this computer. In normal job setup choose **Output → Direct TCP / RAW** and recheck the destination before sending. For a first pen trial use a small drawing on paper. A successful host transfer does not confirm physical motion.
+
+### Export a reviewed UDisk file
+
+Use **Preview for UDisk** for artwork or open **Driver Manager → Setup review → Preview with pen** for a pen pattern. Review the preview, then choose **UDisk**. Select the drive or a local staging folder. Use a new base name of up to eight letters, digits, underscores or hyphens. Omega validates bounds and strokes, writes the reviewed commands, then reads the file back and checks the bytes. It refuses to replace existing files. Safely eject the drive.
+
+The active profile determines the file type. HP-GL uses .PLT and experimental DMPL mode 2 uses .DMPL. Neither format has been verified on this firmware. File verification only confirms the bytes written. Test with a pen before mounting a blade and keep the cutter's physical stop accessible.
 
 ## Reliability fixes in 10.2.1
 
@@ -986,7 +1010,7 @@ Choose **Design**, **Trace** or **Cut** in the top toolbar or the **View → Wor
 - **Selection bar** — The bar above the rulers shows sheet or selected artwork dimensions in mm. Its actions change for paths, editable text and signs, groups and multiple objects.
 - **Layers** — Search names or hex colours. The checkboxes control visibility and cut inclusion. Ctrl-click to select more than one object. Select a row to rename it, lock or unlock it, or move it to the front or back. Stacking and locking apply to the entire group. Search only filters the list.
 - **Layouts** — Drag dock titles to move or float panels. Use **Toolbars** to bring back hidden panels. **Reset layout** restores the current workspace. Each workspace remembers its layout independently. **View → Dark theme** changes the main editor and welcome screen. The material stays white.
-- **Welcome** — Select **OMEGA / 10.3.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
+- **Welcome** — Select **OMEGA / 10.4.0** or **View → Welcome** to start a project, open recent work, import an image, browse the project library or open Cutting Manager. Clear **Show at startup** to go straight to the canvas. The splash preference is separate.
 
 ![Cut workspace in dark mode](docs/cut30.png)
 

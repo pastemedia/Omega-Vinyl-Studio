@@ -1,5 +1,5 @@
-void guidedSetup(QString artCutMaker={}){
-    cutter::GuidedSetup wizard(js,profiles,this,artCutMaker);
+void guidedSetup(QString presetMaker={}){
+    cutter::GuidedSetup wizard(js,profiles,this,presetMaker);
     if(wizard.exec()!=QDialog::Accepted||!wizard.check.passed||!wizard.confirm.isChecked())return;
     auto next=profiles;next.active=next.list.size();next.list<<wizard.draft;
     if(!next.save(profileFile))return warn("Cannot save the new cutter profile.");
@@ -97,7 +97,8 @@ void driverManager(){
         bool match=cutter::matchesAdapter(p,adapter);
         if(match&&!p.adapter.isEmpty())desc+="   /   Adapter matched";
         if(!match)desc+="\nExpected USB "+p.adapter+". Check the adapter in Connection wizard.";
-        connection.setText(desc+QString("\n%1 baud   /   8N1   /   %2 flow   /   %3 s timeout   /   %4 ms delay")
+        if(p.serialPending)connection.setText("USB serial inactive. Configure in Connection wizard or use LAN / UDisk.");
+        else connection.setText(desc+QString("\n%1 baud   /   8N1   /   %2 flow   /   %3 s timeout   /   %4 ms delay")
                            .arg(p.baud).arg(cutter::flows()[p.flow]).arg(p.timeout).arg(p.delayMs));
         connection.setStyleSheet(match?"color:#19334c;":"color:#a22b28;font-weight:bold;");
         capabilities.setText(p.driver.description()+QString("   /   %1 B blocks\n").arg(p.driver.block)+

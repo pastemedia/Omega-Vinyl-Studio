@@ -161,7 +161,7 @@ void Selector::changed(){
     notice.setText(serial?"Use Connection wizard to bind a USB adapter. Saved adapter checks apply to serial output.":
         "This run uses a separate destination. Serial adapter checks and pacing are inactive. Verify the cutter language and identity. Buffered jobs may run later.");
 }
-Selector::Selector(QWidget *owner,QString key,QString language,Destination initial):QDialog(owner){
+Selector::Selector(QWidget *owner,QString key,QString language,Destination initial,bool arc):QDialog(owner){
     setWindowTitle("Plotter connections");resize(570,370);
     auto *layout=new QVBoxLayout(this);
     auto *title=new QLabel("OUTPUT DESTINATION    /    "+language);
@@ -174,7 +174,9 @@ Selector::Selector(QWidget *owner,QString key,QString language,Destination initi
     layout->addWidget(&mode);
     auto *row=new QHBoxLayout;layout->addLayout(row);
     address.setPlaceholderText("Plotter IPv4 address");address.setMaxLength(15);
-    port.setRange(1,65535);port.setPrefix("Port   ");
+    port.setRange(arc?0:1,65535);
+    if(arc)port.setSpecialValueText("Enter TCP port");
+    port.setPrefix("Port   ");
     row->addWidget(&address,1);row->addWidget(&port);row->addWidget(&printers,1);
     for(auto *label:{&notice,&status}){
         label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setMinimumHeight(62);
@@ -189,8 +191,8 @@ Selector::Selector(QWidget *owner,QString key,QString language,Destination initi
     for(auto *b:{&test,&save,cancel,&use}){b->setAutoDefault(false);bar->addWidget(b);}
     use.setStyleSheet("QPushButton{background:#087870;color:white;padding:9px;font-weight:bold;}QPushButton:disabled{background:#758999;}");
     QSettings prefs("Omega Vinyl Studio","Plotter connections");
-    address.setText(prefs.value(key+"/address").toString());
-    port.setValue(prefs.value(key+"/port",9100).toInt());
+    address.setText(prefs.value(key+"/address",arc?"192.168.1.20":"").toString());
+    port.setValue(prefs.value(key+"/port",arc?0:9100).toInt());
     if(initial.kind==Tcp){address.setText(initial.name);port.setValue(initial.port);}
     auto queue=initial.kind==Printer?initial.name:prefs.value(key+"/printer").toString();
     connect(&mode,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this,queue]{

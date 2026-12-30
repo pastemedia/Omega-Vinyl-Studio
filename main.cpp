@@ -25,6 +25,8 @@
 #include "registration_head.h"
 #include "console.h"
 #include "run_setup.h"
+#include "arc_sign.h"
+#include "udisk.h"
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
 #include <QtSerialPort/QSerialPort>
@@ -694,6 +696,7 @@ struct Studio:QMainWindow {
                 outcome.setTextFormat(Qt::PlainText);outcome.exec();return;
             }
         }
+        if(profile.serialPending)return unavailable("USB serial inactive. Configure in Connection wizard or export the preview to UDisk.");
         if(ports.isEmpty())return unavailable("No serial ports found.");
         if(port.isEmpty()){
             bool ok=false;
@@ -1067,6 +1070,11 @@ struct Studio:QMainWindow {
         if(!test&&!pen&&!profile.dmpl)button("Cost / queue",[&]{
             sim.pause();manageJobs(&dialog,width,jobHeight,"Vinyl cut "+chosen,output());
         });
+        button("UDisk...",[&]{
+            sim.pause();
+            try{udisk::exportJob(&dialog,queuedJob());}
+            catch(const QString &error){warn(error);}
+        });
         button(profile.dmpl?"Export DMPL":"Export PLT",[&]{
             auto name=QFileDialog::getSaveFileName(&dialog,"Save "+profile.language(),profile.outputName(fileName),profile.filter());
             if(!name.isEmpty()&&!save(name,profile.wire(output())))warn("Cannot save plotter file.");
@@ -1229,7 +1237,7 @@ struct Studio:QMainWindow {
         help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 10.3.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+            QString("Omega Vinyl Studio 10.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1352,7 +1360,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   10.3.0");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   10.4.0");resize(1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1591,6 +1599,7 @@ int main(int argc,char **argv){
         }catch(const QString &error){qWarning()<<error;return 919;}
         #include "controller_tests.inc"
         #include "output_tests.inc"
+        #include "arc_tests.inc"
         if(int result=testMaterial(app.arguments().contains("--capture")))return result;
         if(int result=checkImports(scratch.path(),js))return result;
         cutter::Profiles presets;
