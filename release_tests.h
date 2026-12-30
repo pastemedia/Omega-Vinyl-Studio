@@ -33,8 +33,8 @@ inline int testRelease(const QString &folder,bool capture){
         loaded.load(path);
         if(loaded.grid||loaded.snap||loaded.splash||loaded.width!=550||loaded.length!=300||
            loaded.gap!=4||loaded.pitch!=20)return 135;
-        if(QPixmap(":/branding/omega.png").isNull()||desktop::read("README.md").isEmpty()||
-           desktop::read("SHORTCUTS.md").isEmpty())return 136;
+        if(QPixmap(":/branding/omega.png").isNull()||desktop::read("MANUAL.md").isEmpty()||
+           desktop::read("README.md").isEmpty()||desktop::read("SHORTCUTS.md").isEmpty())return 136;
         if(capture)desktop::splash().save("splash.png");
         return 0;
     }catch(const QString &e){qWarning()<<e;return 137;}

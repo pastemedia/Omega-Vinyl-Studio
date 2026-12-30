@@ -57,9 +57,9 @@ The virtual serial and network tests exercise transport faults without moving ha
 
 Install the matching Microsoft Visual C++ 2019 runtime (14.29) and ensure Windows 7 SP1 has Universal CRT and SHA-2 updates. Use x64 on 64-bit Windows or Win32 on 32-bit Windows.
 
-- **Installer** — Download the matching Setup executable from GitHub Releases. Compare its SHA-256 checksum with SHA256SUMS.txt before running Setup. These builds are unsigned. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
+- **Installer** — Download the matching Setup executable from GitHub Releases. Compare its SHA-256 checksum with SHA256SUMS.txt before running Setup. Builds are unsigned unless `WINDOWS_SIGN_CERT_BASE64` and `WINDOWS_SIGN_CERT_PASSWORD` (and optional `WINDOWS_SIGN_TIMESTAMP_URL`) are configured in GitHub Actions secrets for Authenticode SHA-256 signing. Setup adds a Start Menu entry for the current user and offers a desktop shortcut. Remove through Programs and Features. User records stay in the local app data folder.
 - **Portable** — Extract the entire matching portable archive and run OmegaVinylStudio.exe. Keep the plugin folders beside it. Both editions use the same data for the current Windows account.
-- **First session** — Press F1 for the offline manual or Shift+F1 for the [shortcut reference](SHORTCUTS.md). Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
+- **First session** — Press F1 for the offline [operator manual](MANUAL.md), Shift+F1 for the [shortcut reference](SHORTCUTS.md), or open **Help → Release notes** for the full version history. Type a word and press Enter to jump between matches. Under **Studio → Preferences**, set the default media size and copy spacing for new projects. Grid, spacing and snapping changes apply immediately. The splash option takes effect at the next launch.
 
 ## Plotter Driver Manager in 10.2
 

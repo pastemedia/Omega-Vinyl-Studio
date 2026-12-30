@@ -196,18 +196,16 @@ void cuttingTools(){
     auto *menu=menuBar()->addMenu("&Cutting");
     menu->addAction("Preview and cut...",this,[this]{preview();});
     menu->addAction("Cut && Plot...",this,[this]{cutPlot();},QKeySequence("Ctrl+Alt+X"));
-    menu->addAction("Plotter Control Centre...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
-    menu->addAction("Production workspace...",this,[this]{productionWorkspace();},QKeySequence("Ctrl+Alt+W"));
-    menu->addAction("Print && Cut Registration Studio...",this,[this]{printCut();},QKeySequence("Ctrl+Alt+R"));
     menu->addSeparator();
-    menu->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
-    menu->addAction("Roll production...",this,[this]{rollProduction(jobProfile(),{});});
-    menu->addAction("Weeding Studio...",this,[this]{weedingStudio();});
-    menu->addAction("Material presets...",this,[this]{materials();});
-    lines=menu->addAction("Automatic weed lines inside 3 mm boxes");
-    lines->setCheckable(true);
-    menu->addSeparator();
-    menu->addAction("ARC Sign X1200TF...",this,[this]{
+    auto *advanced=menu->addMenu("Advanced production");
+    advanced->addAction("Plotter Control Centre...",this,[this]{cuttingCentre();},QKeySequence("Ctrl+Alt+C"));
+    advanced->addAction("Production workspace...",this,[this]{productionWorkspace();},QKeySequence("Ctrl+Alt+W"));
+    advanced->addAction("Print && Cut Registration Studio...",this,[this]{printCut();},QKeySequence("Ctrl+Alt+R"));
+    advanced->addAction("Multi-colour production...",this,[this]{multiColour();},QKeySequence("Ctrl+Alt+M"));
+    advanced->addAction("Roll production...",this,[this]{rollProduction(jobProfile(),{});});
+    advanced->addAction("Weeding Studio...",this,[this]{weedingStudio();});
+    auto *setup=menu->addMenu("Cutter setup && drivers");
+    setup->addAction("ARC Sign X1200TF...",this,[this]{
         for(;;){
             arc::Station station(profiles.current(),this);
             switch(station.exec()){
@@ -219,25 +217,30 @@ void cuttingTools(){
             }
         }
     });
-    auto *artCutMenu=menu->addMenu("USB and ArtCut setup");
+    auto *artCutMenu=setup->addMenu("USB and ArtCut setup");
     artCutMenu->addAction("Detect USB devices...",this,[this]{cutter::UsbFinder finder(this,false);finder.exec();});
     artCutMenu->addSeparator();
     const auto families=cutter::artCutModels();
     for(const auto &brand:families.keys())
         artCutMenu->addAction("New "+brand+" "+families.value(brand)+"...",this,[this,brand]{guidedSetup(brand);});
-    menu->addAction("Guided cutter setup...",this,[this]{guidedSetup();},QKeySequence("Ctrl+Alt+U"));
-    menu->addAction("Plotter Driver Manager...",this,[this]{driverManager();});
-    menu->addAction("Plotter Driver Library...",this,[this]{compatibilityCentre();},QKeySequence("Ctrl+Alt+K"));
-    menu->addAction("Cutter profiles...",this,[this]{editProfiles();});
-    menu->addAction("Cutter connections...",this,[this]{cutterConnections(this);});
-    menu->addAction("Connection wizard...",this,[this]{connectionWizard();});
+    setup->addAction("Guided cutter setup...",this,[this]{guidedSetup();},QKeySequence("Ctrl+Alt+U"));
+    setup->addAction("Plotter Driver Manager...",this,[this]{driverManager();});
+    setup->addAction("Plotter Driver Library...",this,[this]{compatibilityCentre();},QKeySequence("Ctrl+Alt+K"));
+    setup->addAction("Cutter profiles...",this,[this]{editProfiles();});
+    setup->addAction("Cutter connections...",this,[this]{cutterConnections(this);});
+    setup->addAction("Connection wizard...",this,[this]{connectionWizard();});
+    auto *diagnosticsMenu=menu->addMenu("Calibration && diagnostics");
+    diagnosticsMenu->addAction("Plotter Control Panel...",this,[this]{manualPlotter();},QKeySequence("Ctrl+Alt+H"));
+    diagnosticsMenu->addAction("Communication terminal...",this,[this]{communicationTerminal();},QKeySequence("Ctrl+Alt+T"));
+    diagnosticsMenu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
+    diagnosticsMenu->addSeparator();
+    diagnosticsMenu->addAction("Machine Calibration Studio...",this,[this]{calibrationLab();},QKeySequence("Ctrl+Alt+F"));
+    diagnosticsMenu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
+    diagnosticsMenu->addAction("Calibrate cutter...",this,[this]{calibrate();});
     menu->addSeparator();
-    menu->addAction("Plotter Control Panel...",this,[this]{manualPlotter();},QKeySequence("Ctrl+Alt+H"));
-    menu->addAction("Communication terminal...",this,[this]{communicationTerminal();},QKeySequence("Ctrl+Alt+T"));
-    menu->addAction("Plotter diagnostics...",this,[this]{diagnostics();});
-    menu->addAction("Machine Calibration Studio...",this,[this]{calibrationLab();},QKeySequence("Ctrl+Alt+F"));
-    menu->addAction("Blade offset calibration...",this,[this]{bladeCalibration();});
-    menu->addAction("Calibrate cutter...",this,[this]{calibrate();});
+    menu->addAction("Material presets...",this,[this]{materials();});
+    lines=menu->addAction("Automatic weed lines inside 3 mm boxes");
+    lines->setCheckable(true);
     connect(lines,&QAction::toggled,this,[this](bool enabled){
         if(enabled&&!weed.isChecked()){weed.setChecked(true);commit();}
     });

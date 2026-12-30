@@ -60,11 +60,23 @@ struct DriverReview:QDialog {
     QStringList observations,differences;
     QLabel totals;
     QString reportText()const{
-        QStringList lines{banner.text(),checks.heading.text(),connection.text(),differences.join("\n"),commands.text(),
+        QStringList lines{banner.text(),
+                          QString("Environment    /    %1 (%2, %3-bit)    /    Qt %4    /    %5")
+                              .arg(QSysInfo::prettyProductName(),QSysInfo::currentCpuArchitecture())
+                              .arg(sizeof(void*)*8).arg(qVersion(),QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm")),
+                          checks.heading.text(),connection.text(),differences.join("\n"),commands.text(),
                           checks.status.text(),totals.text(),"","TEST PATTERNS    /    OPERATOR INSPECTIONS"};
         for(int i=0;i<checks.tests.rowCount();++i)
             lines<<checks.tests.item(i,0)->text()+"    /    "+checks.tests.item(i,1)->text()+"    /    "+
                    (checks.encoded.value(i)?observations.value(i):QString::fromLatin1(checks.payloads.value(i)));
+        lines<<""
+             <<"HARDWARE QUALIFICATION CHECKLIST    /    COMPLETE ON TARGET PC"
+             <<"[ ] USB / LAN / UDisk transport verified on target computer"
+             <<"[ ] Pen dimensions, axis direction, tool lift and origin return verified"
+             <<"[ ] Physical cutter stop and F12 host cancel recovery verified"
+             <<"[ ] Scrap vinyl blade offset, corner closure, weeding and feed tracking verified"
+             <<"Cutter firmware / driver version: ____________________________"
+             <<"Operator sign-off & date:         ____________________________";
         return lines.join("\n")+"\n";
     }
     DriverReview(QWidget *owner):QDialog(owner){

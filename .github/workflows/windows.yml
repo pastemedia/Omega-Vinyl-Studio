@@ -38,13 +38,19 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure --timeout 180
       - run: |
           mkdir package
-          Copy-Item build/Release/OmegaVinylStudio.exe,README.md package/
+          Copy-Item build/Release/OmegaVinylStudio.exe,MANUAL.md,README.md package/
           Copy-Item third_party/nanosvg.h package/
           Copy-Item third_party/Noto-OFL.txt package/
           Copy-Item SHORTCUTS.md,third_party/NOTICE.txt,third_party/GPL-3,third_party/LGPL-3 package/
           windeployqt --release --no-compiler-runtime package/OmegaVinylStudio.exe
           if ($LASTEXITCODE -ne 0) { throw "Deployment failed" }
           if (!(Test-Path package/sqldrivers/qsqlite.dll)) { throw "SQLite driver missing" }
+      - name: Sign portable executable (when secrets are configured)
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+          WINDOWS_SIGN_TIMESTAMP_URL: ${{ secrets.WINDOWS_SIGN_TIMESTAMP_URL }}
+        run: ./packaging/sign-windows.ps1 -Path 'package/OmegaVinylStudio.exe'
       - uses: actions/upload-artifact@v4
         with:
           name: OmegaVinylStudio-${{ matrix.arch }}
@@ -57,9 +63,22 @@ jobs:
           }
           & $iscc '/DTargetArch=${{ matrix.arch }}' packaging\Omega.iss
           if ($LASTEXITCODE -ne 0) { throw "Setup compilation failed" }
+      - name: Sign Windows setup wizard (when secrets are configured)
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+          WINDOWS_SIGN_TIMESTAMP_URL: ${{ secrets.WINDOWS_SIGN_TIMESTAMP_URL }}
+        run: ./packaging/sign-windows.ps1 -Path "installers/OmegaVinylStudio-10.4.0-${{ matrix.arch }}-Setup.exe"
       - name: Check installation, shortcuts, installed app and uninstaller
         timeout-minutes: 4
-        run: ./packaging/test-install.ps1 -Arch '${{ matrix.arch }}'
+        env:
+          HAS_SIGN_CERT: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 != '' && secrets.WINDOWS_SIGN_CERT_PASSWORD != '' }}
+        run: |
+          if ($env:HAS_SIGN_CERT -eq 'true') {
+            ./packaging/test-install.ps1 -Arch '${{ matrix.arch }}' -RequireSigned
+          } else {
+            ./packaging/test-install.ps1 -Arch '${{ matrix.arch }}'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: OmegaVinylStudio-Setup-${{ matrix.arch }}

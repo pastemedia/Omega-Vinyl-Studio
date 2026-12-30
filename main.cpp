@@ -1385,8 +1385,10 @@ struct Studio:QMainWindow {
     }
     void installHelpMenu(){
         auto *help=menuBar()->addMenu("&Help");
-        help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
+        help->addAction("User manual",this,[this]{desktop::help(this,"User manual","MANUAL.md");},QKeySequence("F1"));
         help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
+        help->addAction("Release notes",this,[this]{desktop::help(this,"Release notes","README.md");});
+        help->addSeparator();
         help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
             QString("Omega Vinyl Studio 10.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
     }
@@ -1596,17 +1598,22 @@ struct Studio:QMainWindow {
             QTimer::singleShot(0,this,[this]{warn("Invalid cutter settings. Generic defaults are active.");});
         displayProfile();
         auto *layoutButton=new QPushButton("Optimize / tile...");
+        layoutButton->setToolTip("Nest copies and tile long rolls to save vinyl.");
         connect(layoutButton,&QPushButton::clicked,this,[this]{optimize();});
         auto *sheetButtons=new QHBoxLayout;
         auto *stickers=new QPushButton("Print + contour...");
+        stickers->setToolTip("Create print-and-cut registration marks and sticker contour sheets.");
         connect(stickers,&QPushButton::clicked,this,[this]{printCut();});
         sheetButtons->addWidget(layoutButton);sheetButtons->addWidget(stickers);stack->addLayout(sheetButtons);
-        auto *centre=new QPushButton("Cutting Console...");
+        auto *centre=new QPushButton("Plotter Control Centre...");
+        centre->setToolTip("Preflight duplicate cuts, tune VS/FS speed and force, and review tool paths.");
         auto *queueButton=new QPushButton("Cutting Manager...");
+        queueButton->setToolTip("View queued, scheduled, sent, and interrupted jobs across cutters.");
         auto *centreRow=new QHBoxLayout;centreRow->addWidget(centre);centreRow->addWidget(queueButton);stack->addLayout(centreRow);
         connect(queueButton,&QPushButton::clicked,this,[this]{cuttingManager(this);});
         connect(centre,&QPushButton::clicked,this,[this]{cuttingCentre();});
         auto *go=new QPushButton("Preview and cut");go->setStyleSheet("background:#087870;color:white;padding:12px;font-weight:bold");
+        go->setToolTip("Default cutting flow: inspect paths, send to cutter, queue, or export UDisk / PLT.");
         stack->addWidget(go);connect(go,&QPushButton::clicked,[this]{preview();});
         auto *bar=addToolBar("File");
         bar->setObjectName("primary");bar->setMovable(false);

@@ -1,4 +1,7 @@
-param([Parameter(Mandatory)][ValidateSet('x64','Win32')][string]$Arch)
+param(
+    [Parameter(Mandatory)][ValidateSet('x64','Win32')][string]$Arch,
+    [switch]$RequireSigned
+)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Run on a clean GitHub Actions runner only.' }
 $target = Join-Path $env:RUNNER_TEMP "OmegaInstall-$Arch"
@@ -9,9 +12,17 @@ function Invoke-Checked($file, $arguments) {
     $process = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "$file failed with exit code $($process.ExitCode)" }
 }
+if ($RequireSigned) {
+    $instSig = Get-AuthenticodeSignature -FilePath $installer.FullName
+    if ($instSig.Status -ne 'Valid') { throw "Installer Authenticode signature invalid: $($instSig.Status)" }
+}
 $quiet = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 Invoke-Checked $installer.FullName "$quiet /TASKS=desktopicon /DIR=""$target"""
 $exe = Join-Path $target 'OmegaVinylStudio.exe'
+if ($RequireSigned) {
+    $exeSig = Get-AuthenticodeSignature -FilePath $exe
+    if ($exeSig.Status -ne 'Valid') { throw "Installed executable Authenticode signature invalid: $($exeSig.Status)" }
+}
 if (!(Test-Path (Join-Path $target "Qt5Network.dll"))) { throw "Qt Network runtime missing" }
 $expectedMachine = if ($Arch -eq 'x64') { 0x8664 } else { 0x014c }
 $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($exe))
