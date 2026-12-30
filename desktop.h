@@ -81,20 +81,53 @@ inline QString read(QString name){
     if(!file.open(QIODevice::ReadOnly))return {};
     return QString::fromUtf8(file.readAll());
 }
+inline void fitScreen(QWidget *w,int width,int height){
+    if(auto *screen=QGuiApplication::primaryScreen()){
+        const auto area=screen->availableGeometry();
+        if(area.width()>300&&area.height()>300){
+            width=qMin(width,area.width()-24);
+            height=qMin(height,area.height()-40);
+        }
+    }
+    w->resize(width,height);
+}
 inline void help(QWidget *parent,QString title,QString resource){
-    QDialog dialog(parent);dialog.setWindowTitle(title);dialog.resize(850,650);
+    QDialog dialog(parent);dialog.setWindowTitle(title);fitScreen(&dialog,850,650);
     QVBoxLayout layout(&dialog);
+    auto *controls=new QHBoxLayout;
+    QComboBox sections;sections.addItem("Jump to section...");
     QLineEdit search;search.setPlaceholderText("Find in this guide   /   Enter for next match");
-    layout.addWidget(&search);
+    QPushButton next("Find next");next.setAutoDefault(false);
+    QLabel matchInfo;matchInfo.setTextFormat(Qt::PlainText);
+    controls->addWidget(&sections);controls->addWidget(&search,1);controls->addWidget(&next);controls->addWidget(&matchInfo);
+    layout.addLayout(controls);
     QTextBrowser body;body.setOpenLinks(false);
     body.document()->setDocumentMargin(20);
     auto text=read(resource);
     text.remove(QRegularExpression("!\\[[^\\]]*\\]\\([^)]*\\)"));
     text.replace(QRegularExpression("\\[([^\\]]+)\\]\\([^)]*\\)"),"\\1");
+    for(const auto &line:text.split('\n')){
+        if(line.startsWith("## "))sections.addItem(line.mid(3).trimmed());
+    }
+    sections.setVisible(sections.count()>1);
     body.setMarkdown(text);
     layout.addWidget(&body);
-    QObject::connect(&search,&QLineEdit::returnPressed,[&]{
-        if(!body.find(search.text())){body.moveCursor(QTextCursor::Start);body.find(search.text());}
+    auto findNext=[&]{
+        const QString query=search.text().trimmed();
+        if(query.isEmpty()){matchInfo.clear();return;}
+        int total=0;
+        QTextCursor scan(body.document());
+        while(!(scan=body.document()->find(query,scan)).isNull())++total;
+        if(!total){matchInfo.setText("No matches");return;}
+        if(!body.find(query)){body.moveCursor(QTextCursor::Start);body.find(query);}
+        matchInfo.setText(QString("%1 match%2").arg(total).arg(total==1?"":"es"));
+    };
+    QObject::connect(&search,&QLineEdit::returnPressed,&dialog,findNext);
+    QObject::connect(&next,&QPushButton::clicked,&dialog,findNext);
+    QObject::connect(&sections,QOverload<int>::of(&QComboBox::activated),&dialog,[&](int index){
+        if(index<=0)return;
+        body.moveCursor(QTextCursor::Start);
+        body.find(sections.itemText(index));
     });
     QDialogButtonBox buttons(QDialogButtonBox::Close);
     QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);

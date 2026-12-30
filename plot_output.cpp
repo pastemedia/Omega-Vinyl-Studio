@@ -161,6 +161,11 @@ void Selector::changed(){
     notice.setText(serial?"Use Connection wizard to bind a USB adapter. Saved adapter checks apply to serial output.":
         "This run uses a separate destination. Serial adapter checks and pacing are inactive. Verify the cutter language and identity. Buffered jobs may run later.");
 }
+bool Selector::eventFilter(QObject *watched,QEvent *event){
+    if(watched==&port&&event->type()==QEvent::FocusIn)
+        QTimer::singleShot(0,&port,&QSpinBox::selectAll);
+    return QDialog::eventFilter(watched,event);
+}
 Selector::Selector(QWidget *owner,QString key,QString language,Destination initial,bool arc):QDialog(owner){
     setWindowTitle("Plotter connections");resize(570,370);
     auto *layout=new QVBoxLayout(this);
@@ -177,6 +182,7 @@ Selector::Selector(QWidget *owner,QString key,QString language,Destination initi
     port.setRange(arc?0:1,65535);
     if(arc)port.setSpecialValueText("Enter TCP port");
     port.setPrefix("Port   ");
+    port.installEventFilter(this);
     row->addWidget(&address,1);row->addWidget(&port);row->addWidget(&printers,1);
     for(auto *label:{&notice,&status}){
         label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setMinimumHeight(62);

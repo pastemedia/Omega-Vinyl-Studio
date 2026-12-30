@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include "label_type_dialog.h"
 
 namespace printstudio {
@@ -239,7 +240,7 @@ struct Dialog:QDialog {
         try{action();}catch(const QString &message){QMessageBox::warning(this,"Print & Cut Studio",message);}
     }
     Dialog(QJSEngine &engine,const material::Art &art,QWidget *parent):QDialog(parent),js(engine){
-        setWindowTitle("Print & Cut Studio   /   Advanced Design");resize(1160,710);
+        setWindowTitle("Print & Cut Studio   /   Advanced Design");desktop::fitScreen(this,1160,710);
         auto *layout=new QVBoxLayout(this);auto *top=new QHBoxLayout;layout->addLayout(top);
         auto button=[this](QHBoxLayout *row,QString name,std::function<void()> action){
             auto *b=new QPushButton(name);row->addWidget(b);

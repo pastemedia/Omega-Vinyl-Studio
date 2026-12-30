@@ -167,13 +167,17 @@ bool saveDocument(QString file={}){
     doc.file=file;doc.title=QFileInfo(file).fileName();doc.saved=history[cursor];
     dropSnapshot(doc);remember(file);updateTitle();return true;
 }
+bool saveCurrent(){
+    if(activeTab<0||activeTab>=documents.size())return false;
+    return saveDocument(documents[activeTab].file);
+}
 bool canClose(){
     commit();
     auto &doc=documents[activeTab];
     if(doc.saved==history[cursor])return true;
     auto answer=QMessageBox::question(this,"Unsaved changes","Save changes to "+doc.title+"?",
         QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Save);
-    return answer==QMessageBox::Discard||(answer==QMessageBox::Save&&saveDocument());
+    return answer==QMessageBox::Discard||(answer==QMessageBox::Save&&saveCurrent());
 }
 void closeTab(int index){
     activate(index);

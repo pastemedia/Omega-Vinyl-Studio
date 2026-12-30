@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include "type_library.h"
 namespace lettering {
 struct Dialog:QDialog {
@@ -28,7 +29,7 @@ struct Dialog:QDialog {
     #include "glyph_controls.inc"
     Dialog(Style style,QColor paint,QWidget *parent=nullptr,QString path={}):QDialog(parent),ink(paint),value(style){
         settingsPath=path.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/typography.ini":path;
-        setWindowTitle("Text Studio   /   Omega Vinyl Studio");resize(1100,730);
+        setWindowTitle("Text Studio   /   Omega Vinyl Studio");desktop::fitScreen(this,1100,730);
         setStyleSheet(R"(
             QDialog {background:#eef3f8;}
             QLabel,QCheckBox {color:#213a52;}

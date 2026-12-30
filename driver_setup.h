@@ -55,7 +55,8 @@ struct CommandCheck:QWidget {
         stream.addItems({"Cut commands","Tool-up route and return to zero"});
         layout->addWidget(&stream);
         connect(&stream,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{showSample();});
-        sample.setReadOnly(true);sample.setLineWrapMode(QPlainTextEdit::NoWrap);sample.setMaximumHeight(58);
+        sample.setReadOnly(true);sample.setLineWrapMode(QPlainTextEdit::NoWrap);
+        sample.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);sample.setMaximumHeight(58);
         sample.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         sample.setStyleSheet("background:#142b40;color:#bcf3e8;padding:6px;");
         transfer.setToolTip("Fixed blocks. Wire time assumes 10 bits per byte. Delays can overlap transmission. Excludes flow-control stalls and cutter motion.");
@@ -163,10 +164,11 @@ struct GuidedSetup:QWizard {
         block.setRange(16,1024);block.setSuffix(" B");
         delay.setRange(0,1000);delay.setSuffix(" ms");
         timeout.setRange(2,120);timeout.setSuffix(" s");
-        auto *timing=new QHBoxLayout;
+        auto *serialTiming=new QWidget;
+        auto *timing=new QHBoxLayout(serialTiming);timing->setContentsMargins(0,0,0,0);
         timing->addWidget(&block);timing->addWidget(new QLabel("Delay"));timing->addWidget(&delay);
-        timing->addWidget(new QLabel("Timeout"));timing->addWidget(&timeout);
-        form->addRow("Write block",timing);
+        form->addRow("Write block",serialTiming);
+        form->addRow("Transfer timeout",&timeout);
         form->addRow(&slow);
         connect(&slow,&QCheckBox::toggled,this,[this](bool on){block.setEnabled(!on);delay.setEnabled(!on);});
         error.setWordWrap(true);error.setStyleSheet("color:#a13c21;font-weight:bold;");form->addRow(&error);
@@ -222,10 +224,11 @@ struct GuidedSetup:QWizard {
             source.setItemText(0,"Standalone setup");source.setToolTip({});
             for(auto *box:{&source,&maker,&model})box->setEnabled(false);
             confirm.setText("I verified the command language, resolution, usable width and axis directions");
-            auto serialMode=[this,form](bool enabled){
+            auto serialMode=[this,form,serialTiming](bool enabled){
                 error.clear();
-                for(auto *field:{&baud,&flow}){
-                    field->setVisible(enabled);form->labelForField(field)->setVisible(enabled);
+                for(QWidget *field:{static_cast<QWidget*>(&baud),static_cast<QWidget*>(&flow),serialTiming}){
+                    field->setVisible(enabled);
+                    if(auto *lbl=form->labelForField(field))lbl->setVisible(enabled);
                 }
                 slow.setVisible(enabled);
                 baud.setEnabled(enabled);flow.setEnabled(enabled);slow.setEnabled(enabled);

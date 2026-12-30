@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include "mark_review.h"
 namespace sticker {
 struct PaperView:QGraphicsView {
@@ -117,7 +118,7 @@ struct Dialog:QDialog {
 
     Dialog(QJSEngine &engine,const material::Art &art,QSizeF media,QWidget *parent,const Source *label=nullptr)
         :QDialog(parent),js(engine),original(label?*label:vectors(art)),source(original){
-        setWindowTitle("Print & Cut Registration Studio   /   Omega Vinyl Studio");resize(1100,740);
+        setWindowTitle("Print & Cut Registration Studio   /   Omega Vinyl Studio");desktop::fitScreen(this,1100,740);
         auto *grid=new QGridLayout(this);
         grid->setColumnStretch(0,1);grid->setRowStretch(1,1);
         auto *top=new QHBoxLayout;

@@ -26,10 +26,6 @@ Use **Preview for UDisk** for artwork or open **Driver Manager → Setup review 
 
 The active profile determines the file type. HP-GL uses .PLT and experimental DMPL mode 2 uses .DMPL. Neither format has been verified on this firmware. File verification only confirms the bytes written. Test with a pen before mounting a blade and keep the cutter's physical stop accessible.
 
-## Reliability fixes in 10.2.1
-
-The default driver checks output bounds and rejects stationary cutting strokes. A blocked queue entry can be cancelled separately. Windows packaging requires virtual serial and network tests. Setup checks verify the installed executable against the portable build.
-
 ## USB detection and 4-foot ArtCut profiles in 10.3.0
 
 1. Close ArtCut, finish pending jobs and leave the machine idle. Open **Cutting → USB and ArtCut setup → Detect USB devices**. With the cutter disconnected, choose **Set baseline now**, then plug in one machine. Windows device-change notifications refresh the list automatically, with a backup scan every ten seconds while the dialog is visible. Resetting the baseline clears the selected port. Scanning opens no serial port and sends no commands.
@@ -41,6 +37,10 @@ The default driver checks output bounds and rejects stationary cutting strokes. 
 **Changing machines.** Duplicating a profile clears the port, USB binding, station and tool-tap permission. Verify the connection again. A COM number can be reused by another device. A bound profile checks the unique adapter identity before and immediately after opening the port. Two bridges with identical descriptors and no serial number may be indistinguishable. Connect one cutter at a time in that case.
 
 **Restoring settings.** The named four-foot templates require a usable width greater than zero and no more than 1219.2 mm, including restored profiles and queued jobs. If a backup fails validation, keep the original and recreate the affected profile from measured settings.
+
+## Reliability fixes in 10.2.1
+
+The default driver checks output bounds and rejects stationary cutting strokes. A blocked queue entry can be cancelled separately. Windows packaging requires virtual serial and network tests. Setup checks verify the installed executable against the portable build.
 
 ## Production readiness
 

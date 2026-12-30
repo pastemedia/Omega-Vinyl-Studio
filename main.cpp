@@ -639,7 +639,7 @@ struct Studio:QMainWindow {
             manager.exec();
         }catch(const QString &error){warn(error);}
     }
-    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false,QString motion={},bool pen=false,bool advance=false){
+    void transmit(const QByteArray &bytes,cutter::Profile profile,bool test,int passes=1,spool::Queue *queue=nullptr,int id=0,bool direct=false,QString motion={},bool pen=false,bool advance=false,plotout::Destination rawOutput={}){
         auto decline=[&]{
             if(direct&&queue)queue->finish(id,spool::Cancelled,"Cancelled before sending.");
         };
@@ -649,6 +649,29 @@ struct Studio:QMainWindow {
         };
         auto payload=profile.wire(bytes);
         if(payload.isEmpty())return unavailable("The selected protocol cannot represent this job.");
+        auto sendRaw=[&](plotout::Destination to,std::function<QWidget*(QWidget*)> monitor={},QString extraNote={}){
+            if(!to.valid())return unavailable("Invalid plotter destination.");
+            QString heading=pen?"Confirm RAW pen plot":!motion.isEmpty()?"Confirm RAW tool-up motion":test?"Confirm RAW test cut":"Confirm RAW output";
+            QString extra=pen?QString("Fit the pen and remove the blade. Passes per path: %1.\n").arg(passes)
+                :!motion.isEmpty()?QString("%1. Remove the tool. ").arg(motion)
+                :test?QString("Test cut. Passes per path: %1.\n").arg(passes):QString();
+            QMessageBox confirm(QMessageBox::Warning,heading,
+                to.label()+"\n"+profile.language()+"   /   "+QString::number(payload.size())+" bytes\n"+extra+
+                "Check the cutter identity, origin and media. Motion may start now or when a queued device comes online. Use the physical stop for buffered motion.",
+                QMessageBox::Yes|QMessageBox::No,this);
+            confirm.setTextFormat(Qt::PlainText);confirm.setDefaultButton(QMessageBox::No);
+            if(confirm.exec()!=QMessageBox::Yes)return decline();
+            if(queue)queue->start(id,profile,to.label());
+            auto result=plotout::run(this,to,payload,profile.timeout,monitor);
+            bool success=result.error.isEmpty();
+            QString report=to.label()+QString("\n%1/%2 bytes accepted by host. ").arg(result.bytes).arg(payload.size())+
+                (success?"Verify physical completion at the cutter.":result.error+" No retry. Inspect the cutter and clear pending jobs before restarting.");
+            if(success&&!extraNote.isEmpty())report+="\n"+extraNote;
+            if(queue)queue->finish(id,success?spool::Sent:result.cancelled?spool::Cancelled:spool::Failed,report);
+            cutter::recordTransfer(to.label(),profile.language(),payload,result.bytes,result.error);
+            QMessageBox outcome(success?QMessageBox::Information:QMessageBox::Warning,"Plotter output",report,QMessageBox::Ok,this);
+            outcome.setTextFormat(Qt::PlainText);outcome.exec();
+        };
         QStringList ports;
         for(auto info:QSerialPortInfo::availablePorts())ports<<info.portName();
         QString port=profile.port;
@@ -676,27 +699,21 @@ struct Studio:QMainWindow {
                 feedNote=setup.target.text().section('\n',0,0);
             }
             if(!setup.serial()){
-                auto to=setup.destination;
-                if(!to.valid())return unavailable("Invalid plotter destination.");
-                QMessageBox confirm(QMessageBox::Warning,"Confirm RAW output",
-                    to.label()+"\n"+profile.language()+"   /   "+QString::number(payload.size())+" bytes\n"+
-                    "Check the cutter identity, origin and media. Motion may start now or when a queued device comes online. Use the physical stop for buffered motion.",
-                    QMessageBox::Yes|QMessageBox::No,this);
-                confirm.setTextFormat(Qt::PlainText);confirm.setDefaultButton(QMessageBox::No);
-                if(confirm.exec()!=QMessageBox::Yes)return decline();
-                queue->start(id,profile,to.label());
-                auto result=plotout::run(this,to,payload,profile.timeout,run.monitor);
-                bool success=result.error.isEmpty();
-                QString report=to.label()+QString("\n%1/%2 bytes accepted by host. ").arg(result.bytes).arg(payload.size())+
-                    (success?"Verify physical completion at the cutter.":result.error+" No retry. Inspect the cutter and clear pending jobs before restarting.");
-                if(success&&!feedNote.isEmpty())report+="\n"+feedNote;
-                queue->finish(id,success?spool::Sent:result.cancelled?spool::Cancelled:spool::Failed,report);
-                cutter::recordTransfer(to.label(),profile.language(),payload,result.bytes,result.error);
-                QMessageBox outcome(success?QMessageBox::Information:QMessageBox::Warning,"Plotter output",report,QMessageBox::Ok,this);
-                outcome.setTextFormat(Qt::PlainText);outcome.exec();return;
+                sendRaw(setup.destination,run.monitor,feedNote);
+                return;
+            }
+        }else{
+            if(rawOutput.kind==plotout::Serial&&profile.serialPending){
+                plotout::Selector selector(this,spool::destinationKey(profile),profile.language(),{plotout::Tcp,{},0},profile.isArc());
+                if(selector.exec()!=QDialog::Accepted)return decline();
+                rawOutput=selector.destination();
+            }
+            if(rawOutput.kind!=plotout::Serial){
+                sendRaw(rawOutput);
+                return;
             }
         }
-        if(profile.serialPending)return unavailable("USB serial inactive. Configure in Connection wizard or export the preview to UDisk.");
+        if(profile.serialPending)return unavailable("USB serial inactive. Choose Direct TCP / RAW, configure USB in Connection wizard, or export the preview to UDisk.");
         if(ports.isEmpty())return unavailable("No serial ports found.");
         if(port.isEmpty()){
             bool ok=false;
@@ -719,15 +736,16 @@ struct Studio:QMainWindow {
         prompt.setTextFormat(Qt::PlainText);prompt.setDefaultButton(QMessageBox::No);
         if(!queue&&prompt.exec()!=QMessageBox::Yes)return decline();
         profile.port=port;
+        QSerialPort device;
+        auto failure=cutter::openPort(device,port,profile,buffered);
+        if(!failure.isEmpty())return unavailable(failure);
         QString context;
         if(queue){
             context=QString("#%1   /   ").arg(id)+queue->one("SELECT title FROM transfers WHERE id=?",{id}).value(0).toString()+"\n"+profile.name+
                     QString("   /   %1 baud   /   %2 passes").arg(profile.baud).arg(passes);
-            queue->start(id,profile);
+            try{queue->start(id,profile);}
+            catch(const QString &error){device.close();return warn(error);}
         }
-        QSerialPort device;
-        auto failure=cutter::openPort(device,port,profile,buffered);
-        if(!failure.isEmpty())return unavailable(failure);
         qint64 sent=0;
         cutter::TransferReport stats;
         auto error=cutter::transfer(device,payload,profile.timeout,this,block,delay,profile.dmpl,context,queue?&run:nullptr,full,&sent,buffered,&stats,policy);
@@ -1061,6 +1079,21 @@ struct Studio:QMainWindow {
                 }catch(const QString &error){warn(error);}
             });
         }
+        plotout::Destination rawOutput;
+        QPushButton *sendButton=nullptr;
+        auto updateSendLabel=[&]{
+            if(!sendButton)return;
+            if(rawOutput.kind!=plotout::Serial)
+                sendButton->setText((pen?"Send pen plot (":"Send test (")+rawOutput.label()+")...");
+            else
+                sendButton->setText(pen?"Send pen plot...":"Send job...");
+        };
+        if(test||pen)button("Output...",[&]{
+            sim.pause();
+            auto initial=rawOutput.kind==plotout::Serial&&profile.serialPending?plotout::Destination{plotout::Tcp,{},0}:rawOutput;
+            plotout::Selector selector(&dialog,spool::destinationKey(profile),profile.language(),initial,profile.isArc());
+            if(selector.exec()==QDialog::Accepted){rawOutput=selector.destination();updateSendLabel();}
+        });
         button("Machine check...",[&]{sim.pause();checkTravel(&dialog,plan,width,sim.passes.value(),profile);});
         if(!test&&!pen)button("Add to cutter queue",[&]{
             sim.pause();auto job=queuedJob();bool ok=false;
@@ -1079,7 +1112,12 @@ struct Studio:QMainWindow {
             auto name=QFileDialog::getSaveFileName(&dialog,"Save "+profile.language(),profile.outputName(fileName),profile.filter());
             if(!name.isEmpty()&&!save(name,profile.wire(output())))warn("Cannot save plotter file.");
         });
-        button(pen?"Send pen plot...":"Send job...",[&]{sim.pause();dialog.accept();});
+        sendButton=bar->addButton(pen?"Send pen plot...":"Send job...",QDialogButtonBox::ActionRole);
+        connect(sendButton,&QPushButton::clicked,&dialog,[&]{
+            if(sim.blocked)return warn("Reverse feed exceeds the preview limit. Change order, reduce passes or split the job.");
+            if(profile.wire(output()).isEmpty())return warn("Output blocked. Check the driver X limit, sheet margins and paths that collapse at this resolution.");
+            sim.pause();dialog.accept();
+        });
         button("Close",[&]{dialog.reject();});
         QTimer::singleShot(0,&dialog,[&]{
             double span=printWidth>0?printWidth:25;
@@ -1087,8 +1125,8 @@ struct Studio:QMainWindow {
         });
         if(dialog.exec()==QDialog::Accepted){
             if(sim.blocked||profile.wire(output()).isEmpty())return warn("Output blocked. Review reverse feed and device limits.");
-            if(pen)transmit(output(),profile,false,sim.passes.value(),nullptr,0,false,{},true);
-            else if(test)transmit(output(),profile,true,sim.passes.value());
+            if(pen)transmit(output(),profile,false,sim.passes.value(),nullptr,0,false,{},true,false,rawOutput);
+            else if(test)transmit(output(),profile,true,sim.passes.value(),nullptr,0,false,{},false,false,rawOutput);
             else{auto job=queuedJob();cuttingManager(this,&job,true);}
         }
     }
@@ -1218,6 +1256,7 @@ struct Studio:QMainWindow {
         };
         apply();
         auto *studio=menuBar()->addMenu("&Studio");
+        studio->addAction("Save as...",this,[this]{saveDocument();},QKeySequence("Ctrl+Shift+S"));
         studio->addAction("Project library...",this,[this]{projectLibrary();},QKeySequence("Ctrl+Alt+P"));
         studio->addAction("Cutting Manager...",this,[this]{cuttingManager(this);},QKeySequence("Ctrl+Alt+J"));
         studio->addAction("Batch Production Studio...",this,[this]{batchProduction();});
@@ -1233,11 +1272,6 @@ struct Studio:QMainWindow {
         studio->addSeparator();
         studio->addAction("Back up production database...",this,[this]{transferDatabase(false);});
         studio->addAction("Restore production database...",this,[this]{transferDatabase(true);});
-        auto *help=menuBar()->addMenu("&Help");
-        help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
-        help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
-        help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
-            QString("Omega Vinyl Studio 10.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
         auto *guide=new QToolButton;
         guide->setText("Guides");guide->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(guide);
@@ -1291,6 +1325,80 @@ struct Studio:QMainWindow {
             connect(button,&QToolButton::clicked,[this,c]{colour(c);});
             palette->addWidget(button);
         }
+    }
+    struct CopiedArt {
+        QPainterPath path;
+        QPointF pos;
+        QColor colour;
+        QString name;
+        QUuid batch;
+        bool centreline=false;
+        lettering::Object type;
+        signs::Object sign;
+    };
+    QVector<CopiedArt> artClipboard;
+    int clipboardTab=-1,pasteCount=0;
+    bool forwardTextShortcut(const char *slot){
+        auto *focus=QApplication::focusWidget();
+        if(!focus)return false;
+        if(auto *edit=qobject_cast<QLineEdit*>(focus)){QMetaObject::invokeMethod(edit,slot);return true;}
+        if(auto *edit=qobject_cast<QPlainTextEdit*>(focus)){QMetaObject::invokeMethod(edit,slot);return true;}
+        if(auto *edit=qobject_cast<QTextEdit*>(focus)){QMetaObject::invokeMethod(edit,slot);return true;}
+        return false;
+    }
+    void copySelection(){
+        if(forwardTextShortcut("copy"))return;
+        auto list=items(true);
+        if(list.isEmpty())return;
+        artClipboard.clear();
+        for(auto *i:list)
+            artClipboard<<CopiedArt{i->path(),i->pos(),i->brush().color(),i->data(0).toString(),i->batch,i->centreline,i->type,i->sign};
+        clipboardTab=activeTab;pasteCount=0;
+    }
+    void cutSelection(){
+        if(forwardTextShortcut("cut"))return;
+        auto list=items(true);
+        if(list.isEmpty())return;
+        copySelection();
+        qDeleteAll(list);
+        commit();
+    }
+    void pasteSelection(){
+        if(forwardTextShortcut("paste"))return;
+        if(artClipboard.isEmpty()){
+            if(!QApplication::clipboard()->image().isNull())pasteTrace();
+            return;
+        }
+        const QPointF offset=clipboardTab==activeTab?QPointF(5*(++pasteCount),5*pasteCount):QPointF();
+        scene.clearSelection();
+        QHash<QUuid,QUuid> ids;
+        for(const auto &src:artClipboard){
+            auto *copy=add(src.path,src.name,src.colour);
+            if(!src.batch.isNull()){
+                if(!ids.contains(src.batch))ids.insert(src.batch,QUuid::createUuid());
+                copy->batch=ids.value(src.batch);
+            }
+            copy->centreline=src.centreline;copy->type=src.type;copy->sign=src.sign;
+            copy->setPos(src.pos+offset);
+        }
+        commit();
+    }
+    void installHelpMenu(){
+        auto *help=menuBar()->addMenu("&Help");
+        help->addAction("User manual",this,[this]{desktop::help(this,"User manual","README.md");},QKeySequence("F1"));
+        help->addAction("Keyboard shortcuts",this,[this]{desktop::help(this,"Keyboard shortcuts","SHORTCUTS.md");},QKeySequence("Shift+F1"));
+        help->addAction("About",this,[this]{QMessageBox::about(this,"Omega Vinyl Studio",
+            QString("Omega Vinyl Studio 10.4.0\n%1-bit desktop edition\nQt %2\nThird-party notices are in the application folder.").arg(sizeof(void*)*8).arg(qVersion()));});
+    }
+    void orderMenus(){
+        const QStringList order{"&Studio","&Design","&Path","&Cutting","&View","&Toolbars","&Help"};
+        auto existing=menuBar()->actions();
+        QList<QAction*> sorted;
+        for(const auto &name:order)
+            for(auto *a:existing)if(a->text()==name&&!sorted.contains(a))sorted<<a;
+        for(auto *a:existing)if(!sorted.contains(a))sorted<<a;
+        for(auto *a:existing)menuBar()->removeAction(a);
+        for(auto *a:sorted)menuBar()->addAction(a);
     }
     #include "documents.inc"
     #include "project_tools.inc"
@@ -1360,7 +1468,7 @@ struct Studio:QMainWindow {
             QMenuBar::item {padding:5px 9px;}
             QMenu::item {padding:6px 20px;}
         )");
-        setWindowTitle("Omega Vinyl Studio   /   10.4.0");resize(1240,780);
+        setWindowTitle("Omega Vinyl Studio   /   10.4.0");desktop::fitScreen(this,1240,780);
         auto run=js.evaluate(script(":/engine.js"));
         if(run.isError())qFatal("Engine load failed");
         QDir().mkpath(QFileInfo(recovery).absolutePath());
@@ -1512,7 +1620,7 @@ struct Studio:QMainWindow {
             auto file=QFileDialog::getOpenFileName(this,"Open",{},"Project (*.cutproj)");
             if(!file.isEmpty())newDocument(file);
         },"Ctrl+O");
-        action("Save as",[this]{saveDocument();},"Ctrl+S");
+        action("Save",[this]{saveCurrent();},"Ctrl+S");
         action("Import / Trace",[this]{importArt();},"Ctrl+I");
         action("Production",[this]{manageJobs(this,widthMM.value(),heightMM.value());},"Ctrl+J");
         action("Undo",[this]{undo(-1);},"Ctrl+Z");action("Redo",[this]{undo(1);},"Ctrl+Y");
@@ -1564,7 +1672,7 @@ struct Studio:QMainWindow {
         connect(lines,&QAction::toggled,this,[this]{resetStationReport();});
         bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         bar->setIconSize(QSize(20,20));
-        installContext();installInterface();
+        installContext();installHelpMenu();installInterface();orderMenus();
         Document first;first.title=QString("Untitled %1").arg(++untitled);first.saved=state();
         documents<<first;activeTab=0;tabs.addTab(first.title);
         statusBar()->showMessage("Drag guides from rulers   |   Right-click guide to remove   |   Alt bypasses snap");

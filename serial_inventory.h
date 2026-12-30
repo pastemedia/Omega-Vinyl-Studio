@@ -28,6 +28,8 @@ struct PortMatch {
     bool moved=false,blocked=false;
 };
 inline PortMatch matchPort(const Profile &p,const SerialInventory &ports){
+    if(p.serialPending)
+        return {{},"Serial inactive","USB serial is inactive. Use LAN / UDisk, or configure serial in Connection wizard."};
     if(p.adapter.isEmpty()){
         if(p.port.isEmpty())return {{},"Unassigned","Choose a port and match its settings to the cutter panel."};
         if(!ports.contains(p.port))return {{},"Offline","No USB binding. Verify the port in Device Manager before selecting a replacement."};

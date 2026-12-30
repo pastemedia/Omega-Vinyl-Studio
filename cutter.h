@@ -321,7 +321,8 @@ struct Editor:QDialog {
     QDoubleSpinBox offset,overcut,maxWidth;
     QCheckBox allowTap{"Allow stationary PD / PU test (HP-GL, no delay)"};
     QCheckBox useSpeed{"Enable VS speed"},useForce{"Enable FS pressure"};
-    QPushButton remove{"Delete"},copy{"Duplicate"};
+    QPushButton remove{"Delete"},copy{"Duplicate"},scan{"Refresh"};
+    QLabel serialNotice;
 
     void ports(QString selected){
         port.clear();port.addItem("Choose when sending",QString());
@@ -332,8 +333,12 @@ struct Editor:QDialog {
     }
     void capture(){
         auto &p=draft.list[draft.active];
-        p.name=name.text().trimmed();p.port=port.currentData().toString();
-        p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();p.timeout=timeout.value();
+        p.name=name.text().trimmed();
+        if(!p.serialPending){
+            p.port=port.currentData().toString();
+            p.baud=baud.currentText().toInt();p.flow=flow.currentIndex();
+        }
+        p.timeout=timeout.value();
         p.pivotStep=pivot.currentData().toInt();
         p.offset=offset.value();p.overcut=overcut.value();
         p.driver={resolution.currentData().toInt(),block.value(),swapAxes.isChecked(),reverseX.isChecked(),reverseY.isChecked(),maxWidth.value()};
@@ -350,6 +355,10 @@ struct Editor:QDialog {
         maker.setCurrentText(p.maker);model.setText(p.model);protocol.setCurrentIndex(p.dmpl?1:0);delay.setValue(p.delayMs);
         name.setText(p.name);ports(p.port);
         baud.setCurrentText(QString::number(p.baud));flow.setCurrentIndex(p.flow);timeout.setValue(p.timeout);
+        const bool serialActive=!p.serialPending;
+        serialNotice.setVisible(!serialActive);
+        for(QWidget *w:{static_cast<QWidget*>(&port),static_cast<QWidget*>(&scan),static_cast<QWidget*>(&baud),static_cast<QWidget*>(&flow)})
+            w->setEnabled(serialActive);
         pivot.setCurrentIndex(pivot.findData(p.pivotStep));
         offset.setValue(p.offset);overcut.setValue(p.overcut);
         maxWidth.setValue(p.driver.maxWidth);block.setValue(p.driver.block);resolution.setCurrentIndex(resolution.findData(p.driver.resolution));
@@ -443,10 +452,12 @@ struct Editor:QDialog {
         });
         name.setMaxLength(60);
         form->addRow("Profile name",&name);
+        serialNotice.setText("USB serial is inactive for this profile. Configure baud, flow and COM port in Connection wizard (LAN and UDisk remain available).");
+        serialNotice.setWordWrap(true);serialNotice.setStyleSheet("background:#e3eef6;color:#18364d;padding:7px;");
+        form->addRow(&serialNotice);
         auto *portsRow=new QHBoxLayout;
-        auto *scan=new QPushButton("Refresh");
         port.setMinimumContentsLength(14);port.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        portsRow->addWidget(&port,1);portsRow->addWidget(scan);
+        portsRow->addWidget(&port,1);portsRow->addWidget(&scan);
         form->addRow("Serial port",portsRow);
         baud.addItems(rates());flow.addItems(flows());
         form->addRow("Baud rate   /   8N1",&baud);form->addRow("Flow control",&flow);
@@ -467,17 +478,29 @@ struct Editor:QDialog {
         connect(&name,&QLineEdit::textChanged,[this](const QString &text){
             profiles.setItemText(draft.active,text);
         });
-        connect(scan,&QPushButton::clicked,[this]{ports(port.currentData().toString());});
+        connect(&scan,&QPushButton::clicked,[this]{ports(port.currentData().toString());});
         connect(&profiles,QOverload<int>::of(&QComboBox::currentIndexChanged),[this](int index){
             if(index<0)return;
             capture();draft.active=index;refresh();
         });
         connect(&copy,&QPushButton::clicked,[this]{
-            capture();auto p=portableProfile(draft.current());p.name=p.name.left(52)+" copy";
+            capture();auto p=portableProfile(draft.current());
+            const QString stem=p.name.left(50).trimmed();
+            QSet<QString> used;
+            for(const auto &existing:draft.list)used.insert(existing.name.trimmed().toCaseFolded());
+            QString candidate=stem+" copy";
+            for(int n=2;used.contains(candidate.toCaseFolded());++n)
+                candidate=stem.left(48)+" copy "+QString::number(n);
+            p.name=candidate;
             draft.list<<p;draft.active=draft.list.size()-1;refresh();name.setFocus();name.selectAll();
         });
         connect(&remove,&QPushButton::clicked,[this]{
             if(draft.list.size()<=1)return;
+            const QString target=draft.current().name;
+            if(!qApp->arguments().contains("--test")&&
+               QMessageBox::question(this,"Delete cutter profile",
+                   "Delete \""+target+"\" from this draft? Click Cancel on Cutter profiles to discard all changes.",
+                   QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
             draft.list.removeAt(draft.active);draft.active=0;refresh();
         });
         connect(buttons,&QDialogButtonBox::rejected,this,&QDialog::reject);

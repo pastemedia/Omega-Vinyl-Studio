@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.h"
 #include <climits>
 #include "plotter.h"
 #include "spool.h"
@@ -213,7 +214,7 @@ struct RollDialog:QDialog {
     }
     RollDialog(const spool::Job &job,const Plan &plan,const QVector<int> &bands,QWidget *parent=nullptr)
         :QDialog(parent),check(job,plan,bands){
-        setWindowTitle("Long roll check   /   HP-GL");resize(950,705);
+        setWindowTitle("Long roll check   /   HP-GL");desktop::fitScreen(this,950,705);
         auto *body=new QVBoxLayout(this);
         auto *title=new QLabel("ROLL CHECK     /     "+job.profile.name+"     /     "+job.title);
         title->setTextFormat(Qt::PlainText);title->setWordWrap(true);
