@@ -89,6 +89,21 @@
         window.recovery=uiScratch.filePath("arc-recovery.cutproj");
         auto menus=window.menuBar()->actions();
         if(menus.isEmpty()||menus.first()->text()!="&Studio"||menus.last()->text()!="&Help")return 1826;
+        QStringList cuttingSubs,helpItems;
+        for(auto *a:menus){
+            if(a->text()=="&Cutting"&&a->menu())
+                for(auto *item:a->menu()->actions())if(item->menu())cuttingSubs<<item->text();
+            if(a->text()=="&Help"&&a->menu())
+                for(auto *item:a->menu()->actions())if(!item->isSeparator())helpItems<<item->text();
+        }
+        if(!cuttingSubs.contains("Advanced production")||!cuttingSubs.contains("Cutter setup && drivers")||
+           !cuttingSubs.contains("Calibration && diagnostics")||!helpItems.contains("Release notes")||
+           !window.commands.contains("Plotter Control Centre...")||!window.commands.contains("Guided cutter setup...")||
+           !window.commands.contains("Plotter Control Panel..."))return 1833;
+        cutter::DriverReview qual(nullptr);
+        QSettings emptyRec(uiScratch.filePath("qual.ini"),QSettings::IniFormat);
+        qual.run(js,fleet,1,120,90,emptyRec,Studio::testRecordKey);
+        if(!qual.reportText().contains("HARDWARE QUALIFICATION CHECKLIST")||!qual.reportText().contains("Environment"))return 1834;
         window.newDocument();
         QPainterPath rect;rect.addRect(10,10,40,20);
         window.place(rect,"ClipRect");

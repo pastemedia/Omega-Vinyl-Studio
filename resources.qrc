@@ -1,1 +1,1 @@
-<RCC><qresource prefix="/"><file>engine.js</file><file>tests.js</file><file>third_party/NotoSansMeeteiMayek-Regular.ttf</file><file>third_party/Noto-OFL.txt</file><file>branding/omega.png</file><file>README.md</file><file>SHORTCUTS.md</file></qresource></RCC>
+<RCC><qresource prefix="/"><file>engine.js</file><file>tests.js</file><file>third_party/NotoSansMeeteiMayek-Regular.ttf</file><file>third_party/Noto-OFL.txt</file><file>branding/omega.png</file><file>MANUAL.md</file><file>README.md</file><file>SHORTCUTS.md</file></qresource></RCC>

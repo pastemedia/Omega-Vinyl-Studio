@@ -72,7 +72,7 @@ struct ConnectionWizard:QWizard {
     QWizardPage *diagnostics=new QWizardPage;
     bool passed=false;
     ConnectionWizard(Profile p,QWidget *owner,const QVector<Profile> &library={},bool trial=false):QWizard(owner),draft(p){
-        setWindowTitle("Cutting Console   /   Connection wizard");resize(745,590);
+        setWindowTitle("Plotter setup   /   Connection wizard");resize(745,590);
         setWizardStyle(QWizard::ModernStyle);
         auto *setup=new QWizardPage;
         setup->setTitle("Connect    /    "+p.name.toHtmlEscaped());
